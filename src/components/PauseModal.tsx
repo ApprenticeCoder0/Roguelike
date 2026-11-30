@@ -1,0 +1,287 @@
+import React from 'react';
+import { PlayerStats, ActiveSpell, InventoryItem } from '../game/types';
+import { BASE_SPELLS } from '../game/spells';
+import {
+  GrimoireFolio,
+  GrimoireTabNav,
+  OrnamentalDivider,
+  PixelChestIcon,
+  PixelGearIcon,
+  PixelGrimoireIcon,
+  PixelShardIcon,
+  PixelSpellGlyph,
+  PixelSwordIcon,
+  SealPrimaryButton,
+  triggerUiTick,
+} from './grimoire/AbyssalPrimitives';
+
+interface PauseModalProps {
+  stats: PlayerStats;
+  runTime: number;
+  kills: number;
+  level: number;
+  wave: number;
+  abyssalShards: number;
+  activeSpells: ActiveSpell[];
+  inventory: InventoryItem[];
+  onResume: () => void;
+  onAbandon: () => void;
+  onOpenEncyclopedia: () => void;
+  onOpenMarket: () => void;
+  onOpenSettings?: () => void;
+}
+
+export const PauseModal: React.FC<PauseModalProps> = ({
+  stats,
+  runTime,
+  kills,
+  level,
+  wave,
+  abyssalShards,
+  activeSpells,
+  inventory,
+  onResume,
+  onAbandon,
+  onOpenEncyclopedia,
+  onOpenMarket,
+  onOpenSettings,
+}) => {
+  const [activeTab, setActiveTab] = React.useState<'stats' | 'magics' | 'artifacts'>('stats');
+
+  const formatTime = (secs: number) => {
+    const m = Math.floor(secs / 60);
+    const s = Math.floor(secs % 60);
+    return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+  };
+
+  return (
+    <GrimoireFolio
+      title="Jogo Pausado"
+      subtitle={
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-base sm:text-lg">
+          <span>Onda <strong className="text-[#f3d078]">{wave}</strong></span>
+          <span>Lv <strong className="text-[#e8dcc8]">{level}</strong></span>
+          <span>Tempo <strong className="text-[#e8dcc8] tabular-nums">{formatTime(runTime)}</strong></span>
+          <span>Abates <strong className="text-[#c43c35] tabular-nums">{kills}</strong></span>
+          <span>Frag <strong className="text-[#c084fc] tabular-nums">{abyssalShards}</strong></span>
+        </span>
+      }
+      icon={<PixelGearIcon className="w-6 h-6" />}
+      onClose={onResume}
+      closeLabel="Retomar Jogo"
+      maxWidthClass="max-w-xl"
+    >
+      <GrimoireTabNav<'stats' | 'magics' | 'artifacts'>
+        activeId={activeTab}
+        onSelect={setActiveTab}
+        ariaLabel="Inspeção de Pausa"
+        items={[
+          { id: 'stats', label: 'Atributos', icon: <PixelSwordIcon className="w-4 h-4" /> },
+          { id: 'magics', label: 'Magias', icon: <PixelSpellGlyph kind="fire" className="w-4 h-4" />, badge: activeSpells.length },
+          { id: 'artifacts', label: 'Baús', icon: <PixelChestIcon className="w-4 h-4" />, badge: inventory.length },
+        ]}
+      />
+
+      <div className="flex-1 min-h-0 overflow-y-auto pr-1 mb-4">
+        {activeTab === 'stats' && (
+          <div className="instrument-bar grid grid-cols-2 gap-x-5 gap-y-2 font-pixel text-lg text-[#e8dcc8] p-4">
+            <div className="flex items-center justify-between border-b border-[#241b15] pb-1">
+              <span className="flex items-center gap-1.5 text-[#c43c35]">
+                <PixelSpellGlyph kind="heart" color="#c43c35" className="w-4 h-4" /> HP
+              </span>
+              <span className="font-bold tabular-nums">
+                {Math.round(stats.hp)}/{Math.round(stats.maxHp)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between border-b border-[#241b15] pb-1">
+              <span className="flex items-center gap-1.5 text-[#7dd3fc]">
+                <PixelSpellGlyph kind="shield" color="#7dd3fc" className="w-4 h-4" /> Escudo
+              </span>
+              <span className="text-[#7dd3fc] tabular-nums">
+                {Math.round(stats.shield)}/{Math.round(stats.maxShield)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between border-b border-[#241b15] pb-1">
+              <span className="flex items-center gap-1.5 text-[#d96b27]">
+                <PixelSpellGlyph kind="fire" className="w-4 h-4" /> Ataque
+              </span>
+              <span className="text-[#f3d078] font-bold tabular-nums">{Math.round(stats.attack)}</span>
+            </div>
+            <div className="flex items-center justify-between border-b border-[#241b15] pb-1">
+              <span className="flex items-center gap-1.5 text-[#7ac78f]">
+                <PixelSpellGlyph kind="heart" color="#7ac78f" className="w-4 h-4" /> Regen
+              </span>
+              <span className="text-[#7ac78f] tabular-nums">+{stats.hpRegen.toFixed(1)}/s</span>
+            </div>
+            <div className="flex items-center justify-between border-b border-[#241b15] pb-1">
+              <span className="flex items-center gap-1.5 text-[#e5b94c]">
+                <PixelSpellGlyph kind="zap" className="w-4 h-4" /> Amplif.
+              </span>
+              <span className="text-[#f3d078] tabular-nums">+{Math.round(stats.attackAmplify * 100)}%</span>
+            </div>
+            <div className="flex items-center justify-between border-b border-[#241b15] pb-1">
+              <span className="flex items-center gap-1.5 text-[#6b9ac4]">
+                <PixelSpellGlyph kind="shield" color="#6b9ac4" className="w-4 h-4" /> Armadura
+              </span>
+              <span className="tabular-nums">
+                {stats.armor} / -{Math.round(stats.damageTakenReduction * 100)}%
+              </span>
+            </div>
+            <div className="flex items-center justify-between border-b border-[#241b15] pb-1">
+              <span className="flex items-center gap-1.5 text-[#f3d078]">
+                <PixelSwordIcon className="w-4 h-4" /> Crítico
+              </span>
+              <span className="tabular-nums">
+                {Math.round(stats.critRate * 100)}% ({Math.round(stats.critDamage * 100)}%)
+              </span>
+            </div>
+            <div className="flex items-center justify-between border-b border-[#241b15] pb-1">
+              <span className="flex items-center gap-1.5 text-[#c084fc]">
+                <PixelSpellGlyph kind="wind" color="#c084fc" className="w-4 h-4" /> Evasão
+              </span>
+              <span className="tabular-nums">{Math.round(stats.evasionRate * 100)}%</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-1.5 text-[#7ac78f]">
+                <PixelSpellGlyph kind="wind" color="#7ac78f" className="w-4 h-4" /> Velocidade
+              </span>
+              <span className="tabular-nums">{Math.round(stats.moveSpeed)}</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-1.5 text-[#9eb8b8]">
+                <PixelSpellGlyph kind="clock" color="#9eb8b8" className="w-4 h-4" /> Aceleração
+              </span>
+              <span className="tabular-nums">-{Math.round(stats.cooldownReduction * 100)}%</span>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'magics' && (
+          <div className="flex flex-col gap-2 max-h-60 overflow-y-auto pr-1">
+            {activeSpells.map((s) => {
+              const def = BASE_SPELLS[s.id];
+              if (!def) return null;
+              const dps = Math.round((s.totalDamageDealt || 0) / Math.max(1, runTime));
+
+              return (
+                <div
+                  key={s.id}
+                  className="codex-folio-spine p-2.5 flex items-center justify-between"
+                  style={{ borderLeftWidth: '4px', borderLeftColor: def.color || '#c89d54' }}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <PixelSpellGlyph
+                      kind={def.tag || def.icon || 'arcane'}
+                      color={def.color}
+                      className="w-5 h-5"
+                    />
+                    <div>
+                      <div className="font-pixel-ui text-xs font-bold text-[#e8dcc8]">
+                        {def.namePt} · {def.isFusion ? 'Fusão' : `Lv.${s.level}`}
+                      </div>
+                      <div className="font-pixel text-base text-[#9e8f7a] uppercase leading-none mt-0.5">
+                        {def.tag} magic
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="text-right font-pixel shrink-0">
+                    <div className="text-lg text-[#f3d078] leading-none tabular-nums">{dps} DPS</div>
+                    <div className="text-sm text-[#9e8f7a] tabular-nums">
+                      {Math.round(s.totalDamageDealt || 0)} total
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {activeTab === 'artifacts' && (
+          <div className="flex flex-col gap-2 max-h-60 overflow-y-auto pr-1">
+            {inventory.length === 0 ? (
+              <div className="instrument-bar text-center font-pixel text-lg text-[#9e8f7a] py-8 px-4">
+                Nenhum item obtido ainda. Todos os equipamentos, relíquias e artefatos divinos vêm exclusivamente de Baús!
+              </div>
+            ) : (
+              inventory.map((item) => (
+                <div
+                  key={item.uid}
+                  className="deed-tablet p-2.5"
+                  style={{ borderLeftWidth: '4px', borderLeftColor: '#f3d078' }}
+                >
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span className="font-pixel-ui text-xs font-bold text-[#f3d078]">
+                      {item.namePt} (+{item.level}/{item.maxLevel})
+                    </span>
+                    <span className="font-pixel text-sm uppercase text-[#9e8f7a]">
+                      Baú {item.originChestTier}
+                    </span>
+                  </div>
+                  <div className="font-pixel text-base text-[#e8dcc8] leading-tight">
+                    {item.descriptionPt}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+
+      <OrnamentalDivider className="mb-3.5" />
+
+      <div className="flex flex-col gap-2.5 shrink-0">
+        <SealPrimaryButton onClick={onResume}>
+          CONTINUAR NO ABISMO
+        </SealPrimaryButton>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <button
+            onClick={() => {
+              triggerUiTick('select');
+              onOpenMarket();
+            }}
+            className="py-2.5 pixel-btn-stone border-[#7c4d99] font-pixel-ui text-xs font-bold text-[#e9d5ff] cursor-pointer flex items-center justify-center gap-1.5"
+          >
+            <PixelShardIcon className="w-3.5 h-3.5" />
+            <span>Mercado</span>
+          </button>
+
+          <button
+            onClick={() => {
+              triggerUiTick('select');
+              onOpenEncyclopedia();
+            }}
+            className="py-2.5 pixel-btn-stone font-pixel-ui text-xs font-bold text-[#e8dcc8] cursor-pointer flex items-center justify-center gap-1.5"
+          >
+            <PixelGrimoireIcon className="w-3.5 h-3.5" />
+            <span>Grimório</span>
+          </button>
+
+          {onOpenSettings && (
+            <button
+              onClick={() => {
+                triggerUiTick('select');
+                onOpenSettings();
+              }}
+              className="py-2.5 pixel-btn-stone font-pixel-ui text-xs font-bold text-[#e8dcc8] cursor-pointer flex items-center justify-center gap-1.5"
+            >
+              <PixelGearIcon className="w-3.5 h-3.5" />
+              <span>Opções</span>
+            </button>
+          )}
+
+          <button
+            onClick={() => {
+              triggerUiTick('select');
+              onAbandon();
+            }}
+            className="py-2.5 bg-[#4f1412] border-2 border-[#82221e] hover:border-[#c89d54] text-[#fff5e4] font-pixel-ui text-xs font-bold cursor-pointer flex items-center justify-center gap-1.5"
+          >
+            <span>Altar</span>
+          </button>
+        </div>
+      </div>
+    </GrimoireFolio>
+  );
+};

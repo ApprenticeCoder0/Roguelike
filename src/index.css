@@ -1,0 +1,469 @@
+@import "tailwindcss";
+
+:root {
+  --bg-void: #0a0807;
+  --abyss-obsidian: #0e0a08;
+  --stone-basalt: #14100d;
+  --stone-dark: #17120e;
+  --stone-mid: #221a14;
+  --stone-light: #362920;
+  --border-iron: #4d3b2d;
+  --bronze-aged: #8c6626;
+  --border-gold: #c89d54;
+  --gold-bright: #f3d078;
+  --crimson-dark: #4f1412;
+  --crimson-mid: #82221e;
+  --crimson-bright: #b83630;
+  --parchment: #e8dcc8;
+  --parchment-mid: #c7b8a0;
+  --parchment-dim: #9e8f7a;
+  --emerald-soul: #4e9a67;
+  --emerald-bright: #7ac78f;
+  --violet-abyss: #8b5cf6;
+  --violet-soft: #c084fc;
+}
+
+@layer base {
+  html, body, #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: var(--bg-void);
+    color: var(--parchment);
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+    font-family: 'VT323', monospace;
+    image-rendering: pixelated;
+  }
+}
+
+/* ================= 3-TIER PIXEL TYPOGRAPHIC HIERARCHY ================= */
+/* 1. Informative Body / Descriptions */
+.font-pixel {
+  font-family: 'VT323', monospace;
+  line-height: 1.25;
+}
+
+/* 2. Crisp UI Controls, Headings, Labels & Tabular Stats (legible in mixed case) */
+.font-pixel-title,
+.font-pixel-ui,
+.font-gothic {
+  font-family: 'Pixelify Sans', monospace;
+  letter-spacing: 0.015em;
+}
+
+/* 3. Monumental Display Title & Heroic Lockups */
+.font-pixel-display {
+  font-family: 'Press Start 2P', monospace;
+  letter-spacing: 0.05em;
+}
+
+/* Crisp pixel rendering for canvas & pixel SVGs */
+canvas,
+.pixel-crisp {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* Dark iron & bronze scrollbars */
+::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+::-webkit-scrollbar-track {
+  background: #0b0806;
+  border-left: 2px solid #231b15;
+}
+::-webkit-scrollbar-thumb {
+  background: #4d3b2d;
+  border: 2px solid #090705;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #c89d54;
+}
+
+/* ================= MATERIAL & ARCHITECTURAL SURFACE HIERARCHY ================= */
+
+/* Chamfered stepped-pixel notch for ceremonial crests & gatehouses */
+.grimoire-chamfer {
+  clip-path: polygon(
+    8px 0%, calc(100% - 8px) 0%,
+    calc(100% - 8px) 4px, calc(100% - 4px) 4px, calc(100% - 4px) 8px, 100% 8px,
+    100% calc(100% - 8px), calc(100% - 4px) calc(100% - 8px), calc(100% - 4px) calc(100% - 4px), calc(100% - 8px) calc(100% - 4px), calc(100% - 8px) 100%,
+    8px 100%, 8px calc(100% - 4px), 4px calc(100% - 4px), 4px calc(100% - 8px), 0% calc(100% - 8px),
+    0% 8px, 4px 8px, 4px 4px, 8px 4px
+  );
+}
+
+.grimoire-chamfer-sm {
+  clip-path: polygon(
+    5px 0%, calc(100% - 5px) 0%,
+    calc(100% - 5px) 3px, calc(100% - 3px) 3px, calc(100% - 3px) 5px, 100% 5px,
+    100% calc(100% - 5px), calc(100% - 3px) calc(100% - 5px), calc(100% - 3px) calc(100% - 3px), calc(100% - 5px) calc(100% - 3px), calc(100% - 5px) 100%,
+    5px 100%, 5px calc(100% - 3px), 3px calc(100% - 3px), 3px calc(100% - 5px), 0% calc(100% - 5px),
+    0% 5px, 3px 5px, 3px 3px, 5px 3px
+  );
+}
+
+/* Arched pixel sanctum alcove for character pedestals */
+.sanctum-alcove {
+  background: radial-gradient(ellipse 85% 85% at 50% 44%, #1e1611 0%, #090705 78%);
+  border: 2px solid #4d3b2d;
+  border-top: 3px solid #c89d54;
+  clip-path: polygon(
+    14px 0%, calc(100% - 14px) 0%,
+    calc(100% - 14px) 5px, calc(100% - 6px) 5px, calc(100% - 6px) 12px, 100% 12px,
+    100% 100%, 0% 100%,
+    0% 12px, 6px 12px, 6px 5px, 14px 5px
+  );
+}
+
+/* Main Grimoire Modal Folio Frame */
+.grimoire-folio {
+  background: linear-gradient(180deg, #1b1410 0%, #120d0a 100%);
+  border: 3px solid var(--bronze-aged);
+  box-shadow:
+    inset 0 0 0 2px #090705,
+    inset 0 2px 0 2px #594328,
+    inset 0 -3px 0 2px #080604,
+    0 10px 0 0 #050403;
+  position: relative;
+}
+
+.grimoire-folio-crimson {
+  background: linear-gradient(180deg, #1e0d0b 0%, #120908 100%);
+  border: 3px solid var(--crimson-mid);
+  box-shadow:
+    inset 0 0 0 2px #090403,
+    inset 0 2px 0 2px #5c1916,
+    inset 0 -3px 0 2px #070303,
+    0 10px 0 0 #050403;
+  position: relative;
+}
+
+/* Carved Stone Recess (quiet sunken layer inside folios) */
+.grimoire-recess {
+  background-color: #0b0806;
+  border: 2px solid #2e231b;
+  box-shadow:
+    inset 2px 2px 0 0 #050403,
+    inset -2px -2px 0 0 #1f1712;
+}
+
+/* 1. PRIMARY EXPEDITION GATEHOUSE (ENTER THE ABYSS) */
+.expedition-gate {
+  background: linear-gradient(180deg, #992924 0%, #6d1b17 55%, #4d1210 100%);
+  border: 3px solid var(--border-gold);
+  box-shadow:
+    inset 0 0 0 2px #2b0907,
+    inset 0 3px 0 2px #cc4b42,
+    inset 0 -3px 0 2px #360b09,
+    0 6px 0 0 #050403;
+  color: #fff8eb;
+  text-shadow: 2px 2px 0 #240706;
+  transition: transform 0.08s steps(2), border-color 0.1s, background 0.1s;
+}
+
+.expedition-gate:hover:not(:disabled),
+.expedition-gate:focus-visible:not(:disabled) {
+  background: linear-gradient(180deg, #b0332d 0%, #83201c 55%, #5c1512 100%);
+  border-color: var(--gold-bright);
+  transform: translateY(-1px);
+  outline: none;
+}
+
+.expedition-gate:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow:
+    inset 0 0 0 2px #2b0907,
+    inset 0 2px 0 2px #4d1311,
+    0 3px 0 0 #050403;
+}
+
+/* 2. VESSEL & CLASS ALTAR SOUL-PACT PLAQUE */
+.soul-pact-plate {
+  background: linear-gradient(90deg, #211812 0%, #15100d 72%, #1b140f 100%);
+  border-top: 2px solid #6b502a;
+  border-right: 2px solid #4d3b2d;
+  border-bottom: 3px solid #362920;
+  border-left: 4px solid #c89d54;
+  box-shadow:
+    inset 0 2px 0 0 #2e231b,
+    inset 0 -2px 0 0 #080605,
+    0 4px 0 0 #050403;
+  transition: transform 0.08s steps(2), border-color 0.1s, background 0.1s;
+}
+
+.soul-pact-plate:hover,
+.soul-pact-plate:focus-visible {
+  border-color: var(--gold-bright);
+  background: linear-gradient(90deg, #2b1f17 0%, #1d1510 100%);
+  transform: translateX(3px);
+  outline: none;
+}
+
+.soul-pact-plate:active {
+  transform: translateX(3px) translateY(2px);
+  box-shadow: 0 2px 0 0 #050403;
+}
+
+/* 3. DEED TALLY CARVED BASALT MONOLITH (CONQUISTAS) */
+.deed-tablet {
+  background: linear-gradient(180deg, #1b1511 0%, #110d0a 100%);
+  border: 2px solid #4d3b2d;
+  border-top: 4px solid #8c6626;
+  box-shadow:
+    inset 0 1px 0 0 #3a2c20,
+    inset 0 -3px 0 0 #070504,
+    0 4px 0 0 #050403;
+  transition: transform 0.08s steps(2), border-color 0.1s, background 0.1s;
+}
+
+.deed-tablet:hover,
+.deed-tablet:focus-visible {
+  border-color: var(--border-gold);
+  border-top-color: var(--gold-bright);
+  background: linear-gradient(180deg, #241b15 0%, #16110d 100%);
+  transform: translateY(-1px);
+  outline: none;
+}
+
+.deed-tablet:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 0 #050403;
+}
+
+/* 4. LEATHER & BRONZE BOUND CODEX FOLIO (ARCANE GRIMOIRE) */
+.codex-folio-spine {
+  background: linear-gradient(90deg, #2c1e15 0%, #1a120e 16%, #130e0b 100%);
+  border: 2px solid #594328;
+  border-left: 7px solid #8c6626;
+  box-shadow:
+    inset 3px 0 0 0 #38281b,
+    inset 0 2px 0 0 #3a2b1d,
+    inset 0 -2px 0 0 #080604,
+    0 4px 0 0 #050403;
+  transition: transform 0.08s steps(2), border-color 0.1s, background 0.1s;
+}
+
+.codex-folio-spine:hover,
+.codex-folio-spine:focus-visible {
+  border-color: var(--border-gold);
+  border-left-color: var(--gold-bright);
+  background: linear-gradient(90deg, #372519 0%, #211812 16%, #18120e 100%);
+  transform: translateY(-1px);
+  outline: none;
+}
+
+.codex-folio-spine:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 0 #050403;
+}
+
+/* 5. TECHNICAL BRASS CALIBRATION INSTRUMENT RAIL (TOME OF OPTIONS) */
+.instrument-bar {
+  background: linear-gradient(180deg, #13100d 0%, #0b0907 100%);
+  border-top: 2px solid #4d3b2d;
+  border-bottom: 2px solid #2e231b;
+  border-left: 4px solid #6e5644;
+  border-right: 4px solid #6e5644;
+  box-shadow:
+    inset 0 2px 0 0 #231a14,
+    0 3px 0 0 #050403;
+  transition: transform 0.08s steps(2), border-color 0.1s, background 0.1s;
+}
+
+.instrument-bar:hover,
+.instrument-bar:focus-visible {
+  border-color: var(--border-gold);
+  background: linear-gradient(180deg, #1a1511 0%, #100c09 100%);
+  outline: none;
+}
+
+.instrument-bar:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 0 #050403;
+}
+
+/* RIGHT COLUMN: ARCHITECTURAL BOUND VESSEL SHRINE (NO CARD-WITHIN-CARD) */
+.vessel-shrine {
+  background: linear-gradient(180deg, #18120e 0%, #0f0b09 55%, #16100c 100%);
+  border: 3px solid var(--bronze-aged);
+  box-shadow:
+    inset 0 0 0 2px #090705,
+    inset 0 3px 0 2px #6b502a,
+    inset 0 -3px 0 2px #080605,
+    0 8px 0 0 #050403;
+  position: relative;
+}
+
+/* Engraved stone keycap badge */
+.engraved-keycap {
+  background-color: #16110d;
+  border: 1px solid #4d3b2d;
+  border-bottom: 2px solid #2e231b;
+  color: #f3d078;
+  padding: 1px 6px;
+}
+
+/* Secondary action clasps */
+.seal-btn-crimson {
+  background: linear-gradient(180deg, #8f2622 0%, #6c1a17 55%, #551412 100%);
+  border: 3px solid var(--border-gold);
+  box-shadow:
+    inset 0 0 0 2px #360b09,
+    inset 0 3px 0 2px #c4433b,
+    inset 0 -3px 0 2px #3d0f0d,
+    0 5px 0 0 #050403;
+  color: #fff8eb;
+  text-shadow: 2px 2px 0 #240706;
+  transition: transform 0.07s steps(2), filter 0.1s, border-color 0.1s;
+}
+
+.seal-btn-crimson:hover:not(:disabled),
+.seal-btn-crimson:focus-visible:not(:disabled) {
+  background: linear-gradient(180deg, #a62f2a 0%, #7f201c 60%, #5e1714 100%);
+  border-color: var(--gold-bright);
+  outline: none;
+}
+
+.seal-btn-crimson:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow:
+    inset 0 0 0 2px #360b09,
+    inset 0 2px 0 2px #4d1311,
+    0 2px 0 0 #050403;
+}
+
+/* ================= COMPATIBILITY & HUD PIXEL CLASSES ================= */
+.pixel-box,
+.pixel-border {
+  background-color: var(--stone-dark);
+  border: 3px solid var(--border-iron);
+  box-shadow:
+    inset 0 0 0 2px #090705,
+    inset 3px 3px 0 0 var(--stone-light),
+    inset -3px -3px 0 0 #0a0806,
+    0 5px 0 0 #050403;
+  position: relative;
+}
+
+.pixel-box-gold,
+.pixel-border-gold {
+  background-color: var(--stone-dark);
+  border: 3px solid var(--border-gold);
+  box-shadow:
+    inset 0 0 0 2px #140e08,
+    inset 3px 3px 0 0 #594328,
+    inset -3px -3px 0 0 #0d0905,
+    0 5px 0 0 #050403;
+  position: relative;
+}
+
+.pixel-box-crimson,
+.pixel-border-blood {
+  background-color: #1a0b09;
+  border: 3px solid #8f2622;
+  box-shadow:
+    inset 0 0 0 2px #0d0504,
+    inset 3px 3px 0 0 #5c1916,
+    inset -3px -3px 0 0 #090403,
+    0 5px 0 0 #050403;
+  position: relative;
+}
+
+.pixel-btn-crimson {
+  background: linear-gradient(180deg, #8f2622 0%, #6b1a17 100%);
+  border: 3px solid var(--border-gold);
+  box-shadow:
+    inset 0 0 0 2px #3b0d0b,
+    inset 3px 3px 0 0 var(--crimson-bright),
+    inset -3px -3px 0 0 var(--crimson-dark),
+    0 4px 0 0 #050403;
+  color: #fff8eb;
+  text-shadow: 2px 2px 0 #2b0907;
+  transition: transform 0.06s steps(2), background 0.08s, border-color 0.08s;
+}
+
+.pixel-btn-crimson:hover:not(:disabled) {
+  background: linear-gradient(180deg, #ab302b 0%, #7d201c 100%);
+  border-color: var(--gold-bright);
+}
+
+.pixel-btn-crimson:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow:
+    inset 0 0 0 2px #3b0d0b,
+    inset 3px 3px 0 0 var(--crimson-dark),
+    0 1px 0 0 #050403;
+}
+
+.pixel-btn-stone,
+.pixel-btn {
+  background-color: var(--stone-mid);
+  border: 3px solid var(--border-iron);
+  box-shadow:
+    inset 2px 2px 0 0 var(--stone-light),
+    inset -2px -2px 0 0 #080605,
+    0 4px 0 0 #050403;
+  color: var(--parchment);
+  transition: transform 0.06s steps(2), border-color 0.08s, background-color 0.08s;
+}
+
+.pixel-btn-stone:hover:not(:disabled),
+.pixel-btn:hover:not(:disabled) {
+  border-color: var(--border-gold);
+  color: var(--gold-bright);
+  background-color: #2b211a;
+}
+
+.pixel-btn-stone:active:not(:disabled),
+.pixel-btn:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow:
+    inset 2px 2px 0 0 #080605,
+    0 1px 0 0 #050403;
+}
+
+/* Focus ring for keyboard accessibility */
+button:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: 2px;
+}
+
+/* Torch ember pixel flicker */
+.torch-flame {
+  width: 10px;
+  height: 10px;
+  background: #e07a2c;
+  box-shadow: 0 -4px 0 #f3d078, 0 0 0 2px #5c1916;
+  animation: torch-flicker 0.45s steps(2) infinite alternate;
+}
+
+@keyframes torch-flicker {
+  0% { transform: scale(1); background: #e07a2c; }
+  100% { transform: scale(1.12); background: #f3d078; }
+}
+
+/* Segmented XP bar */
+.xp-bar-pixel {
+  background: repeating-linear-gradient(
+    90deg,
+    #c89d54 0px,
+    #c89d54 12px,
+    #f3d078 12px,
+    #f3d078 16px
+  );
+}
+
+/* Atmospheric dark dungeon scrim (zero blur, preserves live canvas depth) */
+.bloodmoon-vignette {
+  background:
+    radial-gradient(ellipse 68% 58% at 54% 46%, rgba(18, 12, 10, 0.20) 0%, rgba(10, 8, 7, 0.72) 68%, rgba(7, 5, 4, 0.93) 100%),
+    linear-gradient(90deg, rgba(10, 8, 7, 0.80) 0%, rgba(10, 8, 7, 0.34) 48%, rgba(10, 8, 7, 0.68) 100%);
+}

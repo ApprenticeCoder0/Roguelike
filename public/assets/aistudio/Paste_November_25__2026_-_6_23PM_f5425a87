@@ -1,0 +1,942 @@
+# MAJOR GAMEPLAY EXPANSION — COMBAT OVERHAUL, BOSS BATTLES, LOOT ECONOMY, PROGRESSION AND NEW CLASSES
+
+Analyze the entire existing game project and implement a substantial gameplay expansion.
+
+The objective is to make the game more challenging, rewarding, diverse and engaging, introducing meaningful progression, unique enemies, memorable boss encounters, new spells, additional classes, a complete chest-based loot economy and improved combat balance.
+
+This is an expansion of the EXISTING GAME. Do not create a separate prototype, remove existing functionality or unnecessarily rewrite working systems.
+
+Preserve the established pixel-art visual identity and integrate every new feature naturally into the existing architecture.
+
+# 1. ABSOLUTE LOOT RULE — EVERYTHING MUST COME FROM CHESTS
+
+This is one of the most important requirements of the entire expansion.
+
+**ALL EQUIPMENT, ITEMS, SUPPORT ITEMS, RELICS, ARTIFACTS AND CONSUMABLES MUST BE OBTAINED EXCLUSIVELY THROUGH CHESTS.**
+
+There must be no exceptions.
+
+This includes:
+- Common equipment.
+- Offensive items.
+- Defensive items.
+- Support items.
+- Relics.
+- Legendary relics.
+- Divine Artifacts.
+- Special passive items.
+- Consumable items.
+- Any other collectible equipment or gameplay item.
+
+### Forbidden acquisition methods
+
+Items must NEVER be:
+- Dropped directly by ordinary enemies.
+- Dropped directly by bosses.
+- Awarded directly after leveling up.
+- Granted directly by achievements.
+- Sold directly by the Black Market Merchant.
+- Granted through random gameplay events without a chest.
+- Added automatically to the player's inventory through scripted rewards.
+
+Bosses, achievements and special events can reward the player by spawning or unlocking a special chest. However, the actual item must always come from opening that chest.
+
+Spells, class abilities, skills and class unlocks are separate progression systems and do not need to be obtained from chests.
+
+This distinction must be maintained throughout the entire game.
+
+## 1.1 Chest Categories
+
+Create different chest rarities, each with distinct loot tables.
+
+**Common Chest**
+- Primarily contains common support items.
+- Provides useful basic equipment.
+- Has a very small chance of containing a relic.
+- Should remain relevant even in later waves.
+
+**Rare Chest**
+- Offers stronger support equipment.
+- Introduces better item combinations.
+- Has an increased chance of granting relics.
+
+**Epic Chest**
+- Contains powerful support equipment.
+- Offers a meaningful chance of obtaining high-rarity relics.
+- Can introduce special or class-compatible items.
+
+**Divine Chest**
+- Reserved for extraordinary rewards.
+- Contains exclusive Divine Artifacts.
+- Should feel significantly different from ordinary chests.
+- May offer a selection of powerful artifacts rather than a single automatic reward.
+
+### Drop probability and rarity balancing
+
+Relics must remain relatively rare.
+
+Do not make them so common that players complete their builds too quickly.
+
+Use configurable loot probabilities and create a proper rarity distribution.
+
+Suggested starting probabilities for ordinary relic drops:
+
+- Common Chest: approximately 1–2%.
+- Rare Chest: approximately 3–5%.
+- Epic Chest: approximately 7–10%.
+
+These are starting values, not rigid requirements. Adjust them through testing.
+
+Divine Artifacts must be exclusive to Divine Chests.
+
+Create a sufficient variety of common and secondary support items so that ordinary chests remain useful even when the player does not obtain a relic.
+
+# 2. CHEST EXPLORATION AND LOCATION INDICATOR
+
+Chests should encourage exploration instead of requiring the player to search the entire map randomly.
+
+Implement a subtle directional chest indicator.
+
+Requirements:
+- Detect relevant chests outside the player's visible area.
+- Display a small directional arrow near the screen border.
+- Point toward the nearest available chest.
+- Optionally display approximate distance.
+- Remove the indicator once the chest has been collected or becomes unavailable.
+- Handle multiple chests intelligently.
+- Never obstruct combat or important HUD elements.
+
+Use the existing pixel-art UI style.
+
+The indicator should be informative, not an automatic navigation system that removes the exploration aspect.
+
+# 3. MONSTER VARIETY AND ENEMY DESIGN OVERHAUL
+
+One of the biggest weaknesses of the current gameplay is the limited variety of enemies.
+
+Introduce a substantially larger enemy roster.
+
+However, do not create dozens of monsters that behave almost identically.
+
+Every new enemy must have a recognizable combat role, distinct visual appearance and at least one meaningful mechanic.
+
+### Suggested enemy archetypes
+
+**1. Stalker**
+- Extremely fast.
+- Attempts to surround the player.
+- Deals moderate damage but has relatively low health.
+
+**2. Bulwark**
+- Heavy defensive enemy.
+- High health and armor.
+- Slower movement.
+- Can protect nearby enemies or block certain attacks.
+
+**3. Artillery**
+- Attacks from long distances.
+- Fires projectiles with different trajectories.
+- Forces the player to reposition constantly.
+
+**4. Plague Carrier**
+- Leaves dangerous poisonous areas.
+- Applies damage-over-time effects.
+- Can contaminate areas of the battlefield.
+
+**5. Rift Hunter**
+- Uses short-range teleportation.
+- Can unexpectedly reposition near the player.
+- Requires careful attention to attack telegraphs.
+
+**6. Summoner**
+- Creates additional enemies.
+- Prioritizes maintaining distance.
+- Becomes particularly dangerous when ignored.
+
+**7. Leaper**
+- Performs powerful jumps toward the player.
+- Has clearly telegraphed landing zones.
+- Can punish players who remain stationary.
+
+**8. Soul Drainer**
+- Attempts to drain player resources or life.
+- Uses special attacks that force movement.
+- Should have identifiable counterplay.
+
+These are examples. You may introduce additional enemy concepts when they improve combat variety.
+
+### Enemy visual design
+
+Each archetype must have:
+- A distinct pixel-art sprite.
+- Unique movement behavior.
+- Different attack animations.
+- Readable attack indicators.
+- Appropriate hit and death animations.
+- Distinctive visual effects for special attacks.
+
+The player should be able to recognize dangerous enemies without constantly reading their names.
+
+# 4. PROPER BOSS BATTLES — MAJOR COMBAT ENCOUNTERS
+
+Introduce actual boss battles.
+
+The current wave system should evolve beyond simply spawning increasingly powerful ordinary enemies.
+
+**Create a configurable boss encounter schedule, with a recommended default of one major boss every 5 waves.**
+
+For example:
+
+- Wave 5: First Boss.
+- Wave 10: Second Boss.
+- Wave 15: Third Boss.
+- Wave 20: Fourth Boss.
+
+The schedule must be configurable so that encounter frequency can be adjusted through balancing.
+
+Boss battles must feel like separate combat experiences rather than ordinary enemies with enormous health bars.
+
+### Boss encounter requirements
+
+Every boss must have:
+- A unique sprite and visual identity.
+- A dedicated health bar.
+- An introduction animation.
+- A recognizable attack repertoire.
+- Multiple attack patterns.
+- Clearly telegraphed dangerous attacks.
+- Distinct sound or visual feedback where supported.
+- Unique combat mechanics.
+- At least two combat phases when appropriate.
+- A meaningful vulnerability window or counterplay mechanic.
+
+Bosses must require the player to understand their attacks instead of simply standing in place and dealing damage.
+
+### Suggested bosses
+
+**1. Iron Colossus — The Ancient Guardian**
+
+A massive armored construct.
+
+Abilities:
+- Heavy ground slams.
+- Shockwave attacks.
+- Temporary frontal protection.
+- Summons smaller mechanical enemies.
+- Enters an aggressive phase when its armor is damaged.
+
+**2. Brood Matriarch — Mother of the Swarm**
+
+A biological creature that controls other monsters.
+
+Abilities:
+- Summons waves of smaller creatures.
+- Creates dangerous egg zones.
+- Releases poisonous projectiles.
+- Becomes more aggressive as its health decreases.
+
+**3. Storm Tyrant — Lord of Lightning**
+
+A boss focused on area control and mobility.
+
+Abilities:
+- Calls lightning strikes at marked locations.
+- Creates temporary electric zones.
+- Fires chained lightning projectiles.
+- Changes attack patterns during its second phase.
+
+**4. Grave Sovereign — King of the Fallen**
+
+A powerful necromantic entity.
+
+Abilities:
+- Summons undead warriors.
+- Creates temporary cursed zones.
+- Uses attacks that punish stationary players.
+- Reanimates defeated undead during specific phases.
+
+**5. Rift Stalker — The Dimensional Predator**
+
+A highly mobile enemy.
+
+Abilities:
+- Teleports around the arena.
+- Creates temporary dimensional clones.
+- Attacks from unexpected angles.
+- Opens dangerous rifts that release projectiles or smaller enemies.
+
+**6. Ember Wyrm — The Devourer**
+
+A powerful fire-based boss.
+
+Abilities:
+- Breathes fire in large directional patterns.
+- Creates burning areas.
+- Performs charging attacks.
+- Temporarily changes the battlefield through environmental hazards.
+
+You may create additional bosses and mini-bosses.
+
+### Boss rewards
+
+Defeating a boss should guarantee a meaningful reward.
+
+However, respect the absolute chest-only rule.
+
+Instead of directly dropping equipment, defeated bosses should:
+- Spawn a special chest.
+- Unlock a higher-tier chest.
+- Activate a special reward chest encounter.
+
+The item must always be obtained by opening the chest.
+
+Boss battles should also count toward achievements and class mastery.
+
+# 5. WAVE DIFFICULTY AND ENEMY SCALING
+
+The current enemy scaling is too weak.
+
+Monsters become only slightly stronger with each wave, making later gameplay feel repetitive and insufficiently challenging.
+
+Perform a complete difficulty-balancing overhaul.
+
+**Increasing enemy health alone is NOT an acceptable solution.**
+
+Difficulty must evolve through several interconnected systems.
+
+### Scaling dimensions
+
+Consider progressively increasing:
+- Enemy health.
+- Enemy damage.
+- Movement speed.
+- Attack frequency.
+- Projectile speed.
+- Enemy aggression.
+- Spawn density.
+- Number of simultaneous enemy archetypes.
+- Elite enemy appearance frequency.
+- Special ability frequency.
+
+Introduce progressively more dangerous combinations of enemies.
+
+For example:
+- Fast enemies supported by ranged attackers.
+- Armored enemies protected by summoners.
+- Poison enemies combined with teleporting hunters.
+- Elite enemies supported by multiple enemy archetypes.
+
+The player should have to adapt their positioning, target priority and combat strategy.
+
+### Elite enemies
+
+Introduce elite variants of ordinary monsters.
+
+Possible modifiers:
+- Increased movement speed.
+- Explosive death effects.
+- Regeneration.
+- Elemental resistance.
+- Projectile reflection under limited conditions.
+- Temporary shields.
+- Increased aggression.
+- Summoning abilities.
+
+Elite enemies must have visual distinctions that communicate their increased threat.
+
+### Difficulty progression model
+
+Use a configurable difficulty curve.
+
+The goal is to make each group of waves noticeably harder without making the game unfair.
+
+Do not rely exclusively on flat percentage increases.
+
+Use a combination of numerical scaling, enemy composition, elite modifiers and new mechanics.
+
+Avoid making ordinary monsters unnecessarily damage-spongy.
+
+Do not suddenly multiply enemy damage to create artificial difficulty.
+
+The game must remain challenging through readable mechanics and player decision-making.
+
+### Boss and Death Event scheduling
+
+Coordinate boss encounters and Death Events.
+
+Avoid creating overlapping high-intensity events that produce unavoidable difficulty spikes.
+
+When both schedules coincide, prioritize encounter readability and intentional difficulty rather than simply stacking all enemy spawns.
+
+# 6. EXPERIENCE AND LEVEL-UP PROGRESSION
+
+The general progression pace is reasonably good, but leveling up currently feels too easy.
+
+The amount of experience required to advance between levels needs to increase.
+
+**Preserve the overall progression structure while making each subsequent level require a more meaningful amount of effort.**
+
+Requirements:
+- Introduce a better XP requirement curve.
+- Make XP requirements progressively increase.
+- Avoid making early levels unnecessarily slow.
+- Make mid-game and late-game levels meaningfully harder to obtain.
+- Prevent the player from leveling up continuously without meaningful effort.
+- Balance XP requirements against enemy spawn rates and the difficulty curve.
+- Review whether stronger enemies should award proportionally more XP.
+- Ensure that stronger XP rewards do not completely cancel out the increased leveling difficulty.
+
+Use a configurable mathematical progression model rather than arbitrary individual XP thresholds.
+
+Test the XP curve against the actual expected duration of a run.
+
+The objective is for every level-up to feel like a meaningful achievement while keeping the existing progression rhythm recognizable.
+
+# 7. DEATH EVENTS AND HIGH-LEVEL CHALLENGES
+
+Introduce special Death Events that create dangerous survival encounters.
+
+These events should be visually and mechanically distinct from ordinary waves.
+
+### Death Event characteristics
+- Clear event announcements.
+- Special visual effects.
+- Unique enemy combinations.
+- Increased enemy aggression.
+- Elite monsters.
+- Increased combat pressure.
+- Special environmental hazards when appropriate.
+- A clear beginning, progression and ending.
+
+### High-Level Death Wave
+
+Create an especially difficult event called **HIGH-LEVEL DEATH WAVE**.
+
+This event should represent one of the greatest survival challenges in the game.
+
+Upon successful completion:
+
+1. Show a special completion animation.
+2. Announce the player's survival.
+3. Spawn a special Divine Reward Chest.
+4. Allow the player to open the chest and choose one Divine Artifact from a selection.
+5. Display each artifact's rarity, description and effects.
+6. Apply the chosen artifact.
+7. Record the achievement and progression statistics.
+
+**The Divine Artifact must still be acquired through the Divine Reward Chest.**
+
+Do not grant the artifact directly through the event completion screen.
+
+# 8. BLACK MARKET MERCHANT
+
+Introduce a mysterious Black Market Merchant.
+
+The merchant should provide a useful economic system without violating the chest-only acquisition rule.
+
+### Allowed merchant functions
+- Buy unwanted low-rarity items from the player.
+- Recycle unwanted chest-acquired items into currency or crafting resources.
+- Upgrade existing chest-acquired equipment.
+- Repair or improve existing equipment when applicable.
+- Provide useful services in exchange for resources.
+- Offer strategic decisions regarding which items are worth keeping.
+
+### Strict limitations
+
+The Black Market Merchant must NOT:
+- Sell new items.
+- Generate new equipment.
+- Directly grant relics.
+- Sell Divine Artifacts.
+- Bypass the rarity system.
+- Replace chest exploration as the primary equipment acquisition method.
+
+Any equipment that enters the player's inventory must still originate from a chest.
+
+Give the merchant:
+- A distinctive pixel-art character design.
+- An interaction animation.
+- A dedicated trading interface.
+- Clear resource costs.
+- Meaningful decisions regarding item value.
+
+# 9. SUPPORT ITEMS AND RELIC BALANCING
+
+Create a large collection of secondary support items.
+
+These items should appear more frequently than relics and help players build effective combinations.
+
+Possible item categories:
+
+**Offensive**
+- Damage increases.
+- Critical chance.
+- Critical damage.
+- Projectile improvements.
+- Attack speed.
+
+**Defensive**
+- Armor.
+- Shields.
+- Damage reduction.
+- Conditional healing.
+- Regeneration.
+
+**Utility**
+- Movement speed.
+- XP gain.
+- Cooldown reduction.
+- Pickup range.
+- Improved mobility.
+
+**Summoning**
+- Summon damage.
+- Summon duration.
+- Additional summon capacity.
+- Spirit attack frequency.
+- Undead effectiveness.
+
+**Special effects**
+- Damage against elite enemies.
+- Healing on kills.
+- Additional effects after critical hits.
+- Temporary buffs after defeating bosses.
+- Conditional effects based on current health.
+
+All these items must be acquired from chests.
+
+Relics should have stronger, more distinctive and potentially build-defining effects.
+
+Avoid creating dozens of items that simply grant different percentages of the same attribute.
+
+Each important item should create a meaningful decision.
+
+# 10. REWORK THE BERSERKER ABILITY
+
+The existing Berserker ability needs to be redesigned.
+
+Currently, it provides approximately 10 seconds of invulnerability and activates too frequently, making combat considerably less threatening.
+
+**Remove the invulnerability effect entirely.**
+
+Transform Berserker into a special passive support item called:
+
+**BERSERKER'S INSTINCT**
+
+It must be obtained exclusively through chests.
+
+### New mechanics
+
+Berserker's Instinct automatically activates when the player's health falls below a configurable threshold.
+
+Suggested default configuration:
+
+- Activation threshold: 30% maximum health.
+- Duration: 8 seconds.
+- Strength/damage bonus: +15%.
+- Speed bonus: +15%.
+- Internal cooldown: approximately 60 seconds.
+- Reactivation requires the player to recover above 50% health.
+
+### Important restrictions
+- It must NOT provide invulnerability.
+- It must NOT make the player immune to damage.
+- It must NOT trigger continuously while the player's health remains low.
+- It must not activate immediately after its cooldown unless the reactivation conditions have been fulfilled.
+- Provide a subtle visual activation effect.
+- Communicate the item's cooldown and activation state through the HUD.
+- Make the item's behavior configurable for future balancing.
+
+The purpose is to provide an emergency offensive advantage when the player is close to death, not eliminate the consequences of taking damage.
+
+Its visual effects should communicate rage and increased power without covering the screen.
+
+# 11. NEW CLASSES AND CLASS-SPECIFIC GAMEPLAY
+
+Introduce the previously requested classes while ensuring that every class has a unique gameplay identity.
+
+Do not simply create characters with different damage multipliers.
+
+Each class should have:
+- A passive ability.
+- A unique starting skill or weapon.
+- A distinct combat style.
+- A dedicated progression path.
+- Class-specific synergies.
+- Appropriate strengths and weaknesses.
+- Unique visual effects.
+
+### Elementalist — Spirit Conjuror
+
+A summoner that commands elemental spirits through contracts.
+
+Possible spirits:
+
+Fire:
+- Common Fire Spirit.
+- Elite Fire Spirit.
+- Fire Spirit King.
+
+Stone:
+- Common Stone Spirit.
+- Elite Stone Spirit.
+- Stone Spirit King.
+
+Introduce the legendary **God of Spirits**, an extremely powerful entity requiring exceptional conditions to establish a contract.
+
+Contract mechanics:
+- Different acquisition requirements.
+- Contract costs and limitations.
+- A limited number of active summons.
+- Different spirit combat roles.
+- Spirit upgrades.
+- Elemental synergies.
+- Individual attack patterns.
+
+The Elementalist should feel like a commander managing supernatural allies.
+
+### Lich — Master of the Undead
+
+A genuine necromancer.
+
+Abilities and mechanics:
+- Raise fallen enemies as undead.
+- Summon skeleton warriors and archers.
+- Command specialized undead units.
+- Maintain a limited army.
+- Strengthen minions through necromantic energy.
+- Sacrifice minions for special effects.
+- Unlock stronger undead entities.
+
+Bosses must have appropriate restrictions before they can be raised.
+
+### Chronomancer — Master of Time
+
+A time-manipulation class.
+
+Possible abilities:
+- Slow nearby enemies.
+- Accelerate the player's movement.
+- Create temporal zones.
+- Create temporal clones.
+- Temporarily manipulate projectile speed.
+- Rewind a limited amount of recent movement or health, with strict limitations.
+
+Avoid unlimited time manipulation or permanent invulnerability.
+
+### Angel — Celestial Guardian
+
+A celestial class focused on divine power, protection and holy attacks.
+
+Possible abilities:
+- Holy projectiles.
+- Divine barriers.
+- Healing effects.
+- Light-based area attacks.
+- Temporary wings.
+- Celestial punishment attacks.
+
+### Demigod — Divine Bloodline
+
+An aggressive class with partial divine powers.
+
+Possible mechanics:
+- Divine strength.
+- Powerful melee attacks.
+- Temporary transformations.
+- Unstable divine energy.
+- Large area attacks.
+- Passive bonuses that improve through survival.
+
+## 11.1 Additional Classes and Magic
+
+You are allowed to introduce additional classes, spells and magical abilities when they genuinely improve gameplay variety.
+
+However, do not add content simply to increase the number of entries in the class or spell selection menus.
+
+Prioritize:
+- New combat mechanics.
+- Distinctive playstyles.
+- Useful synergies.
+- Interesting visual effects.
+- Tactical choices.
+- Balanced abilities.
+
+Possible additional concepts:
+
+**Artificer:** A technological/magical class using autonomous turrets, mines and mechanical constructs.
+
+**Riftwalker:** A dimensional class using portals, spatial attacks and short-range teleportation.
+
+For new spells, explore different mechanics such as:
+- Gravity manipulation.
+- Chain lightning.
+- Frost zones.
+- Temporary magical barriers.
+- Piercing projectiles.
+- Area denial.
+- Delayed explosions.
+- Summoned weapons.
+- Conditional effects that reward precise timing.
+
+Every spell must have an identifiable purpose and appropriate balance.
+
+# 12. ACTIVE SKILLS FOR SPECIAL CLASSES
+
+Introduce dedicated active skills for the special classes.
+
+Unlike conventional automatic spells, these skills require deliberate player activation.
+
+Examples:
+
+Elementalist:
+- Command all active spirits to perform a coordinated elemental assault.
+
+Lich:
+- Sacrifice a portion of the undead army to produce a powerful necromantic explosion.
+
+Chronomancer:
+- Temporarily slow time around the player.
+
+Angel:
+- Activate a divine barrier that absorbs incoming damage.
+
+Demigod:
+- Unleash a burst of divine energy that damages surrounding enemies.
+
+### Active skill requirements
+- Dedicated input controls.
+- Clear cooldowns.
+- Optional resource consumption.
+- Visual activation feedback.
+- Clear unavailable/ready states.
+- Class-specific icons.
+- Appropriate balance.
+- Mobile-compatible touch controls when applicable.
+
+The interface must remain readable and must not obstruct combat.
+
+# 13. ADMINISTRATOR EXCLUSIVE CLASS — GOD OF GUARDIANS
+
+Create my personal administrator-exclusive class:
+
+**GOD OF GUARDIANS**
+
+This class must be the only class with the special class evolution system.
+
+Its required predecessor is:
+
+**SKY → GOD OF GUARDIANS**
+
+Sky must have its own functional identity and meaningful abilities.
+
+God of Guardians should represent the highest level of celestial guardianship.
+
+Possible abilities:
+- Summon guardian entities.
+- Create powerful protective barriers.
+- Call down celestial attacks.
+- Command multiple guardian spirits.
+- Temporarily transform into a superior divine form.
+- Apply exclusive passive effects.
+
+### Exclusive account authorization — Cloud Console
+
+Access must be restricted to users whose email addresses have been explicitly registered in the project's Cloud Console / cloud authentication administration environment.
+
+Do not implement this restriction as a simple frontend condition.
+
+Requirements:
+- Maintain an administrator email allowlist in the existing cloud infrastructure.
+- Require a valid authenticated account.
+- Verify the user's identity and email verification status.
+- Validate administrator authorization on the server side.
+- Protect class acquisition and evolution requests.
+- Deny access by default to unregistered emails.
+- Prevent unauthorized users from obtaining the class by manipulating frontend code, local storage, requests or game data.
+- Never expose administrator secrets, credentials or private authorization data in client-side code.
+
+Use the authentication and backend architecture already present in the project.
+
+If the project uses Firebase or Google Cloud, integrate the appropriate server-side authorization mechanisms and secure configuration.
+
+If there is no reliable backend authorization system, identify and implement the necessary secure backend component rather than pretending that a frontend-only restriction is safe.
+
+### Evolution restrictions
+
+- Sky is the only class that can evolve into God of Guardians.
+- Other classes must never have access to this evolution.
+- Only users with an authorized registered email can complete the evolution.
+- Possessing Sky alone does not grant administrator privileges.
+- Ordinary achievements, chests and farming must never bypass this restriction.
+
+God of Guardians can be significantly more powerful than ordinary classes, as it is an administrator-exclusive class.
+
+# 14. ACTIVE CLASS AND COMBAT UI
+
+Improve the interface to support the expanded mechanics.
+
+The HUD should clearly communicate:
+- Player health.
+- XP and level.
+- Wave number.
+- Current enemies and important threats.
+- Active skill cooldowns.
+- Class-specific resources.
+- Spirit and undead status.
+- Current buffs.
+- Berserker activation state.
+- Important chest indicators.
+- Boss health and phase information.
+- Death Event status.
+
+Use compact, readable elements.
+
+Avoid excessive interface clutter.
+
+Maintain the game's established pixel-art language across all new interfaces.
+
+# 15. ACHIEVEMENTS SYSTEM
+
+Create a complete achievement system accessible through a dedicated modal on the Title Screen.
+
+Examples:
+- Kill 100, 500, 1,000 and 10,000 enemies.
+- Survive 5, 10, 20 and 30 minutes.
+- Open 10, 50 and 100 chests.
+- Defeat different bosses.
+- Survive High-Level Death Waves.
+- Discover rare relics.
+- Complete class-specific milestones.
+- Summon different spirits.
+- Maintain an undead army.
+
+Requirements:
+- Categories.
+- Locked and unlocked states.
+- Progress bars.
+- Permanent saving.
+- Achievement notifications.
+- Hidden achievements.
+- Accurate tracking without duplicate progress.
+
+Achievements must not directly grant equipment or relics. They may unlock titles, statistics, currency or special chest encounters.
+
+# 16. VISUAL DIRECTION — PIXEL ART
+
+Use the existing game's pixel-art style as the official visual reference.
+
+Do not replace it with generic AI-looking UI designs.
+
+Every addition must respect the same artistic language.
+
+Create original pixel-art assets for:
+- New monsters.
+- Bosses.
+- Classes.
+- Spirits.
+- Undead units.
+- Relics.
+- Support items.
+- Divine Artifacts.
+- Chests.
+- Merchant.
+- Spells.
+- Active skills.
+- Combat effects.
+
+Bosses and Divine content should have particularly distinctive presentation.
+
+Preserve readability and ensure that pixel art is rendered crisply rather than blurred or stretched.
+
+# 17. TECHNICAL ARCHITECTURE AND PERFORMANCE
+
+Before changing the code, inspect the entire project.
+
+Identify:
+- Combat architecture.
+- Enemy spawning and scaling.
+- Wave progression.
+- XP and level-up calculations.
+- Class definitions.
+- Spell systems.
+- Item and relic definitions.
+- Chest generation and loot tables.
+- Inventory and equipment.
+- Saving and loading.
+- Authentication and cloud infrastructure.
+- UI architecture.
+
+Implement reusable systems instead of duplicating large amounts of code.
+
+Requirements:
+- Preserve existing save data.
+- Use configurable balancing values.
+- Maintain stable performance with numerous enemies, projectiles and summons.
+- Avoid accumulating timers and event listeners.
+- Properly clean up destroyed entities.
+- Prevent duplicated rewards and duplicated event triggers.
+- Ensure class-specific abilities are compatible with the existing combat system.
+- Support the existing screen sizes and input methods.
+- Keep cloud authorization secure.
+- Do not leave fake buttons or incomplete mechanics.
+
+# 18. FINAL GAMEPLAY VALIDATION
+
+Test the entire expansion before considering it complete.
+
+Verify that:
+
+1. Every item, relic and artifact comes exclusively from a chest.
+2. Ordinary enemies never drop equipment directly.
+3. Bosses grant chest-based rewards rather than direct item drops.
+4. Relics remain rare.
+5. Divine Artifacts remain exclusive to Divine Chests.
+6. Chest indicators work correctly.
+7. Different enemy archetypes have genuinely different behavior.
+8. Boss battles have unique attacks and combat phases.
+9. Boss encounters occur at the configured wave intervals.
+10. Monster difficulty increases meaningfully with successive waves.
+11. XP requirements become progressively more demanding.
+12. The existing overall progression rhythm is preserved.
+13. Death Events work correctly.
+14. High-Level Death Waves reward a Divine Reward Chest.
+15. The Black Market only works with chest-originated equipment and services.
+16. Berserker's Instinct provides the intended 15% bonuses without invulnerability.
+17. Berserker's Instinct activates at the correct health threshold and respects its cooldown.
+18. Every new class functions correctly.
+19. Active skills have functional cooldowns and resource requirements.
+20. The Elementalist's contracts and spirits function correctly.
+21. The Lich can command its undead army.
+22. The Chronomancer's abilities do not break combat.
+23. Sky can evolve into God of Guardians only through the required progression.
+24. The Cloud Console email authorization is enforced server-side.
+25. Unauthorized users cannot obtain the administrator class.
+26. Existing gameplay systems remain functional.
+
+# FINAL OBJECTIVE
+
+The game should evolve into a much more engaging survival roguelite experience.
+
+Every run should have meaningful progression, increasingly dangerous encounters, rewarding exploration and memorable combat moments.
+
+Players should have reasons to:
+- Experiment with different classes.
+- Search for increasingly rare chests.
+- Build specialized equipment combinations.
+- Learn boss attack patterns.
+- Adapt to increasingly dangerous enemies.
+- Master class-specific mechanics.
+- Survive increasingly difficult waves.
+- Discover rare relics and Divine Artifacts.
+- Complete achievements.
+- Develop different combat strategies.
+
+**Do not prioritize the quantity of content over its quality.**
+
+A smaller number of genuinely different monsters, well-designed bosses and meaningful abilities is much better than dozens of superficial additions.
+
+Prioritize combat depth, challenge, variety, balance, replayability, technical stability and consistent pixel-art presentation.
+
+Do not merely provide a development plan or visual mockups. Inspect the project and implement the actual functional features, then validate their integration with the existing game.

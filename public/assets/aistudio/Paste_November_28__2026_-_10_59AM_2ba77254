@@ -1,0 +1,1294 @@
+# MAGIC SURVIVAL: ABYSS OF MAGICS
+# MASTER EXPANSION — DUNGEON CRAWLER, CLASS ARCHETYPES, ASCENSION, LOOT PROGRESSION & ONLINE CO-OP
+
+## 1. VISÃO GERAL DO PROJETO
+
+Você está trabalhando em um jogo existente chamado Magic Survival: Abyss of Magics.
+
+O jogo já possui uma identidade visual própria, gameplay top-down de sobrevivência, combate em tempo real, pixel art dark fantasy, inimigos, bosses, classes e sistemas de progressão.
+
+A tarefa é desenvolver uma expansão significativa que introduza uma segunda experiência de jogo: um modo Dungeon Crawler com elementos roguelike, progressão individual por classe, equipamentos, exploração de masmorras, novos inimigos, bosses e possibilidade de cooperação online para até quatro jogadores.
+
+O projeto deve continuar sendo reconhecível como Magic Survival. Não transforme o jogo em uma cópia de Soul Knight nem descaracterize sua identidade medieval dark fantasy.
+
+Utilize Soul Knight como referência de design para:
+- Personagens com identidades e habilidades próprias.
+- Variedade real de armas e equipamentos.
+- Dungeons compostas por salas de combate e exploração.
+- Recompensas e escolhas durante a partida.
+- Variedade de inimigos e encontros.
+- Cooperação entre jogadores.
+- Progressão roguelike que incentive partidas diferentes.
+
+Não copie sprites, personagens, mapas, nomes, interface, arte ou conteúdo protegido de outros jogos. Desenvolva recursos originais para Magic Survival.
+
+**A prioridade é criar um novo sistema de gameplay, não apenas adicionar uma tela com o nome Dungeon Crawler.**
+
+---
+
+# 2. PRESERVAÇÃO DO JOGO ATUAL E SEPARAÇÃO DOS MODOS
+
+Antes de implementar qualquer coisa, analise o projeto inteiro disponível no sandbox do Google AI Studio.
+
+Identifique a arquitetura atual, os componentes React, arquivos TypeScript, sistemas de combate, personagens, inimigos, bosses, inventário, itens, HUD, mapas e persistência de dados.
+
+O jogo atual possui uma experiência de sobrevivência/infinite baseada em waves.
+
+Esse modo deve continuar existindo e funcionando normalmente.
+
+Não substitua sua lógica de gameplay pela lógica do Dungeon Crawler.
+
+A nova expansão deverá introduzir dois modos independentes:
+
+### MODO 1 — INFINITE / SURVIVAL
+
+É o modo atual do jogo.
+
+Deve preservar:
+- Sistema de waves.
+- Progressão atual.
+- Combate contínuo.
+- Classes e conteúdos existentes.
+- Inimigos e bosses atuais.
+- Mapas existentes.
+- Sistemas de recompensas.
+- Recordes e demais funcionalidades.
+
+A expansão poderá acrescentar novas classes, inimigos e mapas compatíveis com esse modo, mas não deverá alterar sua estrutura fundamental.
+
+### MODO 2 — DUNGEON EXPEDITION
+
+É o novo modo que será desenvolvido.
+
+Características:
+- Exploração de masmorras divididas em salas.
+- Progressão por rotas.
+- Combate contra grupos de inimigos.
+- Classes com estilos de combate diferentes.
+- Armas, equipamentos, relíquias e itens.
+- Escolhas de upgrades ao subir de nível.
+- Baús com opções de recompensa.
+- Salas especiais e eventos.
+- Minibosses e bosses de região.
+- Evoluções de classe por meio de tributos.
+- Modo solo.
+- Coop online de 2 a 4 jogadores.
+
+Os dois modos devem possuir regras de progressão próprias, embora possam reutilizar personagens, sprites, componentes, sistemas de combate e recursos compartilhados quando forem compatíveis.
+
+Não misture os estados das partidas ou os sistemas de recompensa dos dois modos.
+
+---
+
+# 3. NOVO SISTEMA DE ARQUÉTIPOS DE COMBATE
+
+O jogo atualmente possui uma identidade fortemente concentrada em magos e habilidades mágicas.
+
+A expansão deve ampliar esse conceito e permitir que o jogador escolha arquétipos clássicos de RPG, com estilos de combate independentes.
+
+A classe não deve representar apenas um conjunto de bônus. Ela precisa determinar como o personagem joga.
+
+Cada classe deverá possuir:
+
+1. Identidade visual própria.
+2. Sprite, animações e silhueta características.
+3. Ataque básico exclusivo.
+4. Arma ou estilo de combate inicial.
+5. Habilidade ativa exclusiva.
+6. Habilidade passiva.
+7. Atributos iniciais.
+8. Pontos fortes e limitações.
+9. Pool de upgrades compatíveis.
+10. Pool de equipamentos e itens compatíveis.
+11. Sinergias particulares.
+12. Caminhos de evolução por ascensão.
+
+## 3.1. Elenco inicial de classes
+
+Implemente pelo menos as seguintes classes:
+
+### GUERREIRO
+
+Arquétipo focado em combate físico, resistência e pressão de curta distância.
+
+Características:
+- Espadas, machados, lanças ou armas pesadas.
+- Combos corpo a corpo.
+- Ataques capazes de interromper ou repelir inimigos.
+- Resistência superior à média.
+- Habilidades de defesa, investida ou contra-ataque.
+
+Possíveis especializações de build:
+- Dano físico e velocidade de ataque.
+- Defesa, bloqueio e contra-ataques.
+- Sangramento e execução.
+- Investidas e controle de grupos.
+
+### MAGO
+
+Aproveite e adapte os sistemas mágicos já existentes no jogo.
+
+Características:
+- Magias elementais.
+- Projéteis arcanos.
+- Dano em área.
+- Controle de inimigos.
+- Manipulação de efeitos mágicos.
+- Sinergias entre elementos.
+
+Não destrua o sistema atual de magias para reconstruir um mago genérico.
+
+Integre as habilidades existentes ao novo sistema de classes sempre que possível.
+
+### ARQUEIRO / PATRULHEIRO
+
+Classe focada em ataques à distância, precisão e controle de espaço.
+
+Características:
+- Arcos, bestas e armas de projéteis.
+- Ataques direcionais.
+- Disparos múltiplos.
+- Ataques críticos.
+- Armadilhas e munições especiais.
+- Especializações em precisão ou volume de ataques.
+
+### LADINO / ASSASSINO
+
+Classe focada em mobilidade, explosão de dano e exploração de vulnerabilidades.
+
+Características:
+- Adagas e armas leves.
+- Esquivas especiais.
+- Avanços rápidos.
+- Ataques críticos.
+- Veneno.
+- Dano amplificado contra inimigos vulneráveis.
+
+A classe deve apresentar um ritmo de combate diferente do Guerreiro.
+
+### CLÉRIGO
+
+Classe focada em proteção, cura, bênçãos e dano sagrado.
+
+Características:
+- Magias restauradoras.
+- Escudos e proteção.
+- Marcas sagradas.
+- Dano contra criaturas corrompidas.
+- Efeitos de suporte e fortalecimento.
+
+O Clérigo precisa funcionar em partidas solo. Não deve ser uma classe inútil quando não houver outros jogadores para curar.
+
+## 3.2. Independência entre raça, Vessel, classe e evolução
+
+Não misture conceitos diferentes.
+
+- Raça representa a natureza ou origem do personagem.
+- Vessel representa a identidade do receptáculo/personagem, conforme o sistema existente.
+- Classe representa seu arquétipo de combate.
+- Evolução representa uma especialização superior da classe.
+
+Um mesmo Vessel ou raça poderá utilizar classes diferentes caso isso seja compatível com as regras e o balanceamento do jogo.
+
+Não destrua os sistemas existentes de seleção de personagem, raça ou Vessel para implementar as classes.
+
+---
+
+# 4. SISTEMA DE PROGRESSÃO EXCLUSIVO POR CLASSE
+
+Este é um dos pilares centrais da expansão.
+
+Cada classe deve possuir um caminho de desenvolvimento próprio durante a partida.
+
+A progressão precisa influenciar quais itens, armas, técnicas e melhorias o jogador recebe.
+
+Não quero um sistema no qual Guerreiro, Mago e Arqueiro simplesmente recebem os mesmos upgrades com nomes diferentes.
+
+## 4.1. Ofertas de upgrades ao subir de nível
+
+Quando o jogador eliminar inimigos e acumular experiência suficiente para subir de nível, o sistema deve apresentar opções de aprimoramento.
+
+A composição dessas opções deverá considerar:
+
+- Classe atual.
+- Evolução de classe, caso exista.
+- Armas equipadas.
+- Itens adquiridos.
+- Sinergias ativas.
+- Nível atual.
+- Dificuldade da dungeon.
+- Disponibilidade dos upgrades.
+- Limites de raridade e balanceamento.
+
+Cada classe deve possuir um conjunto próprio de melhorias.
+
+Exemplos:
+
+**Guerreiro**
+- Aumento de dano físico.
+- Redução do tempo entre ataques.
+- Sangramento.
+- Defesa e resistência.
+- Recuperação ao eliminar inimigos.
+- Ampliação de alcance de armas pesadas.
+
+**Mago**
+- Ampliação de área de magias.
+- Redução de cooldown.
+- Multiplicação de projéteis.
+- Infusões elementais.
+- Reações entre elementos.
+- Ampliação de dano mágico.
+
+**Arqueiro**
+- Disparos perfurantes.
+- Flechas adicionais.
+- Aumento de precisão.
+- Disparos ricocheteantes.
+- Armadilhas especiais.
+- Amplificação de dano à distância.
+
+**Assassino**
+- Dano crítico.
+- Velocidade de esquiva.
+- Ataques pelas costas.
+- Veneno.
+- Recuperação após eliminação.
+- Sequências de ataques rápidos.
+
+**Clérigo**
+- Eficiência de cura.
+- Ampliação de proteção.
+- Bênçãos ofensivas.
+- Dano sagrado.
+- Recuperação de recursos.
+- Auras de suporte.
+
+As melhorias devem evoluir conforme a build se desenvolve.
+
+Não limite a progressão a aumentos numéricos. Algumas escolhas devem alterar o comportamento da habilidade ou criar novas interações.
+
+## 4.2. Pool de recompensas
+
+Cada classe deverá possuir:
+
+- Itens exclusivos.
+- Upgrades específicos.
+- Armas compatíveis.
+- Relíquias sinérgicas.
+- Melhorias compartilhadas.
+- Itens raros que alteram a build.
+
+O sistema também deverá possuir itens universais, que possam beneficiar diferentes classes.
+
+Não torne as classes excessivamente dependentes de uma sequência aleatória específica.
+
+Uma build precisa conseguir funcionar mesmo que o jogador não encontre determinado item lendário.
+
+## 4.3. Sistema de escolha
+
+As ofertas devem apresentar alternativas com descrições claras.
+
+Cada opção deverá mostrar:
+- Nome.
+- Raridade.
+- Categoria.
+- Efeito.
+- Valores modificados.
+- Sinergias relevantes.
+- Classe ou condições de compatibilidade.
+
+Evite apresentar opções que não possam ser utilizadas.
+
+Evite oferecer repetidamente três itens praticamente idênticos.
+
+A geração deverá considerar diversidade e coerência da build.
+
+---
+
+# 5. ARMAS, EQUIPAMENTOS E RELÍQUIAS
+
+O Dungeon Expedition precisa de uma camada de equipamentos mais profunda que a experiência atual.
+
+Organize os itens em categorias distintas.
+
+### Armas
+Determinam ou modificam o estilo de ataque e combate.
+
+Exemplos:
+- Espadas.
+- Machados.
+- Lanças.
+- Adagas.
+- Arcos.
+- Bestas.
+- Cajados.
+- Tomos mágicos.
+- Artefatos sagrados.
+
+### Equipamentos
+Podem modificar atributos defensivos e ofensivos.
+
+Exemplos:
+- Armaduras.
+- Capacetes.
+- Botas.
+- Luvas.
+- Amuletos.
+- Anéis.
+
+### Relíquias
+Itens de sinergia capazes de alterar o funcionamento de uma build.
+
+Exemplos:
+- Amplificação de determinados tipos de dano.
+- Efeitos após esquivar.
+- Recuperação após derrotar um inimigo.
+- Modificações em ataques básicos.
+- Conversão parcial de dano.
+- Bônus condicionais.
+- Interações entre habilidades.
+
+### Consumíveis
+Itens de uso limitado, que podem ser encontrados em salas especiais ou recompensas.
+
+## 5.1. Sinergias
+
+Desenvolva um sistema de tags e interações para permitir combinações.
+
+Exemplos:
+- Sangramento + ataques rápidos.
+- Veneno + duração ampliada.
+- Fogo + explosões.
+- Gelo + ataques físicos.
+- Críticos + projéteis múltiplos.
+- Cura + proteção.
+- Ataques pesados + contra-ataques.
+
+Essas interações precisam ter implementação real.
+
+Não crie apenas descrições que prometem efeitos que não existem.
+
+## 5.2. Raridade e balanceamento
+
+Utilize categorias de raridade compatíveis com a identidade do jogo.
+
+A raridade deve representar valor, complexidade e potencial do item.
+
+Evite que um item lendário seja automaticamente superior em qualquer build.
+
+Um item comum com boa sinergia pode ser mais útil que um item lendário incompatível com a classe.
+
+---
+
+# 6. DUNGEON CRAWLER — EXPLORAÇÃO POR SALAS E ROTAS
+
+O Dungeon Expedition não deve funcionar como uma simples wave infinita dividida visualmente em salas.
+
+A exploração precisa possuir progressão e decisões.
+
+## 6.1. Estrutura da dungeon
+
+Desenvolva um sistema de salas conectadas.
+
+A sequência de uma expedição poderá incluir:
+
+- Sala inicial.
+- Salas de combate comum.
+- Salas de combate avançado.
+- Salas de elite.
+- Salas de tesouro.
+- Salas secretas.
+- Mercadores.
+- Eventos.
+- Salas de descanso.
+- Minibosses.
+- Bosses principais.
+- Salas de recompensa final.
+
+Ao eliminar os inimigos de uma sala de combate, a saída deverá ser liberada.
+
+O jogador poderá visualizar as rotas disponíveis e decidir qual caminho seguir.
+
+## 6.2. Rotas ramificadas
+
+Implemente rotas com escolhas reais.
+
+Exemplo:
+
+- Caminho A: combate normal seguido de tesouro.
+- Caminho B: inimigos de elite com maior chance de item raro.
+- Caminho C: evento ou mercador.
+- Caminho D: miniboss opcional com recompensa especial.
+
+O caminho mais arriscado deve oferecer oportunidades de recompensa superiores, sem garantir itens poderosos.
+
+Utilize geração procedural controlada ou estruturas pré-configuradas com variação aleatória.
+
+Evite criar mapas completamente aleatórios que produzam salas impossíveis, passagens desconectadas ou trajetos sem sentido.
+
+Cada dungeon precisa possuir início, progressão, encontros importantes e conclusão.
+
+## 6.3. Rotas específicas de build
+
+O termo "rota" também deve representar a evolução da build.
+
+As oportunidades de recompensa deverão considerar a classe, mas não obrigar o jogador a seguir uma única combinação.
+
+O objetivo é permitir que cada partida gere uma especialização diferente.
+
+---
+
+# 7. SISTEMA DE BAÚS E RECOMPENSAS
+
+Aproveite o sistema de baús existente quando compatível.
+
+No Dungeon Expedition, os baús deverão ser recompensas relevantes.
+
+Cada baú deve apresentar de 2 a 3 opções de relíquias, equipamentos ou recompensas distintas, de acordo com sua categoria.
+
+O jogador escolhe a opção desejada, preservando a lógica de seleção já existente.
+
+A geração deverá considerar:
+- Classe.
+- Sinergias.
+- Raridade.
+- Dificuldade.
+- Progressão atual.
+- Conteúdo do baú.
+- Compatibilidade dos itens.
+
+No modo cooperativo, cada jogador precisa ter suas próprias opções de recompensa.
+
+Não permita que o jogador mais rápido ou o host monopolize todo o loot da equipe.
+
+O sistema deve sincronizar a recompensa de cada jogador, sem criar divergências de estado.
+
+---
+
+# 8. SISTEMA DE ASCENSÃO E EVOLUÇÃO DE CLASSE
+
+Esta é uma das mecânicas mais importantes e deve ser implementada com atenção especial.
+
+Quero introduzir a possibilidade de o personagem evoluir para uma classe superior durante a própria expedição.
+
+Exemplos:
+
+- Guerreiro → Paladino ou Berserker.
+- Mago → Arquimago ou Feiticeiro.
+- Arqueiro → Patrulheiro ou Atirador de Elite.
+- Assassino → Dançarino das Sombras ou Executor.
+- Clérigo → Sumo Sacerdote ou Inquisidor.
+
+As evoluções deverão ter habilidades, atributos, aparência e identidade de combate próprias.
+
+## 8.1. Condições para ascensão
+
+A ascensão não será desbloqueada somente pelo nível.
+
+O jogador precisará:
+
+1. Alcançar o nível mínimo exigido.
+2. Encontrar o item de tributo correspondente.
+3. Encontrar ou alcançar uma oportunidade de realizar a ascensão.
+4. Escolher voluntariamente a evolução disponível.
+
+O item de tributo deverá ser obtido durante a exploração.
+
+Suas fontes poderão incluir:
+- Bosses.
+- Minibosses.
+- Salas secretas.
+- Eventos.
+- Baús especiais.
+- Inimigos de elite.
+
+Cada evolução poderá exigir um tributo diferente, caso isso seja necessário para tornar as rotas mais interessantes.
+
+Não garanta que todos os jogadores encontrem o tributo em todas as partidas.
+
+Entretanto, evite que o sistema se torne frustrante por depender exclusivamente de uma probabilidade extremamente baixa. Utilize fontes alternativas ou mecanismos controlados de distribuição.
+
+## 8.2. O sacrifício dos equipamentos
+
+A ascensão deve representar uma decisão estratégica real.
+
+Para evoluir, o jogador oferecerá o tributo e sacrificará os equipamentos e itens temporários adquiridos durante aquela expedição que compõem sua build.
+
+Isso inclui, conforme a organização do inventário:
+- Armas temporárias.
+- Relíquias.
+- Equipamentos.
+- Acessórios.
+- Bônus concedidos por itens temporários.
+
+Não remova:
+- Desbloqueios permanentes.
+- Progresso da conta.
+- Personagens ou classes desbloqueadas fora da partida.
+- Dados de coleção.
+- Registros de conquistas.
+- Conteúdo permanente.
+
+Preserve o nível e a experiência da partida, bem como o progresso não relacionado aos equipamentos sacrificados.
+
+Caso upgrades específicos da classe anterior não sejam compatíveis com a nova evolução, defina uma regra clara de conversão ou substituição.
+
+Antes de confirmar, apresente uma comparação visual:
+
+**O QUE SERÁ PERDIDO**
+- Armas.
+- Relíquias.
+- Equipamentos.
+- Bônus temporários provenientes dos itens.
+
+**O QUE SERÁ CONQUISTADO**
+- Atributos-base superiores.
+- Habilidades novas ou aprimoradas.
+- Ataques especiais.
+- Novo conjunto de upgrades.
+- Nova identidade de combate.
+- Potencial de progressão da classe evoluída.
+
+O sacrifício deverá ser explícito e confirmado pelo jogador.
+
+## 8.3. O dilema estratégico
+
+A ascensão não poderá ser automaticamente a melhor escolha.
+
+Um jogador que tenha construído uma combinação extremamente forte de armas e relíquias poderá preferir manter sua build atual.
+
+Outro jogador poderá considerar que a evolução da classe oferece mais vantagens para o próximo boss.
+
+Esse é o propósito da mecânica.
+
+A ascensão deverá ser um trade-off entre:
+- Uma build atual muito sinérgica.
+- A perda dos equipamentos acumulados.
+- A obtenção de atributos-base superiores.
+- Novas habilidades.
+- Potencial de crescimento da classe evoluída.
+
+Não balanceie a ascensão como uma simples melhoria universal.
+
+Uma build antiga bem montada deve continuar tendo valor.
+
+A classe evoluída deve ser poderosa, mas não necessariamente superior em todas as situações.
+
+---
+
+# 9. NOVOS MAPAS E BIOMAS
+
+Crie novos mapas para o Dungeon Expedition e também novas arenas para o modo Infinite / Survival.
+
+Esses mapas devem possuir identidade visual e composição próprias.
+
+Não utilize apenas o mesmo cenário com alterações de cores.
+
+Cada região precisa apresentar:
+- Tilesets próprios.
+- Elementos arquitetônicos distintos.
+- Paleta cromática particular.
+- Iluminação.
+- Obstáculos e detalhes ambientais.
+- Inimigos próprios.
+- Elites e minibosses.
+- Boss principal.
+- Recompensas temáticas.
+- Mecânicas ambientais, quando aplicável.
+
+### Propostas iniciais de regiões
+
+Utilize estas ideias como direção criativa, não como limite:
+
+**CATACUMBAS DO REI SEPULTO**
+
+Região de túmulos antigos, corredores funerários, cavaleiros mortos, guardiões esqueléticos e criaturas que protegem antigas relíquias.
+
+**FORJA ABISSAL**
+
+Complexo subterrâneo de forjas abandonadas, metal derretido, construtos, máquinas corrompidas, cavaleiros de ferro e criaturas ligadas ao magma.
+
+**FLORESTA FÚNGICA CORROMPIDA**
+
+Floresta subterrânea tomada por micélio, raízes agressivas, esporos, bestas deformadas e entidades orgânicas.
+
+**FORTALEZA DO CREPÚSCULO**
+
+Estrutura militar abandonada, com antigos soldados, carrascos, arqueiros espectrais e máquinas de cerco.
+
+Cada região deve possuir um conjunto de encontros e boss que combine com sua temática.
+
+Desenvolva pelo menos três regiões distintas para a experiência Dungeon Crawler, respeitando a viabilidade técnica e os recursos disponíveis.
+
+Para o modo Infinite, crie pelo menos duas novas arenas ou regiões de sobrevivência, com composições de inimigos e progressões próprias.
+
+Não remova os mapas antigos.
+
+---
+
+# 10. NOVOS INIMIGOS E FACÇÕES
+
+O novo modo precisa apresentar inimigos com estéticas diferentes das criaturas utilizadas na experiência original centrada em magos.
+
+Não quero simplesmente inimigos existentes recoloridos ou equipados com outra arma.
+
+Crie novas famílias de criaturas.
+
+Exemplos de direções:
+
+### MORTOS DO REINO SEPULTO
+- Cavaleiros esqueletos.
+- Guardiões de túmulos.
+- Cães funerários.
+- Carrascos mortos.
+- Portadores de maldição.
+
+### CONSTRUTOS DA FORJA
+- Autômatos de ferro.
+- Sentinelas blindadas.
+- Golems de magma.
+- Máquinas de combate antigas.
+- Guardiões mecânicos.
+
+### ABERRAÇÕES FÚNGICAS
+- Criaturas infectadas.
+- Predadores de esporos.
+- Colossos de raízes.
+- Parasitas subterrâneos.
+- Entidades simbióticas.
+
+Cada inimigo precisa possuir:
+- Silhueta distinta.
+- Sprite original.
+- Animações.
+- Comportamento próprio.
+- Ataques característicos.
+- Atributos adequados ao rank.
+- Relação com a região onde aparece.
+
+Evite criar muitos inimigos que tenham a mesma função de combate.
+
+Crie diversidade entre:
+- Inimigos de perseguição.
+- Atacantes à distância.
+- Unidades resistentes.
+- Inimigos de suporte.
+- Invocadores.
+- Unidades explosivas.
+- Inimigos de controle de área.
+- Elites.
+
+Preserve as categorias e os sistemas de rank existentes quando forem compatíveis.
+
+Os novos inimigos devem transmitir uma identidade visual diferente dos inimigos da experiência original, mas continuar dentro da direção artística dark fantasy do jogo.
+
+---
+
+# 11. BOSSES DO DUNGEON EXPEDITION
+
+Crie bosses próprios para as novas regiões.
+
+Eles não devem ser apenas inimigos comuns com vida e tamanho aumentados.
+
+Cada boss deverá possuir:
+- Identidade visual.
+- Silhueta própria.
+- Animações.
+- Padrões de combate.
+- Ataques normais.
+- Ataques especiais.
+- Habilidade suprema ou fase especial.
+- Mudanças comportamentais durante a luta.
+- Indicadores visuais de preparação.
+- Recompensas específicas.
+
+A luta deve ser baseada na leitura dos ataques, movimentação e decisões do jogador.
+
+Não utilize ataques impossíveis de evitar.
+
+Preserve a possibilidade de aprendizado dos padrões.
+
+Os bosses também devem interagir com a composição do grupo no modo cooperativo.
+
+Por exemplo, um boss poderá pressionar jogadores à distância, criar áreas de perigo e exigir reposicionamento coletivo.
+
+Não torne a cooperação obrigatória para derrotar todos os bosses: cada encontro deverá continuar viável em solo, com balanceamento próprio.
+
+---
+
+# 12. SISTEMA DE DIFICULDADE E AVALIAÇÃO DAS BUILDS
+
+Implemente um sistema de avaliação da força do jogador e do grupo.
+
+O objetivo é adaptar a dificuldade dos bosses às condições reais da partida.
+
+Não utilize apenas o nível ou a quantidade de equipamentos.
+
+Crie um índice interno de poder da build.
+
+Considere:
+- Atributos-base.
+- Classe atual.
+- Classe evoluída.
+- Nível da partida.
+- Armas.
+- Raridade e qualidade dos equipamentos.
+- Relíquias.
+- Sinergias entre itens.
+- Dano potencial.
+- Resistência.
+- Mobilidade.
+- Cura e recuperação.
+- Habilidades especiais.
+- Quantidade de jogadores.
+- Dificuldade selecionada.
+- Região e profundidade da dungeon.
+
+A força de uma build deve considerar a interação dos itens.
+
+Duas relíquias que possuem uma sinergia poderosa podem representar mais valor que a soma isolada de seus atributos.
+
+## 12.1. Adaptação dos bosses
+
+Quando os jogadores entrarem em uma sala de boss, avalie a força efetiva do grupo.
+
+Utilize essa avaliação para ajustar de maneira controlada:
+- Vida do boss.
+- Resistência ou defesa.
+- Dano.
+- Frequência de determinados ataques.
+- Complexidade de alguns padrões.
+- Quantidade de inimigos auxiliares, quando apropriado.
+
+Evite simplesmente multiplicar a vida do boss indefinidamente.
+
+A dificuldade deve ser proporcional à força real do grupo.
+
+Utilize crescimento gradual, limites e retornos decrescentes para impedir escaladas exageradas.
+
+## 12.2. Avaliação de grupos
+
+No cooperativo, não some mecanicamente o poder de todos os jogadores.
+
+Considere a distribuição de poder da equipe.
+
+Um único jogador com uma build muito forte não deverá tornar o boss absurdamente resistente para os outros três jogadores.
+
+Considere uma combinação de força média, força dos jogadores mais fortes, número de participantes e sinergias coletivas.
+
+Ajuste o peso dessas variáveis por meio de testes.
+
+## 12.3. Momento de atualização
+
+Calcule ou atualize a avaliação da build quando o grupo entrar em uma nova sala de combate importante ou iniciar um encontro com boss.
+
+Durante a luta, não aumente repentinamente a vida ou o dano do boss porque alguém alterou um equipamento, morreu ou realizou uma ascensão.
+
+Congele os parâmetros de dificuldade daquele encontro no momento de sua inicialização.
+
+A próxima avaliação poderá ocorrer no encontro seguinte.
+
+Isso evita comportamento injusto e manipulações do sistema.
+
+## 12.4. Balanceamento solo e cooperativo
+
+O modo solo deve possuir uma curva de dificuldade própria.
+
+Não use a dificuldade de quatro jogadores dividida por quatro.
+
+O modo cooperativo deve considerar o número real de participantes, as composições e as possibilidades de suporte.
+
+Uma classe não deve ser obrigatória para completar a dungeon.
+
+---
+
+# 13. CO-OP ONLINE — ATÉ QUATRO JOGADORES
+
+O novo modo deve permitir que até quatro pessoas compartilhem uma expedição online.
+
+O modo solo também deve ser totalmente funcional.
+
+## 13.1. Sistema de salas
+
+Implemente:
+- Criar sala.
+- Entrar em sala.
+- Código de convite.
+- Identificação dos participantes.
+- Seleção de classe.
+- Visualização dos personagens.
+- Estado de pronto.
+- Seleção de dificuldade.
+- Seleção de mapa.
+- Início da expedição.
+- Saída da sala.
+- Tratamento de desconexões.
+
+Cada sala deverá comportar no máximo quatro jogadores, incluindo o host.
+
+A partida não deve iniciar enquanto os jogadores estiverem em estados incompatíveis de preparação.
+
+## 13.2. Sincronização em tempo real
+
+Os jogadores precisam compartilhar o mesmo estado de partida.
+
+Sincronize corretamente:
+- Posições.
+- Movimentação.
+- Animações relevantes.
+- Ataques.
+- Projéteis.
+- Dano.
+- Vida dos inimigos.
+- Morte de inimigos.
+- Bosses.
+- Eventos das salas.
+- Transições entre ambientes.
+- Abertura de baús.
+- Recompensas.
+- Efeitos de habilidades.
+- Estados dos jogadores.
+- Revives e eliminações.
+
+Não simule multiplayer apenas exibindo quatro personagens na mesma tela.
+
+As ações de todos os participantes precisam realmente ocorrer na mesma partida compartilhada.
+
+## 13.3. Arquitetura de rede
+
+Antes de implementar, examine se o projeto já possui backend, banco de dados, autenticação ou serviço de sincronização em tempo real.
+
+Reutilize os serviços existentes quando forem adequados.
+
+Caso não exista infraestrutura de multiplayer, avalie a solução técnica compatível com a aplicação.
+
+Para uma experiência de ação em tempo real, considere uma arquitetura com comunicação persistente de baixa latência e simulação autoritativa do estado da partida.
+
+Não utilize simples leituras periódicas de banco de dados como substituto de sincronização de gameplay em tempo real.
+
+O servidor ou autoridade responsável deverá validar:
+- Estado da sala.
+- Entrada e saída de jogadores.
+- Resultado de encontros.
+- Morte de inimigos.
+- Recompensas.
+- Progressão.
+- Eventos de boss.
+- Resultado da partida.
+
+Evite permitir que cada navegador execute uma simulação independente e produza resultados divergentes.
+
+## 13.4. Tratamento de falhas
+
+Implemente, quando suportado:
+- Interpolação de movimento.
+- Tratamento de latência.
+- Desconexão temporária.
+- Reconexão.
+- Saída voluntária.
+- Encerramento de sessão.
+- Sincronização após retorno.
+- Proteção contra recompensas duplicadas.
+
+Uma desconexão não poderá duplicar itens, corromper o inventário ou finalizar indevidamente a partida dos demais participantes.
+
+## 13.5. Sistema de combate cooperativo
+
+O jogo deverá permitir:
+- Jogadores utilizarem classes diferentes ou repetidas.
+- Combinações de habilidades.
+- Buffs coletivos.
+- Cura e proteção.
+- Sinergias entre classes.
+- Reviver aliados derrotados.
+- Estratégias de posicionamento.
+
+Não imponha uma composição obrigatória de Guerreiro, Mago, Arqueiro e Clérigo.
+
+A equipe deve poder completar o conteúdo com diferentes combinações, respeitando o balanceamento.
+
+As recompensas de equipamentos e relíquias devem ser individuais, evitando disputa injusta pelo mesmo item.
+
+As escolhas de nível e ascensão também devem ser independentes por jogador.
+
+---
+
+# 14. SISTEMA DE ASCENSÃO NO CO-OP
+
+A ascensão é uma decisão individual.
+
+Um jogador pode oferecer seus itens como tributo e evoluir sua classe, enquanto os outros continuam utilizando seus equipamentos.
+
+A ascensão de um integrante não deverá apagar, modificar ou prejudicar os inventários dos companheiros.
+
+No entanto, ela deverá ser considerada na avaliação de poder do grupo para os próximos encontros.
+
+A interface precisa mostrar a situação dos integrantes, sem obrigar todos a aceitar a mesma evolução.
+
+Caso seja necessário sincronizar uma sala durante uma escolha de ascensão, faça isso sem interromper indevidamente os outros participantes.
+
+---
+
+# 15. HUD E INTERFACE DO NOVO MODO
+
+A interface do Dungeon Expedition deverá apresentar informações adequadas à nova gameplay.
+
+Desenvolva uma HUD própria, coerente com a identidade visual existente.
+
+Durante a expedição, apresente:
+- Vida.
+- Recursos da classe.
+- Habilidade ativa e cooldown.
+- Arma atual.
+- Equipamentos.
+- Relíquias.
+- Nível.
+- Experiência.
+- Objetivo da sala.
+- Minimap ou mapa de rotas.
+- Estado dos companheiros.
+- Indicadores de boss.
+- Dificuldade.
+- Profundidade ou estágio da dungeon.
+
+No cooperativo, a interface deve mostrar os participantes de maneira legível, sem ocupar excessivamente a área de combate.
+
+A seleção de classe deve destacar habilidades e atributos.
+
+A seleção de upgrades precisa tornar claras as diferenças entre as opções.
+
+As janelas de sacrifício e ascensão devem apresentar o antes e depois da transformação.
+
+Preserve a identidade visual própria do jogo. Não transforme a HUD em um dashboard convencional.
+
+---
+
+# 16. MAPA DE CONTEÚDO E PROGRESSÃO
+
+Organize o conteúdo para que as expedições tenham começo, desenvolvimento e conclusão.
+
+Cada mapa deverá possuir uma profundidade ou sequência de setores.
+
+A progressão deve introduzir:
+- Inimigos mais complexos.
+- Elites.
+- Eventos.
+- Recompensas melhores.
+- Minibosses.
+- Bosses principais.
+- Desafios opcionais.
+
+A dificuldade deve aumentar conforme o avanço, mas sem depender exclusivamente de aumentar vida e dano.
+
+Introduza novos padrões e combinações de inimigos.
+
+As salas devem ter objetivos claros e conexões válidas.
+
+Não crie corredores e salas sem função apenas para alongar a expedição.
+
+---
+
+# 17. SAVE, PROGRESSÃO PERMANENTE E RECOMPENSAS
+
+Diferencie o progresso da conta do conteúdo temporário da partida.
+
+### Progresso permanente
+- Classes desbloqueadas.
+- Evoluções descobertas.
+- Bestiário.
+- Conquistas.
+- Mapas desbloqueados.
+- Registros e coleções.
+- Estatísticas de expedição.
+
+### Progresso temporário
+- Nível durante a partida.
+- Equipamentos.
+- Relíquias.
+- Consumíveis.
+- Melhorias da build.
+- Estado atual da dungeon.
+
+A derrota ou encerramento da partida deverá respeitar as regras específicas de cada modo.
+
+Não misture itens temporários com inventário permanente.
+
+No modo cooperativo, os resultados precisam ser validados e sincronizados de maneira consistente.
+
+---
+
+# 18. ORGANIZAÇÃO TÉCNICA E ARQUITETURA
+
+Evite construir todos os sistemas em um único componente gigantesco.
+
+Analise a arquitetura existente e adote uma divisão clara de responsabilidades.
+
+Sempre que compatível com o projeto, considere módulos para:
+
+- ClassRegistry.
+- ClassProgression.
+- ClassEvolution.
+- AbilitySystem.
+- WeaponSystem.
+- ItemSystem.
+- RelicSystem.
+- SynergySystem.
+- InventorySystem.
+- DungeonGenerator.
+- RoomManager.
+- MapRegistry.
+- EnemyRegistry.
+- BossRegistry.
+- EncounterDirector.
+- DifficultyScaling.
+- PlayerPowerEvaluator.
+- RewardSystem.
+- TreasureSystem.
+- CoopLobby.
+- MultiplayerSession.
+- NetworkSynchronization.
+- SaveSystem.
+
+Utilize configurações orientadas a dados para classes, itens, inimigos, mapas e bosses.
+
+A adição de novas classes e itens não deve exigir reescrever sistemas centrais.
+
+Crie interfaces consistentes para:
+- Player.
+- Class.
+- ClassEvolution.
+- Ability.
+- Weapon.
+- Item.
+- Relic.
+- Enemy.
+- Boss.
+- Dungeon.
+- Room.
+- Reward.
+- Party.
+- MultiplayerSession.
+
+Não faça uma migração tecnológica desnecessária.
+
+Preserve componentes existentes quando estiverem funcionando corretamente.
+
+---
+
+# 19. DESEMPENHO E ESCALABILIDADE
+
+O novo modo poderá possuir até quatro jogadores, múltiplos inimigos, projéteis e efeitos simultâneos.
+
+Garanta que o desempenho continue adequado.
+
+Analise:
+- Atualizações de entidades.
+- Cálculos de colisão.
+- Projéteis.
+- Partículas.
+- Efeitos temporários.
+- Sincronização de rede.
+- Atualização de HUD.
+- Geração de mapas.
+- Armazenamento temporário.
+- Consumo de memória.
+
+Evite loops duplicados, listeners acumulados e objetos que nunca são removidos.
+
+Não sacrifique a precisão dos combates apenas para aumentar artificialmente a quantidade de inimigos.
+
+---
+
+# 20. PROCESSO DE IMPLEMENTAÇÃO — NÃO FAÇA TUDO DE MANEIRA DESORDENADA
+
+Esta é uma expansão grande. Organize o desenvolvimento em etapas verificáveis.
+
+## ETAPA 1 — AUDITORIA
+
+Analise o jogo atual.
+
+Identifique quais sistemas podem ser reutilizados e quais precisam ser criados.
+
+Não altere arquivos antes de compreender suas dependências.
+
+Apresente um inventário técnico interno dos sistemas disponíveis.
+
+## ETAPA 2 — FUNDAÇÃO DE CLASSES
+
+Implemente a estrutura de arquétipos.
+
+Integre Guerreiro, Mago, Arqueiro, Assassino e Clérigo.
+
+Garanta que cada classe possua ataque, habilidade, passiva e progressão próprias.
+
+## ETAPA 3 — DUNGEON CRAWLER SOLO
+
+Construa uma expedição totalmente funcional para um jogador.
+
+Implemente:
+- Seleção de classe.
+- Seleção de mapa.
+- Geração de rotas.
+- Salas de combate.
+- Inimigos.
+- Baús.
+- Melhorias por nível.
+- Equipamentos.
+- Relíquias.
+- Bosses.
+- Sistema de dificuldade.
+- Ascensão.
+
+O modo solo deverá funcionar independentemente de qualquer infraestrutura online.
+
+## ETAPA 4 — CONTEÚDO E VARIEDADE
+
+Integre as novas regiões, facções, inimigos, bosses, armas, itens e relíquias.
+
+Evite preencher as dungeons com placeholders ou inimigos repetidos.
+
+## ETAPA 5 — COOP ONLINE REAL
+
+Implemente lobby, salas e sincronização real.
+
+Reutilize a infraestrutura já configurada, se disponível.
+
+Caso não exista backend ou serviço de rede configurado, identifique a dependência e não finja que o multiplayer está funcionando.
+
+Não crie botões que apenas simulam criar ou entrar em salas.
+
+Não declare o coop concluído enquanto dois clientes reais não conseguirem participar da mesma partida compartilhada e sincronizada.
+
+## ETAPA 6 — BALANCEAMENTO
+
+Teste:
+- Classes isoladas.
+- Sinergias.
+- Builds fortes.
+- Builds fracas.
+- Ascensão.
+- Bosses.
+- Jogo solo.
+- Coop de dois jogadores.
+- Coop de quatro jogadores.
+- Diferentes dificuldades.
+
+Ajuste as fórmulas conforme os resultados observados.
+
+## ETAPA 7 — INTEGRAÇÃO E REGRESSÃO
+
+Verifique se o modo Infinite continua funcionando.
+
+Teste sistemas compartilhados para garantir que a expansão não introduziu regressões.
+
+---
+
+# 21. CRITÉRIOS DE ACEITAÇÃO
+
+A expansão não poderá ser considerada concluída apenas porque suas telas estão implementadas.
+
+### Classes
+- [ ] Cinco arquétipos iniciais disponíveis.
+- [ ] Cada classe possui identidade e mecânicas próprias.
+- [ ] Ataques e habilidades funcionam.
+- [ ] Pool de itens e upgrades específico.
+- [ ] Sinergias funcionando.
+- [ ] Evoluções de classe implementadas.
+
+### Progressão
+- [ ] Upgrades por nível.
+- [ ] Escolhas compatíveis com a classe.
+- [ ] Baús com 2 a 3 recompensas distintas.
+- [ ] Inventário funcional.
+- [ ] Equipamentos e relíquias funcionando.
+- [ ] Sacrifício de itens na ascensão.
+- [ ] Comparação antes/depois.
+- [ ] Ascensão como decisão estratégica.
+
+### Dungeon Crawler
+- [ ] Salas conectadas.
+- [ ] Rotas alternativas.
+- [ ] Salas de recompensa.
+- [ ] Eventos.
+- [ ] Mercadores.
+- [ ] Minibosses.
+- [ ] Bosses principais.
+- [ ] Pelo menos três regiões distintas.
+- [ ] Progressão completa de uma expedição.
+
+### Inimigos e mapas
+- [ ] Novas facções.
+- [ ] Silhuetas e comportamentos distintos.
+- [ ] Novos bosses.
+- [ ] Novos perigos ambientais.
+- [ ] Pelo menos duas novas regiões para o modo Infinite.
+- [ ] Conteúdo antigo preservado.
+
+### Coop
+- [ ] Salas reais.
+- [ ] Até quatro jogadores.
+- [ ] Entrada e saída.
+- [ ] Seleção de classe.
+- [ ] Estado compartilhado.
+- [ ] Combate sincronizado.
+- [ ] Loot individual.
+- [ ] Reviver aliados.
+- [ ] Tratamento de desconexões.
+- [ ] Sincronização de progressão.
+
+### Balanceamento
+- [ ] Modo solo viável.
+- [ ] Coop ajustado por participantes.
+- [ ] Bosses avaliados conforme as builds.
+- [ ] Escalonamento controlado.
+- [ ] Ascensão considerada na avaliação de poder.
+- [ ] Ausência de escalonamento abrupto durante as batalhas.
+
+### Preservação
+- [ ] Infinite continua funcionando.
+- [ ] Mapas antigos preservados.
+- [ ] Classes e personagens antigos preservados.
+- [ ] Sistemas existentes integrados sem regressões.
+- [ ] Dados persistentes não corrompidos.
+
+---
+
+# 22. RESULTADO FINAL
+
+Entregue uma expansão funcional que amplie significativamente a experiência de Magic Survival.
+
+O resultado deve proporcionar duas maneiras diferentes de jogar:
+
+**Infinite / Survival:** uma experiência de sobrevivência baseada em waves, com progressão contínua e builds de combate.
+
+**Dungeon Expedition:** uma experiência de exploração, classes, equipamentos, escolhas, caminhos, evolução de personagem, bosses e cooperação online.
+
+O novo modo deve ter profundidade suficiente para incentivar diferentes partidas, experimentação de classes, descobertas de sinergias e cooperação entre jogadores.
+
+Não reduza o Dungeon Crawler a um modo de waves com paredes ao redor.
+
+Não reduza as classes a alterações cosméticas.
+
+Não transforme a ascensão em uma melhoria automática.
+
+Não transforme o coop em uma simulação local.
+
+A experiência precisa possuir sistemas reais e integrados.
+
+Ao finalizar, apresente:
+1. Arquitetura implementada.
+2. Classes adicionadas.
+3. Evoluções de cada classe.
+4. Novas armas, itens e relíquias.
+5. Mapas e regiões.
+6. Inimigos e bosses.
+7. Funcionamento da progressão por salas.
+8. Funcionamento da ascensão.
+9. Funcionamento do escalonamento de dificuldade.
+10. Estado real do multiplayer.
+11. Arquivos modificados.
+12. Testes efetivamente executados.
+13. Limitações e dependências restantes.
+
+**PRINCÍPIO FINAL: MAGIC SURVIVAL DEVE EVOLUIR DE UM JOGO DE SOBREVIVÊNCIA CENTRADO EM MAGOS PARA UM ACTION ROGUELIKE DARK FANTASY COM MÚLTIPLOS ARQUÉTIPOS, DUNGEONS, BUILDS E COOPERAÇÃO, SEM PERDER A IDENTIDADE QUE JÁ FOI CONSTRUÍDA.**

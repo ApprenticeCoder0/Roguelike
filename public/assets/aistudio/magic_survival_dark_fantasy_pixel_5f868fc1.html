@@ -1,0 +1,1627 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Magic Survival: Abyss of Magics - Dark Fantasy Pixel Art Edition</title>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            /* Paleta Dark Fantasy / Grimório Antigo (Sem ciano/neon cyberpunk) */
+            --bg-void: #0d0a08;
+            --stone-dark: #17120e;
+            --stone-mid: #231b15;
+            --stone-light: #362920;
+            --border-iron: #4a392d;
+            --border-gold: #c89d54;
+            --gold-bright: #f3d078;
+            --crimson-dark: #5c1916;
+            --crimson-mid: #8f2622;
+            --crimson-bright: #c43c35;
+            --parchment: #e8dcc8;
+            --parchment-dim: #9e8f7a;
+            --emerald-soul: #4e9a67;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background-color: var(--bg-void);
+            color: var(--parchment);
+            font-family: 'VT323', monospace;
+            overflow: hidden;
+            user-select: none;
+            image-rendering: pixelated;
+        }
+
+        canvas#gameCanvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            image-rendering: pixelated;
+        }
+
+        .pixel-title {
+            font-family: 'Press Start 2P', monospace;
+            letter-spacing: 1px;
+        }
+
+        /* ================= MOLDURA DE PEDRA & FERRO PIXEL ART ================= */
+        .pixel-box {
+            background-color: var(--stone-dark);
+            border: 4px solid var(--border-iron);
+            box-shadow:
+                inset 0 0 0 2px #090705,
+                inset 4px 4px 0 0 var(--stone-light),
+                inset -4px -4px 0 0 #0a0806,
+                0 6px 0 0 #050403;
+            position: relative;
+        }
+
+        .pixel-box-gold {
+            background-color: var(--stone-dark);
+            border: 4px solid var(--border-gold);
+            box-shadow:
+                inset 0 0 0 2px #140e08,
+                inset 4px 4px 0 0 #594328,
+                inset -4px -4px 0 0 #0d0905,
+                0 6px 0 0 #050403;
+            position: relative;
+        }
+
+        /* ================= OVERLAY & MENUS ================= */
+        .screen-overlay {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 28px 40px;
+            background: radial-gradient(circle at 75% 28%, rgba(143, 38, 34, 0.16), rgba(13, 10, 8, 0.80) 72%);
+            z-index: 10;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        /* Top Bar */
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .badge-top {
+            padding: 10px 16px;
+            font-size: 10px;
+            color: var(--gold-bright);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .torch-flame {
+            width: 10px;
+            height: 10px;
+            background: #e07a2c;
+            box-shadow: 0 -4px 0 #f3d078, 0 0 0 2px #5c1916;
+            animation: flicker 0.4s infinite alternate;
+        }
+
+        @keyframes flicker {
+            0% { transform: scale(1); background: #e07a2c; }
+            100% { transform: scale(1.15); background: #f3d078; }
+        }
+
+        .top-icons {
+            display: flex;
+            gap: 10px;
+        }
+
+        .icon-btn {
+            width: 44px;
+            height: 44px;
+            background: var(--stone-mid);
+            border: 4px solid var(--border-iron);
+            box-shadow: inset 2px 2px 0 var(--stone-light), 0 4px 0 #050403;
+            color: var(--parchment);
+            display: grid;
+            place-items: center;
+            cursor: pointer;
+            font-size: 20px;
+        }
+        .icon-btn:hover {
+            border-color: var(--border-gold);
+            color: var(--gold-bright);
+        }
+        .icon-btn:active {
+            transform: translateY(3px);
+            box-shadow: inset 2px 2px 0 var(--stone-light), 0 1px 0 #050403;
+        }
+
+        /* Main Menu Center */
+        .menu-main {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 40px;
+        }
+
+        .menu-left {
+            max-width: 540px;
+            width: 100%;
+        }
+
+        .game-title {
+            font-size: 38px;
+            line-height: 1.25;
+            color: var(--gold-bright);
+            text-shadow:
+                4px 4px 0 #3d110e,
+                -2px -2px 0 #140b07,
+                0 8px 0 #070504;
+            margin-bottom: 14px;
+        }
+
+        .game-subtitle {
+            font-size: 11px;
+            color: #d98a4e;
+            margin-bottom: 30px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            text-shadow: 2px 2px 0 #000;
+        }
+
+        .menu-buttons {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        /* Botão Principal estilo Selo Carmesim & Ouro */
+        .btn-start {
+            background: var(--crimson-mid);
+            border: 4px solid var(--border-gold);
+            box-shadow:
+                inset 0 0 0 2px #3b0d0b,
+                inset 4px 4px 0 0 var(--crimson-bright),
+                inset -4px -4px 0 0 var(--crimson-dark),
+                0 6px 0 0 #050403;
+            color: #fff8eb;
+            padding: 18px 22px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            text-shadow: 2px 2px 0 #2b0907;
+        }
+        .btn-start:hover {
+            background: var(--crimson-bright);
+            transform: translateX(4px);
+        }
+        .btn-start:active {
+            transform: translate(4px, 4px);
+            box-shadow: inset 4px 4px 0 0 var(--crimson-dark), 0 2px 0 0 #050403;
+        }
+
+        .btn-start .tag {
+            background: #2b0907;
+            padding: 6px 8px;
+            font-size: 9px;
+            border: 2px solid var(--border-gold);
+            color: var(--gold-bright);
+        }
+
+        /* Botões Secundários de Pedra Entalhada */
+        .btn-menu {
+            background: var(--stone-dark);
+            border: 4px solid var(--border-iron);
+            box-shadow:
+                inset 3px 3px 0 0 var(--stone-light),
+                inset -3px -3px 0 0 #080605,
+                0 5px 0 0 #050403;
+            color: var(--parchment);
+            padding: 16px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            font-size: 11px;
+        }
+        .btn-menu:hover {
+            border-color: var(--border-gold);
+            background: var(--stone-mid);
+            transform: translateX(4px);
+        }
+        .btn-menu:active {
+            transform: translate(4px, 3px);
+            box-shadow: inset 3px 3px 0 0 #080605, 0 2px 0 0 #050403;
+        }
+
+        .btn-menu .right-hint {
+            font-size: 10px;
+            color: var(--gold-bright);
+        }
+        .btn-menu .right-hint.emerald {
+            color: #7ac78f;
+        }
+
+        /* Card do Personagem (Tomo / Altar) */
+        .active-vessel-card {
+            width: 400px;
+            padding: 22px;
+        }
+
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            font-size: 10px;
+            color: var(--parchment-dim);
+            padding-bottom: 12px;
+            border-bottom: 4px solid var(--stone-mid);
+            margin-bottom: 18px;
+        }
+        .status-ready {
+            color: #7ac78f;
+        }
+
+        .vessel-preview-row {
+            display: flex;
+            align-items: center;
+            gap: 18px;
+            margin-bottom: 18px;
+        }
+
+        .sprite-box {
+            width: 80px;
+            height: 80px;
+            background: #090705;
+            border: 4px solid var(--border-gold);
+            box-shadow: inset 0 0 0 3px #1c1510;
+            display: grid;
+            place-items: center;
+            flex-shrink: 0;
+        }
+
+        .vessel-info h3 {
+            font-size: 16px;
+            color: var(--gold-bright);
+            text-shadow: 2px 2px 0 #000;
+            margin-bottom: 6px;
+        }
+
+        .vessel-info .sub {
+            font-size: 20px;
+            color: var(--parchment);
+            margin-bottom: 2px;
+        }
+
+        .vessel-info .badge-px {
+            font-size: 17px;
+            color: #d98a4e;
+        }
+
+        .magic-box {
+            background: #0b0806;
+            border: 3px solid var(--stone-light);
+            padding: 12px 14px;
+            margin-bottom: 18px;
+        }
+
+        .magic-box .title {
+            font-size: 19px;
+            color: var(--gold-bright);
+            margin-bottom: 4px;
+        }
+
+        .magic-box .desc {
+            font-size: 18px;
+            color: var(--parchment-dim);
+            line-height: 1.25;
+        }
+
+        .btn-change {
+            width: 100%;
+            background: var(--stone-mid);
+            border: 4px solid var(--border-iron);
+            box-shadow: inset 3px 3px 0 var(--stone-light), 0 4px 0 #050403;
+            color: var(--parchment);
+            padding: 13px;
+            font-size: 10px;
+            cursor: pointer;
+        }
+        .btn-change:hover {
+            border-color: var(--border-gold);
+            color: var(--gold-bright);
+        }
+
+        .bottom-bar {
+            display: flex;
+            justify-content: space-between;
+            font-size: 19px;
+            color: var(--parchment-dim);
+            text-shadow: 2px 2px 0 #000;
+        }
+
+        /* ================= MODAL: VESSEL & CLASS SELECTION ================= */
+        .modal-backdrop {
+            position: absolute;
+            inset: 0;
+            background: rgba(7, 5, 4, 0.90);
+            display: grid;
+            place-items: center;
+            z-index: 20;
+            padding: 20px;
+        }
+
+        .modal-window {
+            width: 100%;
+            max-width: 940px;
+            padding: 24px 28px;
+            display: flex;
+            flex-direction: column;
+            max-height: 92vh;
+        }
+
+        .modal-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 18px;
+        }
+
+        .modal-top h2 {
+            font-size: 18px;
+            color: var(--gold-bright);
+            text-shadow: 3px 3px 0 #2b0907;
+            margin-bottom: 6px;
+        }
+
+        .modal-top p {
+            font-size: 20px;
+            color: var(--parchment-dim);
+        }
+
+        .close-btn {
+            background: var(--crimson-dark);
+            border: 3px solid var(--border-gold);
+            color: var(--parchment);
+            width: 38px;
+            height: 38px;
+            cursor: pointer;
+            font-family: 'Press Start 2P', monospace;
+            font-size: 12px;
+        }
+
+        .tabs-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 14px;
+            margin-bottom: 18px;
+        }
+
+        .tab-btn {
+            background: var(--stone-mid);
+            border: 4px solid var(--border-iron);
+            color: var(--parchment-dim);
+            padding: 14px;
+            font-size: 10px;
+            cursor: pointer;
+        }
+
+        .tab-btn.active {
+            background: var(--crimson-dark);
+            border-color: var(--border-gold);
+            color: var(--gold-bright);
+            box-shadow: inset 3px 3px 0 var(--crimson-mid);
+        }
+
+        .selection-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 14px;
+            overflow-y: auto;
+            padding-right: 6px;
+            margin-bottom: 18px;
+        }
+
+        .select-card {
+            background: #120e0b;
+            border: 4px solid var(--stone-light);
+            padding: 12px 14px;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            cursor: pointer;
+            position: relative;
+        }
+
+        .select-card:hover {
+            border-color: #6e5644;
+            background: var(--stone-mid);
+        }
+
+        .select-card.selected {
+            border-color: var(--border-gold);
+            background: #241911;
+            box-shadow: inset 0 0 0 2px #594328;
+        }
+
+        .select-card .check-mark {
+            position: absolute;
+            top: 8px;
+            right: 12px;
+            color: var(--gold-bright);
+            font-family: 'Press Start 2P', monospace;
+            font-size: 11px;
+            display: none;
+        }
+        .select-card.selected .check-mark {
+            display: block;
+        }
+
+        .mini-sprite-box {
+            width: 62px;
+            height: 62px;
+            background: #080605;
+            border: 3px solid var(--border-iron);
+            display: grid;
+            place-items: center;
+            flex-shrink: 0;
+        }
+
+        .card-details h4 {
+            font-size: 13px;
+            color: var(--parchment);
+            margin-bottom: 4px;
+        }
+
+        .card-details .meta {
+            font-size: 19px;
+            margin-bottom: 2px;
+        }
+
+        .card-details .bonus {
+            font-size: 18px;
+            color: var(--parchment-dim);
+            line-height: 1.2;
+        }
+
+        .modal-footer-preview {
+            background: #0b0806;
+            border: 4px solid var(--border-iron);
+            padding: 12px 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 14px;
+        }
+
+        .btn-confirm {
+            width: 100%;
+            background: var(--crimson-mid);
+            border: 4px solid var(--border-gold);
+            box-shadow: inset 4px 4px 0 var(--crimson-bright), 0 5px 0 #050403;
+            color: #fff8eb;
+            padding: 16px;
+            font-size: 12px;
+            cursor: pointer;
+            text-shadow: 2px 2px 0 #2b0907;
+        }
+        .btn-confirm:hover {
+            background: var(--crimson-bright);
+        }
+
+        /* ================= IN-GAME HUD PIXEL ART ================= */
+        #hud-ingame {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        .xp-bar-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 16px;
+            background: #0a0806;
+            border-bottom: 4px solid var(--border-iron);
+        }
+
+        .xp-bar-fill {
+            height: 100%;
+            width: 35%;
+            background: repeating-linear-gradient(
+                90deg,
+                #c89d54 0px,
+                #c89d54 12px,
+                #f3d078 12px,
+                #f3d078 16px
+            );
+            transition: width 0.2s;
+        }
+
+        .hud-top-info {
+            position: absolute;
+            top: 24px;
+            left: 24px;
+            right: 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+        }
+
+        .hud-stats-box {
+            padding: 12px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .hp-bar-bg {
+            width: 190px;
+            height: 14px;
+            background: #1a0908;
+            border: 3px solid var(--border-iron);
+        }
+        .hp-bar-fill {
+            width: 100%;
+            height: 100%;
+            background: var(--crimson-bright);
+            box-shadow: inset 0 3px 0 #e86b64;
+        }
+
+        .btn-back-menu {
+            pointer-events: auto;
+            background: var(--stone-mid);
+            border: 4px solid var(--border-iron);
+            box-shadow: inset 2px 2px 0 var(--stone-light), 0 4px 0 #050403;
+            color: var(--parchment);
+            padding: 10px 14px;
+            font-size: 10px;
+            cursor: pointer;
+        }
+        .btn-back-menu:hover {
+            border-color: var(--border-gold);
+            color: var(--gold-bright);
+        }
+    </style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<!-- TELA INICIAL (MAIN MENU - ESTILO DARK FANTASY PIXEL ART) -->
+<div id="main-menu" class="screen-overlay">
+    <div class="top-bar">
+        <div class="badge-top pixel-box pixel-title">
+            <span class="torch-flame"></span>
+            MAGIC SURVIVAL • ABYSS OF MAGICS
+        </div>
+        <div class="top-icons">
+            <button class="icon-btn" title="Configurações">⚙</button>
+            <button class="icon-btn" title="Áudio">♫</button>
+        </div>
+    </div>
+
+    <div class="menu-main">
+        <div class="menu-left">
+            <h1 class="game-title pixel-title">MAGIC<br>SURVIVAL</h1>
+            <div class="game-subtitle pixel-title">✦ GRIMOIRE OF THE ABYSS • 16-BIT EDITION ✦</div>
+
+            <div class="menu-buttons">
+                <button class="btn-start pixel-title" onclick="startGame()">
+                    <span>▶ ENTER THE ABYSS</span>
+                    <span class="tag">[ENTER]</span>
+                </button>
+
+                <button class="btn-menu pixel-title" onclick="openModal('class')">
+                    <span>⚔ VESSEL & CLASS</span>
+                    <span class="right-hint" id="menu-vessel-label">WIZARD (HUMAN) →</span>
+                </button>
+
+                <button class="btn-menu pixel-title" onclick="openGrimoire()">
+                    <span>📖 ARCANE GRIMOIRE</span>
+                    <span class="right-hint emerald">13 FUSIONS</span>
+                </button>
+
+                <button class="btn-menu pixel-title">
+                    <span>⚙ TOME OF OPTIONS</span>
+                    <span class="right-hint">AUDIO / HUD</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- CARD DO PERSONAGEM SELECIONADO (ALTAR DE PEDRA E OURO) -->
+        <div class="active-vessel-card pixel-box-gold">
+            <div class="card-header pixel-title">
+                <span>BOUND VESSEL</span>
+                <span class="status-ready">● AWAKENED</span>
+            </div>
+
+            <div class="vessel-preview-row">
+                <div class="sprite-box" id="menu-sprite-container"></div>
+                <div class="vessel-info">
+                    <h3 class="pixel-title" id="card-class-name">Wizard</h3>
+                    <div class="sub" id="card-vessel-name">Human Vessel</div>
+                    <div class="badge-px">Handcrafted Pixel Sprite</div>
+                </div>
+            </div>
+
+            <div class="magic-box">
+                <div class="title" id="card-magic-title">✦ Starting Magic: ENERGY BOLT</div>
+                <div class="desc" id="card-magic-desc">Starts with Energy Bolt (Piercing) • +15% Missile Speed</div>
+            </div>
+
+            <button class="btn-change pixel-title" onclick="openModal('class')">
+                CHANGE VESSEL & CLASS →
+            </button>
+        </div>
+    </div>
+
+    <div class="bottom-bar">
+        <span>[WASD / ARROWS] Move • Auto-Cast Magics • [ESC] Retreat to Altar</span>
+        <span>v1.4.0 | Dark Fantasy Pixel Art Edition</span>
+    </div>
+</div>
+
+<!-- MODAL: PIXEL VESSEL & CLASS SELECTION -->
+<div id="selection-modal" class="modal-backdrop hidden">
+    <div class="modal-window pixel-box-gold">
+        <div class="modal-top">
+            <div>
+                <h2 class="pixel-title">✦ VESSEL & CLASS ALTAR ✦</h2>
+                <p>Bind your soul to a handcrafted pixel art vessel and choose your starting tome</p>
+            </div>
+            <button class="close-btn" onclick="closeModal()">X</button>
+        </div>
+
+        <div class="tabs-row">
+            <button class="tab-btn pixel-title active" id="tab-class" onclick="switchTab('class')">
+                1. ARCANE CLASS (<span id="tab-class-lbl">WIZARD</span>)
+            </button>
+            <button class="tab-btn pixel-title" id="tab-vessel" onclick="switchTab('vessel')">
+                2. MORTAL VESSEL (<span id="tab-vessel-lbl">HUMAN</span>)
+            </button>
+        </div>
+
+        <div class="selection-grid" id="selection-grid"></div>
+
+        <div class="modal-footer-preview">
+            <div style="display:flex; align-items:center; gap:14px;">
+                <div class="mini-sprite-box" id="modal-footer-sprite"></div>
+                <div>
+                    <div style="font-size:16px; color:var(--parchment-dim);">BOUND CONFIGURATION:</div>
+                    <div class="pixel-title" style="font-size:12px; color:var(--gold-bright); margin:4px 0;" id="modal-footer-combo">
+                        Wizard ✦ Human
+                    </div>
+                    <div style="font-size:18px; color:var(--parchment);" id="modal-footer-desc">
+                        Starts with Energy Bolt (Piercing) • +15% Missile Speed
+                    </div>
+                </div>
+            </div>
+            <div style="text-align:right;">
+                <div style="font-size:16px; color:var(--parchment-dim);">Starting Tome:</div>
+                <div class="pixel-title" style="font-size:11px; color:var(--gold-bright); margin:4px 0;" id="modal-footer-magic">
+                    ENERGY BOLT
+                </div>
+                <div style="font-size:17px; color:#7ac78f;">16-Bit Pixel Art</div>
+            </div>
+        </div>
+
+        <button class="btn-confirm pixel-title" onclick="closeModal()">
+            SEAL PACT & CONFIRM
+        </button>
+    </div>
+</div>
+
+<!-- HUD DURANTE A PARTIDA -->
+<div id="hud-ingame" class="hidden">
+    <div class="xp-bar-container">
+        <div class="xp-bar-fill" id="hud-xp-fill"></div>
+    </div>
+    <div class="hud-top-info">
+        <div class="hud-stats-box pixel-box">
+            <div class="pixel-title" style="font-size:11px; color:var(--gold-bright);" id="hud-char-title">WIZARD • LVL 1</div>
+            <div class="hp-bar-bg"><div class="hp-bar-fill" id="hud-hp-fill"></div></div>
+            <div style="font-size:19px; color:var(--parchment-dim);" id="hud-kills">Slain: 0 | Normal (75%) • Elite (110%) • Miniboss (150%) • Boss (200%)</div>
+        </div>
+        <button class="btn-back-menu pixel-title" onclick="returnToMenu()">[ESC] ALTAR</button>
+    </div>
+</div>
+
+<script>
+/**
+ * ============================================================================
+ * 1. MOTOR DE PIXEL ART PROCEDURAL (SPRITE BAKER)
+ * ============================================================================
+ */
+class SpriteBaker {
+    static bake(matrix, palette, pixelSize = 3, outlineColor = '#090705') {
+        const rows = matrix.length;
+        const cols = matrix[0].length;
+        const width = (cols + 2) * pixelSize;
+        const height = (rows + 2) * pixelSize;
+
+        const offCanvas = document.createElement('canvas');
+        offCanvas.width = width;
+        offCanvas.height = height;
+        const ctx = offCanvas.getContext('2d');
+
+        if (outlineColor) {
+            ctx.fillStyle = outlineColor;
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    const char = matrix[r][c];
+                    if (char !== '.' && palette[char]) {
+                        const ox = (c + 1) * pixelSize;
+                        const oy = (r + 1) * pixelSize;
+                        ctx.fillRect(ox - pixelSize, oy, pixelSize, pixelSize);
+                        ctx.fillRect(ox + pixelSize, oy, pixelSize, pixelSize);
+                        ctx.fillRect(ox, oy - pixelSize, pixelSize, pixelSize);
+                        ctx.fillRect(ox, oy + pixelSize, pixelSize, pixelSize);
+                    }
+                }
+            }
+        }
+
+        for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+                const char = matrix[r][c];
+                if (char !== '.' && palette[char]) {
+                    ctx.fillStyle = palette[char];
+                    ctx.fillRect((c + 1) * pixelSize, (r + 1) * pixelSize, pixelSize, pixelSize);
+                }
+            }
+        }
+        return offCanvas;
+    }
+
+    static bakeHitFlash(sourceCanvas) {
+        const offCanvas = document.createElement('canvas');
+        offCanvas.width = sourceCanvas.width;
+        offCanvas.height = sourceCanvas.height;
+        const ctx = offCanvas.getContext('2d');
+        ctx.drawImage(sourceCanvas, 0, 0);
+        ctx.globalCompositeOperation = 'source-in';
+        ctx.fillStyle = '#fff5e4';
+        ctx.fillRect(0, 0, offCanvas.width, offCanvas.height);
+        return offCanvas;
+    }
+}
+
+/**
+ * ============================================================================
+ * 2. PALETA DARK FANTASY PARA CLASSES, VESSELS E INIMIGOS
+ * Cores orgânicas, terrosas, douradas e arcanas clássicas (sem estética neon).
+ * ============================================================================
+ */
+const CLASSES_DATA = [
+    {
+        id: 'wizard', name: 'Wizard', pt: 'Mago', magic: 'ENERGY BOLT',
+        desc: 'Starts with Energy Bolt (Piercing) • +15% Missile Speed',
+        color: '#6b9ac4', robeDark: '#1c2536', robeLight: '#2f3e59', trim: '#c89d54'
+    },
+    {
+        id: 'pyromancer', name: 'Pyromancer', pt: 'Piromante', magic: 'FIREBALL',
+        desc: 'Starts with Fireball • +20% Fire Damage & AoE',
+        color: '#d96b27', robeDark: '#3d130e', robeLight: '#6b221a', trim: '#e69d45'
+    },
+    {
+        id: 'electromancer', name: 'Electromancer', pt: 'Eletromante', magic: 'THUNDERSTORM',
+        desc: 'Starts with Thunderstorm • +20% Electric Damage',
+        color: '#e5b94c', robeDark: '#26231c', robeLight: '#423c2f', trim: '#f3d078'
+    },
+    {
+        id: 'shaman', name: 'Shaman', pt: 'Xamã', magic: 'CYCLONE',
+        desc: 'Starts with Cyclone • +25% Wind Duration',
+        color: '#5ca372', robeDark: '#17291d', robeLight: '#284733', trim: '#b89f6d'
+    },
+    {
+        id: 'lich', name: 'Lich', pt: 'Lorde Lich', magic: 'FROST NOVA',
+        desc: 'Starts with Frost Nova • +30% Freeze Duration',
+        color: '#68a6a6', robeDark: '#161c21', robeLight: '#28333d', trim: '#9eb8b8'
+    },
+    {
+        id: 'sorcerer', name: 'Sorcerer', pt: 'Feiticeiro', magic: 'ARCANE RAY',
+        desc: 'Starts with Arcane Ray • +20% Ray Width & Damage',
+        color: '#9c6ba6', robeDark: '#261729', robeLight: '#422847', trim: '#d4af6a'
+    }
+];
+
+const VESSELS_DATA = [
+    {
+        id: 'human', name: 'Human', pt: 'Humano',
+        bonus: '+15% Max HP, +5% Movement Speed',
+        border: '#c89d54', eyeColor: '#f3d078', headType: 'hood'
+    },
+    {
+        id: 'demon', name: 'Demon', pt: 'Demônio',
+        bonus: '+20% Attack Amplify, +6% Crit Rate',
+        border: '#a8322d', eyeColor: '#e0534c', headType: 'horns'
+    },
+    {
+        id: 'spirit', name: 'Spirit', pt: 'Espírito',
+        bonus: '+12% Movement Speed, +10% Cooldown Reduction',
+        border: '#8c6999', eyeColor: '#d9b8e6', headType: 'crown'
+    },
+    {
+        id: 'elf', name: 'Elf', pt: 'Elfo',
+        bonus: '+25% All Magics Size, +15% Duration',
+        border: '#4e9a67', eyeColor: '#a3d9b5', headType: 'hood'
+    },
+    {
+        id: 'pumpkin', name: "Jack-o'-lantern", pt: 'Cabeça de Abóbora',
+        bonus: '+80% Pickup Radius, +25% Mana Gain',
+        border: '#c96a2b', eyeColor: '#f3d078', headType: 'pumpkin'
+    },
+    {
+        id: 'scholar', name: 'Scholar', pt: 'Erudito',
+        bonus: '+30% Mana Gain, +10% Attack, +1.0 HP Regen/s',
+        border: '#b58d43', eyeColor: '#e8dcc8', headType: 'hat'
+    }
+];
+
+function buildPlayerSprites(clsObj, vslObj, pixelScale = 3.5) {
+    const headMatrices = {
+        hood: [
+            "....KKKK....",
+            "...KDDDDK...",
+            "..KDBBBBDK..",
+            "..KDKEEKKK.."
+        ],
+        horns: [
+            "..H......H..",
+            ".HHKDDDDKHH.",
+            "..KDBBBBDK..",
+            "..KDKEEKKK.."
+        ],
+        crown: [
+            "...G.GG.G...",
+            "...KDDDDK...",
+            "..KDBBBBDK..",
+            "..KDKEEKKK.."
+        ],
+        pumpkin: [
+            ".....VV.....",
+            "...OOOOOO...",
+            "..OOOOOOOO..",
+            "..OOEOOEOO.."
+        ],
+        hat: [
+            "....GGGG....",
+            "..GGGGGGGG..",
+            ".GGGGGGGGGG.",
+            "..KDKEEKKK.."
+        ]
+    };
+
+    const bodyFrames = [
+        [
+            "..KDBBBBDK..",
+            ".TKDDDDDDKT.",
+            "T.KDBBBBDK.T",
+            "..KDDDDDDK..",
+            "..KDBBBBDK..",
+            ".KDDDDDDDDK.",
+            ".KDBBKKBBDK.",
+            ".KK..KK..KK."
+        ],
+        [
+            "..KDBBBBDK..",
+            ".TKDDDDDDKT.",
+            "..KDBBBBDK..",
+            ".TKDDDDDDKT.",
+            "..KDBBBBDK..",
+            ".KDDDDDDDDK.",
+            "KK.DBBBBD.KK",
+            "...KK..KK..."
+        ]
+    ];
+
+    const palette = {
+        'K': '#090705',
+        'D': clsObj.robeDark,
+        'B': clsObj.robeLight,
+        'T': clsObj.trim,
+        'E': vslObj.eyeColor,
+        'H': '#d6cbb8',
+        'G': '#c89d54',
+        'O': '#c95b1e',
+        'V': '#4a7a44'
+    };
+
+    const head = headMatrices[vslObj.headType] || headMatrices.hood;
+    return bodyFrames.map(body => SpriteBaker.bake([...head, ...body], palette, pixelScale));
+}
+
+// Sprites dos Inimigos com paleta sombria de fantasia medieval
+const ENEMY_MATRICES = {
+    normal: [
+        [
+            "....MMMM....",
+            "..MMLLLLMM..",
+            ".MLLMMMMLLM.",
+            ".MLMPEEMPLM.",
+            "MMMMMMMMMMMM",
+            "MDMMMMMMMMDM",
+            "MDDMMMMMMDDM",
+            ".DDDDDDDDDD."
+        ],
+        [
+            "............",
+            "...MMMMMM...",
+            ".MMLLLLLLMM.",
+            "MLLMMMMMMLLM",
+            "MLMPEEEEMPLM",
+            "MMMMMMMMMMMM",
+            "MDDDDDDDDDDM",
+            ".DDDDDDDDDD."
+        ]
+    ],
+    elite: [
+        [
+            "....CCCC....",
+            "...DDDDDD...",
+            "..DMMMMMMD..",
+            ".DMLLLLLLMD.",
+            ".DML.EE.LMD.",
+            "DDMMMMMMMMDD",
+            "D.DMMMMMMD.D",
+            "..DMMMMMMD..",
+            "..DDMMMMDD..",
+            "...D.DD.D..."
+        ],
+        [
+            "....CCCC....",
+            "...DDDDDD...",
+            "..DMMMMMMD..",
+            ".DMLLLLLLMD.",
+            ".DML.EE.LMD.",
+            ".DMMMMMMMMD.",
+            "D.DMMMMMMD.D",
+            "..DMMMMMMD..",
+            "...DMMMMD...",
+            "....D..D...."
+        ]
+    ],
+    miniboss: [
+        [
+            "...DDDDDD...",
+            "..DLLLLLLD..",
+            ".DLMMMMMMLD.",
+            "DLMMFYYFMMLD",
+            "DMMMFYYFMMMD",
+            "DMMMMMMMMMMD",
+            "DDMMFFFFMMDD",
+            "D.DMMMMMMD.D",
+            "..DMM..MMD..",
+            "..DDD..DDD.."
+        ],
+        [
+            "............",
+            "...DDDDDD...",
+            "..DLLLLLLD..",
+            ".DLMMMMMMLD.",
+            "DLMMFYYFMMLD",
+            "DMMMFYYFMMMD",
+            "DMMMMMMMMMMD",
+            "DDMMFFFFMMDD",
+            "D.DMMMMMMD.D",
+            ".DDDD..DDDD."
+        ]
+    ],
+    boss: [
+        [
+            "HH........HH",
+            "SHH......HHS",
+            ".SHDDDDDDHS.",
+            "..DMMMMMMD..",
+            ".DMLLMMLLMD.",
+            "DMLFFMMFFLMD",
+            "DMMFWMMWFMMD",
+            "DMMMMMMMMMMD",
+            "DDMMMMMMMMDD",
+            "D.DMMFFMMD.D",
+            "..DMM..MMD..",
+            ".DDDD..DDDD."
+        ],
+        [
+            "HH........HH",
+            ".HH......HH.",
+            ".SHDDDDDDHS.",
+            "..DMMMMMMD..",
+            ".DMLLMMLLMD.",
+            "DMLFFMMFFLMD",
+            "DMMFWMMWFMMD",
+            "DMMMMMMMMMMD",
+            "DDMMMMMMMMDD",
+            ".DDMMFFMMDD.",
+            "..DMM..MMD..",
+            "..DDD..DDD.."
+        ]
+    ]
+};
+
+const ENEMY_SPRITES = {
+    normal: {
+        // Slime do Pântano (Verde Musgo Orgânico)
+        frames: ENEMY_MATRICES.normal.map(m => SpriteBaker.bake(m, { D:'#234229', M:'#3d6e46', L:'#6ca375', E:'#e8c15a', P:'#0d0a08' }, 2.8)),
+        glow: null, hpColor: '#5ca372'
+    },
+    elite: {
+        // Espectro Real (Ametista Sombria & Coroa de Ouro)
+        frames: ENEMY_MATRICES.elite.map(m => SpriteBaker.bake(m, { D:'#2d1b36', M:'#4e315c', L:'#7d5491', E:'#d94e47', C:'#c89d54' }, 4.2)),
+        glow: 'rgba(125, 84, 145, 0.22)', hpColor: '#9c6ba6'
+    },
+    miniboss: {
+        // Golem de Basalto & Brasa
+        frames: ENEMY_MATRICES.miniboss.map(m => SpriteBaker.bake(m, { D:'#261d17', M:'#45352b', L:'#634d3f', F:'#c95b1e', Y:'#e6b345' }, 5.6)),
+        glow: 'rgba(201, 91, 30, 0.25)', hpColor: '#d96b27'
+    },
+    boss: {
+        // Senhor Abissal (Carmesim Antigo & Chifres de Osso)
+        frames: ENEMY_MATRICES.boss.map(m => SpriteBaker.bake(m, { H:'#e8dcc8', S:'#9e8f7a', D:'#38100e', M:'#6e201c', L:'#9e322c', F:'#e69d45', W:'#fff5e4' }, 7.0)),
+        glow: 'rgba(158, 50, 44, 0.30)', hpColor: '#c43c35'
+    }
+};
+
+Object.keys(ENEMY_SPRITES).forEach(k => {
+    ENEMY_SPRITES[k].flash = ENEMY_SPRITES[k].frames.map(f => SpriteBaker.bakeHitFlash(f));
+});
+
+// Gema de Alma / Mana (Âmbar e Esmeralda Antiga)
+const XP_SPRITE = SpriteBaker.bake([
+    "..L..",
+    ".LML.",
+    "LMMMD",
+    ".DMD.",
+    "..D.."
+], { D:'#2d6140', M:'#4e9a67', L:'#a3d9b5' }, 2.6);
+
+/**
+ * ============================================================================
+ * 3. ESTADO DA UI & ATUALIZAÇÃO DOS PREVIEWS EM PIXEL ART
+ * ============================================================================
+ */
+let selectedClass = CLASSES_DATA[0];
+let selectedVessel = VESSELS_DATA[0];
+let currentTab = 'class';
+let gameState = 'MENU';
+let playerSprites = buildPlayerSprites(selectedClass, selectedVessel, 3.6);
+
+function renderSpriteIntoBox(containerId, clsObj, vslObj, scale = 4.2) {
+    const box = document.getElementById(containerId);
+    if (!box) return;
+    box.innerHTML = '';
+    const spr = buildPlayerSprites(clsObj, vslObj, scale)[0];
+    box.appendChild(spr);
+}
+
+function updateAllUI() {
+    document.getElementById('menu-vessel-label').textContent = `${selectedClass.name.toUpperCase()} (${selectedVessel.name.toUpperCase()}) →`;
+    document.getElementById('card-class-name').textContent = selectedClass.name;
+    document.getElementById('card-vessel-name').textContent = `${selectedVessel.name} Vessel`;
+    document.getElementById('card-magic-title').textContent = `✦ Starting Magic: ${selectedClass.magic}`;
+    document.getElementById('card-magic-desc').textContent = selectedClass.desc;
+    renderSpriteIntoBox('menu-sprite-container', selectedClass, selectedVessel, 4.2);
+
+    document.getElementById('tab-class-lbl').textContent = selectedClass.name.toUpperCase();
+    document.getElementById('tab-vessel-lbl').textContent = selectedVessel.name.toUpperCase();
+    document.getElementById('modal-footer-combo').textContent = `${selectedClass.name} ✦ ${selectedVessel.name}`;
+    document.getElementById('modal-footer-desc').textContent = `${selectedClass.desc} | ${selectedVessel.bonus}`;
+    document.getElementById('modal-footer-magic').textContent = selectedClass.magic;
+    renderSpriteIntoBox('modal-footer-sprite', selectedClass, selectedVessel, 3.4);
+
+    playerSprites = buildPlayerSprites(selectedClass, selectedVessel, 3.6);
+}
+
+function openModal(tab = 'class') {
+    document.getElementById('selection-modal').classList.remove('hidden');
+    switchTab(tab);
+}
+
+function closeModal() {
+    document.getElementById('selection-modal').classList.add('hidden');
+    updateAllUI();
+}
+
+function switchTab(tab) {
+    currentTab = tab;
+    document.getElementById('tab-class').classList.toggle('active', tab === 'class');
+    document.getElementById('tab-vessel').classList.toggle('active', tab === 'vessel');
+
+    const grid = document.getElementById('selection-grid');
+    grid.innerHTML = '';
+
+    if (tab === 'class') {
+        CLASSES_DATA.forEach(cls => {
+            const isSel = cls.id === selectedClass.id;
+            const card = document.createElement('div');
+            card.className = `select-card ${isSel ? 'selected' : ''}`;
+            card.onclick = () => {
+                selectedClass = cls;
+                updateAllUI();
+                switchTab('class');
+            };
+
+            const box = document.createElement('div');
+            box.className = 'mini-sprite-box';
+            box.appendChild(buildPlayerSprites(cls, selectedVessel, 3.4)[0]);
+
+            card.innerHTML = `
+                <span class="check-mark">✓</span>
+                <div class="card-details">
+                    <h4 class="pixel-title">${cls.name}</h4>
+                    <div class="meta" style="color:${cls.color}">${cls.pt} • ${cls.magic}</div>
+                    <div class="bonus">${cls.desc}</div>
+                </div>
+            `;
+            card.prepend(box);
+            grid.appendChild(card);
+        });
+    } else {
+        VESSELS_DATA.forEach(vsl => {
+            const isSel = vsl.id === selectedVessel.id;
+            const card = document.createElement('div');
+            card.className = `select-card ${isSel ? 'selected' : ''}`;
+            card.onclick = () => {
+                selectedVessel = vsl;
+                updateAllUI();
+                switchTab('vessel');
+            };
+
+            const box = document.createElement('div');
+            box.className = 'mini-sprite-box';
+            box.style.borderColor = vsl.border;
+            box.appendChild(buildPlayerSprites(selectedClass, vsl, 3.4)[0]);
+
+            card.innerHTML = `
+                <span class="check-mark">✓</span>
+                <div class="card-details">
+                    <h4 class="pixel-title">${vsl.name}</h4>
+                    <div class="meta" style="color:#9e8f7a">${vsl.pt}</div>
+                    <div class="bonus" style="color:#f3d078">${vsl.bonus}</div>
+                </div>
+            `;
+            card.prepend(box);
+            grid.appendChild(card);
+        });
+    }
+}
+
+function openGrimoire() {
+    alert("Arcane Grimoire: 13 Fusões Elementais disponíveis.");
+}
+
+function startGame() {
+    gameState = 'PLAYING';
+    document.getElementById('main-menu').classList.add('hidden');
+    document.getElementById('selection-modal').classList.add('hidden');
+    document.getElementById('hud-ingame').classList.remove('hidden');
+    document.getElementById('hud-char-title').textContent = `${selectedClass.name.toUpperCase()} (${selectedVessel.name.toUpperCase()}) • LVL 1`;
+
+    player.x = canvas.width / 2;
+    player.y = canvas.height / 2;
+    enemies = [];
+    xpGems = [];
+    kills = 0;
+    spawnWave('normal', 15);
+    spawnWave('elite', 4);
+    spawnWave('miniboss', 1);
+}
+
+function returnToMenu() {
+    gameState = 'MENU';
+    document.getElementById('main-menu').classList.remove('hidden');
+    document.getElementById('hud-ingame').classList.add('hidden');
+}
+
+window.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && gameState === 'MENU' && document.getElementById('selection-modal').classList.contains('hidden')) {
+        startGame();
+    }
+    if (e.key === 'Escape') {
+        if (!document.getElementById('selection-modal').classList.contains('hidden')) {
+            closeModal();
+        } else if (gameState === 'PLAYING') {
+            returnToMenu();
+        }
+    }
+});
+
+/**
+ * ============================================================================
+ * 4. CHÃO DE PEDRA MEDIEVAL EM PIXEL ART + LOOP DO JOGO
+ * ============================================================================
+ */
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    ctx.imageSmoothingEnabled = false;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// Chão de masmorra / ruínas antigas em Pixel Art (sem grade digital)
+function createDungeonFloorPattern() {
+    const tile = document.createElement('canvas');
+    tile.width = 96;
+    tile.height = 96;
+    const tCtx = tile.getContext('2d');
+
+    // Pedra basalto quente escura
+    tCtx.fillStyle = '#120e0b';
+    tCtx.fillRect(0, 0, 96, 96);
+
+    // Lajes irregulares em pixel art (blocos de 3x3 px)
+    const p = 3;
+    tCtx.fillStyle = '#191410';
+    tCtx.fillRect(p, p, 42, 42);
+    tCtx.fillRect(48 + p, p, 42, 42);
+    tCtx.fillRect(p, 48 + p, 42, 42);
+    tCtx.fillRect(48 + p, 48 + p, 42, 42);
+
+    // Realce sutil na borda superior esquerda das lajes
+    tCtx.fillStyle = '#211a14';
+    tCtx.fillRect(p, p, 42, p);
+    tCtx.fillRect(48 + p, 48 + p, 42, p);
+
+    // Pequenas pedras e rachaduras pixeladas
+    tCtx.fillStyle = '#0a0806';
+    tCtx.fillRect(18, 24, p * 2, p);
+    tCtx.fillRect(66, 15, p, p * 2);
+    tCtx.fillRect(30, 72, p * 2, p);
+
+    // Toque sutil de musgo antigo
+    tCtx.fillStyle = '#1c261c';
+    tCtx.fillRect(72, 69, p * 2, p);
+
+    return ctx.createPattern(tile, 'repeat');
+}
+const groundPattern = createDungeonFloorPattern();
+
+// Lua de Sangue Pixelada (sem gradiente liso moderno)
+function createPixelBloodMoon() {
+    const moonCanvas = document.createElement('canvas');
+    const size = 64;
+    const scale = 3;
+    moonCanvas.width = size * scale;
+    moonCanvas.height = size * scale;
+    const mCtx = moonCanvas.getContext('2d');
+    const cx = size / 2, cy = size / 2, r = 28;
+
+    for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+            const dist = Math.hypot(x - cx, y - cy);
+            if (dist <= r) {
+                // Sombreamento em bandas pixeladas (dithering/cel-shading)
+                const shade = (x - cx) * 0.6 + (y - cy) * 0.6;
+                if (dist > r - 2) mCtx.fillStyle = '#3b0d0b';
+                else if (shade < -8) mCtx.fillStyle = '#e07a2c';
+                else if (shade < 6) mCtx.fillStyle = '#a8322d';
+                else mCtx.fillStyle = '#6e1d1a';
+
+                // Crateras pixeladas
+                if ((Math.hypot(x - 22, y - 20) < 4) || (Math.hypot(x - 38, y - 34) < 5)) {
+                    mCtx.fillStyle = '#5c1614';
+                }
+                mCtx.fillRect(x * scale, y * scale, scale, scale);
+            }
+        }
+    }
+    return moonCanvas;
+}
+const pixelMoon = createPixelBloodMoon();
+
+const player = {
+    x: canvas.width / 2,
+    y: canvas.height / 2,
+    speed: 3.4,
+    facing: 1,
+    animTimer: 0,
+    frame: 0,
+    orbAngle: 0
+};
+
+const keys = {};
+window.addEventListener('keydown', e => keys[e.key.toLowerCase()] = true);
+window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+let enemies = [];
+let particles = [];
+let floatingTexts = [];
+let xpGems = [];
+let kills = 0;
+
+function spawnWave(type, count) {
+    const stats = {
+        normal:   { hp: 45,  speed: 1.4, radius: 14 },
+        elite:    { hp: 150, speed: 1.9, radius: 22 },
+        miniboss: { hp: 480, speed: 1.1, radius: 32 },
+        boss:     { hp: 1600,speed: 0.85,radius: 44 }
+    }[type];
+
+    for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const dist = Math.max(canvas.width, canvas.height) * 0.52;
+        enemies.push({
+            type,
+            x: player.x + Math.cos(angle) * dist,
+            y: player.y + Math.sin(angle) * dist,
+            hp: stats.hp,
+            maxHp: stats.hp,
+            speed: stats.speed,
+            radius: stats.radius,
+            facing: 1,
+            animTimer: Math.random() * 10,
+            frame: 0,
+            hitFlash: 0
+        });
+    }
+}
+
+spawnWave('normal', 18);
+spawnWave('elite', 5);
+spawnWave('miniboss', 1);
+
+function update() {
+    if (gameState === 'PLAYING') {
+        let dx = 0, dy = 0;
+        if (keys['w'] || keys['arrowup']) dy -= 1;
+        if (keys['s'] || keys['arrowdown']) dy += 1;
+        if (keys['a'] || keys['arrowleft']) dx -= 1;
+        if (keys['d'] || keys['arrowright']) dx += 1;
+
+        if (dx !== 0 || dy !== 0) {
+            const len = Math.hypot(dx, dy);
+            player.x += (dx / len) * player.speed;
+            player.y += (dy / len) * player.speed;
+            if (dx !== 0) player.facing = dx > 0 ? 1 : -1;
+            player.animTimer += 0.15;
+        } else {
+            player.animTimer += 0.06;
+        }
+    } else {
+        player.x += (canvas.width * 0.54 - player.x) * 0.05;
+        player.y += (canvas.height * 0.52 - player.y) * 0.05;
+        player.animTimer += 0.08;
+    }
+
+    player.frame = Math.floor(player.animTimer) % 2;
+    player.orbAngle += 0.055;
+
+    const orbs = [];
+    for (let i = 0; i < 4; i++) {
+        const a = player.orbAngle + (Math.PI / 2) * i;
+        orbs.push({ x: player.x + Math.cos(a) * 85, y: player.y + Math.sin(a) * 85, radius: 13 });
+    }
+
+    for (let i = enemies.length - 1; i >= 0; i--) {
+        const e = enemies[i];
+        const angle = Math.atan2(player.y - e.y, player.x - e.x);
+        e.x += Math.cos(angle) * e.speed;
+        e.y += Math.sin(angle) * e.speed;
+        e.facing = Math.cos(angle) >= 0 ? 1 : -1;
+        e.animTimer += 0.1;
+        e.frame = Math.floor(e.animTimer) % 2;
+        if (e.hitFlash > 0) e.hitFlash--;
+
+        for (let j = i - 1; j >= 0; j--) {
+            const o = enemies[j];
+            const dist = Math.hypot(e.x - o.x, e.y - o.y);
+            const minD = (e.radius + o.radius) * 0.85;
+            if (dist < minD && dist > 0) {
+                const push = (minD - dist) * 0.08;
+                const pa = Math.atan2(e.y - o.y, e.x - o.x);
+                e.x += Math.cos(pa) * push;
+                e.y += Math.sin(pa) * push;
+                o.x -= Math.cos(pa) * push;
+                o.y -= Math.sin(pa) * push;
+            }
+        }
+
+        orbs.forEach(orb => {
+            if (Math.hypot(e.x - orb.x, e.y - orb.y) < e.radius + orb.radius && e.hitFlash === 0) {
+                const isCrit = Math.random() < 0.25;
+                const dmg = isCrit ? 96 : 48;
+                e.hp -= dmg;
+                e.hitFlash = 6;
+                const kb = e.type === 'boss' ? 1 : e.type === 'miniboss' ? 3 : 8;
+                e.x -= Math.cos(angle) * kb;
+                e.y -= Math.sin(angle) * kb;
+
+                for (let p = 0; p < 5; p++) {
+                    const pa = Math.random() * Math.PI * 2;
+                    particles.push({
+                        x: e.x, y: e.y,
+                        vx: Math.cos(pa) * 2.5, vy: Math.sin(pa) * 2.5,
+                        color: ENEMY_SPRITES[e.type].hpColor, life: 1
+                    });
+                }
+                floatingTexts.push({
+                    x: e.x, y: e.y - 16, vy: -1.3,
+                    text: isCrit ? `${dmg} CRIT!` : `${dmg}`,
+                    color: isCrit ? '#f3d078' : '#e8dcc8',
+                    isCrit, life: 1
+                });
+            }
+        });
+
+        if (e.hp <= 0) {
+            xpGems.push({ x: e.x, y: e.y, bob: Math.random() * Math.PI });
+            enemies.splice(i, 1);
+            kills++;
+            if (gameState === 'PLAYING') {
+                document.getElementById('hud-kills').textContent =
+                    `Slain: ${kills} | Normal (75%) • Elite (110%) • Miniboss (150%) • Boss (200%)`;
+                document.getElementById('hud-xp-fill').style.width = `${(kills % 20) * 5}%`;
+            }
+        }
+    }
+
+    for (let i = xpGems.length - 1; i >= 0; i--) {
+        const g = xpGems[i];
+        g.bob += 0.1;
+        const d = Math.hypot(player.x - g.x, player.y - g.y);
+        if (d < 140) {
+            const a = Math.atan2(player.y - g.y, player.x - g.x);
+            g.x += Math.cos(a) * 6;
+            g.y += Math.sin(a) * 6;
+        }
+        if (d < 20) xpGems.splice(i, 1);
+    }
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx; p.y += p.vy; p.life -= 0.04;
+        if (p.life <= 0) particles.splice(i, 1);
+    }
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const ft = floatingTexts[i];
+        ft.y += ft.vy; ft.life -= 0.025;
+        if (ft.life <= 0) floatingTexts.splice(i, 1);
+    }
+
+    if (enemies.length < 12) spawnWave('normal', 6);
+    if (Math.random() < 0.008 && enemies.length < 35) spawnWave('elite', 1);
+    if (kills > 0 && kills % 25 === 0 && !enemies.some(e => e.type === 'boss')) {
+        spawnWave('boss', 1);
+    }
+}
+
+function draw() {
+    ctx.fillStyle = groundPattern;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Lua de Sangue Pixel Art no fundo do Menu
+    if (gameState === 'MENU') {
+        const moonX = canvas.width * 0.78 - pixelMoon.width / 2;
+        const moonY = canvas.height * 0.14;
+        ctx.drawImage(pixelMoon, Math.floor(moonX), Math.floor(moonY));
+    }
+
+    // Luz quente de tocha/mana ao redor do mago
+    const aura = ctx.createRadialGradient(player.x, player.y, 10, player.x, player.y, 230);
+    aura.addColorStop(0, 'rgba(243, 208, 120, 0.12)');
+    aura.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = aura;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Cristais de Alma
+    xpGems.forEach(g => {
+        const offY = Math.sin(g.bob) * 3;
+        ctx.drawImage(XP_SPRITE, Math.floor(g.x - XP_SPRITE.width / 2), Math.floor(g.y - XP_SPRITE.height / 2 + offY));
+    });
+
+    // Y-Sort Entidades
+    const list = [
+        { isPlayer: true, y: player.y },
+        ...enemies.map(e => ({ isPlayer: false, data: e, y: e.y }))
+    ].sort((a, b) => a.y - b.y);
+
+    list.forEach(item => {
+        if (item.isPlayer) {
+            const spr = playerSprites[player.frame];
+            ctx.fillStyle = 'rgba(0,0,0,0.55)';
+            ctx.fillRect(Math.floor(player.x - 15), Math.floor(player.y + spr.height * 0.38), 30, 8);
+
+            ctx.save();
+            ctx.translate(Math.floor(player.x), Math.floor(player.y));
+            ctx.scale(player.facing, 1);
+            ctx.drawImage(spr, -spr.width / 2, -spr.height / 2);
+            ctx.restore();
+        } else {
+            const e = item.data;
+            const cfg = ENEMY_SPRITES[e.type];
+            const spr = e.hitFlash > 0 ? cfg.flash[e.frame] : cfg.frames[e.frame];
+
+            if (cfg.glow) {
+                const g = ctx.createRadialGradient(e.x, e.y, 4, e.x, e.y, spr.width * 0.75);
+                g.addColorStop(0, cfg.glow);
+                g.addColorStop(1, 'rgba(0,0,0,0)');
+                ctx.fillStyle = g;
+                ctx.beginPath();
+                ctx.arc(e.x, e.y, spr.width * 0.75, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Sombra em bloco pixelado no chão
+            const sw = Math.floor(spr.width * 0.65);
+            ctx.fillStyle = 'rgba(0,0,0,0.5)';
+            ctx.fillRect(Math.floor(e.x - sw / 2), Math.floor(e.y + spr.height * 0.38), sw, 6);
+
+            ctx.save();
+            ctx.translate(Math.floor(e.x), Math.floor(e.y));
+            ctx.scale(e.facing, 1);
+            ctx.drawImage(spr, -spr.width / 2, -spr.height / 2);
+            ctx.restore();
+
+            if (e.hp < e.maxHp || e.type === 'miniboss' || e.type === 'boss') {
+                const bw = Math.max(26, spr.width * 0.7);
+                const bh = e.type === 'boss' ? 7 : 5;
+                const bx = Math.floor(e.x - bw / 2);
+                const by = Math.floor(e.y - spr.height / 2 - 10);
+                ctx.fillStyle = '#090705';
+                ctx.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
+                ctx.fillStyle = cfg.hpColor;
+                ctx.fillRect(bx, by, Math.floor(bw * Math.max(0, e.hp / e.maxHp)), bh);
+            }
+        }
+    });
+
+    // Orbes Arcanos em estilo Pixel Art (Núcleo + Brilho em Pixel)
+    for (let i = 0; i < 4; i++) {
+        const a = player.orbAngle + (Math.PI / 2) * i;
+        const ox = Math.floor(player.x + Math.cos(a) * 85);
+        const oy = Math.floor(player.y + Math.sin(a) * 85);
+
+        ctx.fillStyle = selectedClass.color;
+        ctx.globalAlpha = 0.35;
+        ctx.fillRect(ox - 12, oy - 12, 24, 24);
+        ctx.globalAlpha = 0.75;
+        ctx.fillRect(ox - 8, oy - 8, 16, 16);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = '#fff5e4';
+        ctx.fillRect(ox - 4, oy - 4, 8, 8);
+    }
+
+    // Partículas quadradas (pixels)
+    particles.forEach(p => {
+        ctx.globalAlpha = p.life;
+        ctx.fillStyle = p.color;
+        ctx.fillRect(Math.floor(p.x - 2), Math.floor(p.y - 2), 4, 4);
+    });
+    ctx.globalAlpha = 1;
+
+    // Textos de Dano Pixelados
+    floatingTexts.forEach(ft => {
+        ctx.globalAlpha = Math.min(1, ft.life * 1.5);
+        ctx.font = ft.isCrit ? '12px "Press Start 2P", monospace' : '10px "Press Start 2P", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#090705';
+        ctx.fillText(ft.text, Math.floor(ft.x + 2), Math.floor(ft.y + 2));
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, Math.floor(ft.x), Math.floor(ft.y));
+    });
+    ctx.globalAlpha = 1;
+}
+
+function loop() {
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+
+updateAllUI();
+loop();
+</script>
+</body>
+</html>

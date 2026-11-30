@@ -1,0 +1,6 @@
+{
+  "name": "Magic Survival: Abyss of Magics",
+  "description": "Pixel art dark fantasy survival roguelike inspired by Magic Survival, featuring deep spell progression, magic fusions, eerie void swarms, and fluid controls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

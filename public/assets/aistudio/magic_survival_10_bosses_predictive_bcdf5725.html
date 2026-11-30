@@ -1,0 +1,1615 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Magic Survival: 32-Bit Boss Pantheon (10 Bosses & IA Predativa)</title>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-void: #0d0a08;
+            --stone-dark: #17120e;
+            --stone-mid: #231b15;
+            --stone-light: #362920;
+            --border-iron: #4a392d;
+            --border-gold: #c89d54;
+            --gold-bright: #f3d078;
+            --crimson-dark: #5c1916;
+            --crimson-mid: #8f2622;
+            --crimson-bright: #c43c35;
+            --parchment: #e8dcc8;
+            --parchment-dim: #9e8f7a;
+            --soul-cyan: #58c4d6;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background-color: var(--bg-void);
+            color: var(--parchment);
+            font-family: 'VT323', monospace;
+            overflow: hidden;
+            user-select: none;
+            image-rendering: pixelated;
+        }
+
+        canvas#gameCanvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            image-rendering: pixelated;
+        }
+
+        .pixel-title {
+            font-family: 'Press Start 2P', monospace;
+            letter-spacing: 1px;
+        }
+
+        /* ================= HUD DE CONTROLE & BOSS BAR ================= */
+        #ui-overlay {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 14px 18px;
+        }
+
+        .top-section {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 14px;
+        }
+
+        .control-panel {
+            pointer-events: auto;
+            background-color: var(--stone-dark);
+            border: 4px solid var(--border-iron);
+            box-shadow:
+                inset 0 0 0 2px #090705,
+                inset 3px 3px 0 0 var(--stone-light),
+                0 6px 0 0 #050403;
+            padding: 10px 12px;
+            max-width: 500px;
+        }
+
+        .control-panel h1 {
+            font-size: 9.5px;
+            color: var(--gold-bright);
+            text-shadow: 2px 2px 0 #2b0907;
+            margin-bottom: 4px;
+        }
+
+        .control-panel p {
+            font-size: 15px;
+            color: var(--parchment-dim);
+            line-height: 1.1;
+            margin-bottom: 8px;
+        }
+
+        .btn-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 5px;
+        }
+
+        .pixel-btn {
+            background: var(--stone-mid);
+            border: 2px solid var(--border-iron);
+            box-shadow: inset 1px 1px 0 var(--stone-light), 0 3px 0 #050403;
+            color: var(--parchment);
+            padding: 5px 6px;
+            font-family: 'Press Start 2P', monospace;
+            font-size: 6.5px;
+            cursor: pointer;
+            text-align: left;
+            transition: transform 0.08s;
+            line-height: 1.3;
+        }
+        .pixel-btn:hover {
+            border-color: var(--border-gold);
+            color: var(--gold-bright);
+            background: #2e231b;
+        }
+        .pixel-btn:active {
+            transform: translateY(2px);
+            box-shadow: inset 1px 1px 0 var(--stone-light), 0 1px 0 #050403;
+        }
+        .pixel-btn.active-boss {
+            background: var(--crimson-dark);
+            border-color: var(--border-gold);
+            color: var(--gold-bright);
+        }
+        .pixel-btn.wave-btn {
+            background: #292118;
+            border-color: var(--border-gold);
+            color: var(--gold-bright);
+            text-align: center;
+        }
+        .pixel-btn.attack-trigger {
+            background: #1a242b;
+            border-color: #4f7a94;
+            color: #9be2f0;
+            text-align: center;
+            font-size: 7px;
+        }
+        .pixel-btn.special-trigger {
+            background: #331318;
+            border-color: #c43c35;
+            color: #ffb8b3;
+            text-align: center;
+            font-size: 7px;
+        }
+
+        .boss-hud-bar {
+            flex: 1;
+            max-width: 660px;
+            margin: 0 auto;
+            background-color: var(--stone-dark);
+            border: 4px solid var(--border-gold);
+            box-shadow:
+                inset 0 0 0 2px #090705,
+                0 8px 0 0 #050403;
+            padding: 10px 16px;
+        }
+
+        .boss-name-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 4px;
+            gap: 8px;
+        }
+
+        .boss-name {
+            font-size: 11px;
+            color: var(--gold-bright);
+            text-shadow: 2px 2px 0 #2b0907;
+        }
+
+        .wave-badge {
+            font-family: 'Press Start 2P', monospace;
+            font-size: 8px;
+            background: var(--crimson-dark);
+            border: 2px solid var(--border-gold);
+            color: var(--gold-bright);
+            padding: 4px 6px;
+            white-space: nowrap;
+        }
+
+        .boss-subtitle {
+            font-size: 15.5px;
+            color: var(--parchment-dim);
+            margin-bottom: 3px;
+        }
+
+        .boss-pattern-info {
+            font-size: 15.5px;
+            color: #9be2f0;
+            margin-bottom: 7px;
+        }
+
+        .boss-hp-track {
+            width: 100%;
+            height: 16px;
+            background: #140807;
+            border: 3px solid var(--border-iron);
+            position: relative;
+        }
+
+        .boss-hp-fill {
+            height: 100%;
+            width: 100%;
+            background: repeating-linear-gradient(
+                90deg,
+                #8f2622 0px,
+                #8f2622 16px,
+                #c43c35 16px,
+                #c43c35 20px
+            );
+            box-shadow: inset 0 3px 0 #e86b64;
+            transition: width 0.15s;
+        }
+
+        .player-status-box {
+            background-color: var(--stone-dark);
+            border: 3px solid var(--border-iron);
+            padding: 9px 12px;
+            min-width: 185px;
+            text-align: right;
+            box-shadow: inset 0 0 0 2px #090705, 0 5px 0 0 #050403;
+        }
+
+        .player-status-box .p-title {
+            font-family: 'Press Start 2P', monospace;
+            font-size: 8px;
+            color: var(--gold-bright);
+            margin-bottom: 5px;
+        }
+
+        .player-status-box .p-line {
+            font-size: 16.5px;
+            color: var(--parchment);
+            line-height: 1.2;
+        }
+
+        .bottom-hint {
+            text-align: center;
+            font-size: 17px;
+            color: var(--parchment-dim);
+            text-shadow: 2px 2px 0 #000;
+        }
+    </style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<div id="ui-overlay">
+    <div class="top-section">
+        <div class="control-panel">
+            <h1 class="pixel-title">✦ 10 BOSSES ÚNICOS & IA PREDATIVA</h1>
+            <p>Todos os ataques e especiais agora rastreiam sua posição e preveem sua rota de fuga! Cada Boss tem mecânica e visual próprios.</p>
+            <div class="btn-grid">
+                <button class="pixel-btn active-boss" id="btn-wraith" onclick="selectBoss('wraith')">W1 • MALTHAEL (FOICE)</button>
+                <button class="pixel-btn" id="btn-seraph" onclick="selectBoss('seraph')">W2 • CASSIEL (CRUZ SOLAR)</button>
+                <button class="pixel-btn" id="btn-pontiff" onclick="selectBoss('pontiff')">W3 • AURELIUS (PILARES)</button>
+                <button class="pixel-btn" id="btn-behemoth" onclick="selectBoss('behemoth')">W4 • GORATH (MAGMA)</button>
+                <button class="pixel-btn" id="btn-arachne" onclick="selectBoss('arachne')">W5 • NYXARA (TEIAS/VENENO)</button>
+                <button class="pixel-btn" id="btn-glacier" onclick="selectBoss('glacier')">W6 • BOREAS (PRISÃO GELO)</button>
+                <button class="pixel-btn" id="btn-tempest" onclick="selectBoss('tempest')">W7 • VOLTARIS (RAIOS)</button>
+                <button class="pixel-btn" id="btn-bloodlord" onclick="selectBoss('bloodlord')">W8 • MALAKOR (SANGUE)</button>
+                <button class="pixel-btn" id="btn-warden" onclick="selectBoss('warden')">W9 • KRONOS (ENGRENAGEM)</button>
+                <button class="pixel-btn" id="btn-chronos" onclick="selectBoss('chronos')">W10 • ASTRALIS (BURACO NEGRO)</button>
+                <button class="pixel-btn wave-btn" onclick="cycleWaveTier(-1)">▼ WAVE -1</button>
+                <button class="pixel-btn wave-btn" onclick="cycleWaveTier(+1)">▲ WAVE +1</button>
+                <button class="pixel-btn attack-trigger" onclick="forceBossPattern('PRIMARY')">⚔ ATAQUE ÚNICO [ESPAÇO]</button>
+                <button class="pixel-btn special-trigger" onclick="forceBossPattern('SPECIAL')">☠ ESPECIAL SUPREMO [SHIFT]</button>
+            </div>
+        </div>
+
+        <div class="boss-hud-bar">
+            <div class="boss-name-row">
+                <span class="boss-name pixel-title" id="hud-boss-name">MALTHAEL, O CEIFADOR DE CINZAS</span>
+                <span class="wave-badge" id="hud-wave-badge">WAVE 1 • TIER I</span>
+            </div>
+            <div class="boss-subtitle" id="hud-boss-desc">Tier I • Lâminas de Foice Boomerang & Prisão de Almas Rastreadoras</div>
+            <div class="boss-pattern-info" id="hud-boss-pattern">IA Predativa: Calculando vetor de movimento do jogador...</div>
+            <div class="boss-hp-track">
+                <div class="boss-hp-fill" id="hud-boss-hp"></div>
+            </div>
+        </div>
+
+        <div class="player-status-box">
+            <div class="p-title">MAGO (100% ESCALA)</div>
+            <div class="p-line" id="hud-player-hp">HP: 100 / 100</div>
+            <div class="p-line" id="hud-player-dodge">ESQUIVAS: 0</div>
+            <div class="p-line" id="hud-auto-label" style="color:#9be2f0;">MIRA IA: PREDITIVA</div>
+        </div>
+    </div>
+
+    <div class="bottom-hint">
+        [WASD / SETAS] Mover (A IA do Boss lê sua direção!) • [ESPAÇO] Ataque Único • [SHIFT] Especial Supremo
+    </div>
+</div>
+
+<script>
+/**
+ * ============================================================================
+ * 1. MOTOR DE PIXEL ART 32-BIT (SPRITE BAKER + HIT FLASH)
+ * ============================================================================
+ */
+class HighResSpriteBaker {
+    static bake(matrix, palette, pixelSize = 2.2, outlineColor = '#080605') {
+        const rows = matrix.length;
+        const cols = matrix[0].length;
+        const width = (cols + 2) * pixelSize;
+        const height = (rows + 2) * pixelSize;
+
+        const offCanvas = document.createElement('canvas');
+        offCanvas.width = Math.ceil(width);
+        offCanvas.height = Math.ceil(height);
+        const ctx = offCanvas.getContext('2d');
+        ctx.imageSmoothingEnabled = false;
+
+        if (outlineColor) {
+            ctx.fillStyle = outlineColor;
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    const char = matrix[r][c];
+                    if (char !== '.' && palette[char]) {
+                        const ox = Math.round((c + 1) * pixelSize);
+                        const oy = Math.round((r + 1) * pixelSize);
+                        const ps = Math.ceil(pixelSize);
+                        ctx.fillRect(ox - ps, oy, ps, ps);
+                        ctx.fillRect(ox + ps, oy, ps, ps);
+                        ctx.fillRect(ox, oy - ps, ps, ps);
+                        ctx.fillRect(ox, oy + ps, ps, ps);
+                    }
+                }
+            }
+        }
+
+        for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+                const char = matrix[r][c];
+                if (char !== '.' && palette[char]) {
+                    ctx.fillStyle = palette[char];
+                    ctx.fillRect(
+                        Math.round((c + 1) * pixelSize),
+                        Math.round((r + 1) * pixelSize),
+                        Math.ceil(pixelSize),
+                        Math.ceil(pixelSize)
+                    );
+                }
+            }
+        }
+        return offCanvas;
+    }
+
+    static bakeHitFlash(sourceCanvas) {
+        const offCanvas = document.createElement('canvas');
+        offCanvas.width = sourceCanvas.width;
+        offCanvas.height = sourceCanvas.height;
+        const ctx = offCanvas.getContext('2d');
+        ctx.drawImage(sourceCanvas, 0, 0);
+        ctx.globalCompositeOperation = 'source-in';
+        ctx.fillStyle = '#fff5e4';
+        ctx.fillRect(0, 0, offCanvas.width, offCanvas.height);
+        return offCanvas;
+    }
+}
+
+/**
+ * ============================================================================
+ * 2. SPRITE DO JOGADOR (100% ESCALA)
+ * ============================================================================
+ */
+const PLAYER_PALETTE = {
+    'K': '#090705', 'D': '#182030', 'M': '#26344d', 'L': '#3b4f73',
+    'G': '#c89d54', 'Y': '#f3d078', 'C': '#58c4d6'
+};
+const PLAYER_FRAMES = [
+    [
+        "......KKKK......",
+        ".....KDDDDK.....",
+        "....KDMMMMDK....",
+        "...KDMLYYLMDK...",
+        "....KDKCCKDK....",
+        "....KDMMMMDK....",
+        "..GGKDDDDDDKGG..",
+        ".G.KDMLLLLMDK.G.",
+        "...KDMMMMMMDK...",
+        "..KDDDDDDDDDDK..",
+        "..KDMLLKKLLMDK..",
+        ".KDDMMK..KMMDDK.",
+        ".KK.KK....KK.KK."
+    ],
+    [
+        "......KKKK......",
+        ".....KDDDDK.....",
+        "....KDMMMMDK....",
+        "...KDMLYYLMDK...",
+        "....KDKCCKDK....",
+        "....KDMMMMDK....",
+        "..GGKDDDDDDKGG..",
+        "...KDMLLLLMDK...",
+        "..GKDMMMMMMDKG..",
+        "..KDDDDDDDDDDK..",
+        ".KKDMLL..LLMDKK.",
+        "...KDDK..KDDK...",
+        "....KK....KK...."
+    ]
+].map(m => HighResSpriteBaker.bake(m, PLAYER_PALETTE, 3.6));
+
+/**
+ * ============================================================================
+ * 3. SPRITES 32-BIT DOS 10 BOSSES ÚNICOS (48x48 PIXELS, 5 FRAMES CADA)
+ * ============================================================================
+ */
+function makeHelper(grid) {
+    const set = (x, y, ch) => { const rx = Math.round(x), ry = Math.round(y); if (ry >= 0 && ry < 48 && rx >= 0 && rx < 48) grid[ry][rx] = ch; };
+    const rect = (x, y, w, h, ch) => { for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) set(x + dx, y + dy, ch); };
+    return { set, rect };
+}
+
+// W1: MALTHAEL (CEIFADOR)
+function buildWraithFrames() {
+    const pal = { 'K': '#101214', 'D': '#1e2429', 'M': '#323d45', 'L': '#526370', 'G': '#47c98a', 'E': '#a8ffcf', 'T': '#1f6e49', 'B': '#8f7e6a' };
+    return [0,1,2,3,4].map(f => {
+        const sway = [-1,0,1,0,-1][f], sa = [0,-1,-2,-1,0][f], by = 6 + (f % 2);
+        const grid = Array.from({ length: 48 }, () => Array(48).fill('.'));
+        const { set, rect } = makeHelper(grid);
+        rect(20, by + 2, 8, 8, 'D'); rect(21, by + 1, 6, 2, 'M'); rect(22, by + 4, 4, 4, 'K');
+        set(22, by + 6, 'E'); set(25, by + 6, 'E');
+        for (let r = 0; r < 26; r++) {
+            const wave = Math.round(Math.sin(r * 0.3 + f) * 1.5), hw = Math.min(13, 6 + Math.floor(r * 0.32));
+            for (let x = 24 - hw + wave; x <= 24 + hw + wave; x++) {
+                if (r > 19 && (x + f) % 3 === 0) continue;
+                set(x, by + 10 + r, x < 24 - hw + 3 + wave ? 'K' : (x > 24 + hw - 3 + wave ? 'M' : 'D'));
+            }
+        }
+        for (let rib = 0; rib < 4; rib++) { rect(21, by + 13 + rib * 2, 6, 1, 'B'); set(24, by + 13 + rib * 2, 'K'); }
+        const hx = 13 + sway;
+        for (let sy = by + 4; sy < by + 42; sy++) { set(hx, sy, 'B'); set(hx + 1, sy, 'L'); }
+        for (let bx = 0; bx < 22; bx++) {
+            const cy = by + 3 + Math.floor(Math.pow(bx / 7, 2)) + sa;
+            rect(hx - 2 + bx, cy, 2, 3, 'T'); rect(hx - 2 + bx, cy, 2, 2, 'G'); set(hx - 2 + bx, cy, 'E');
+        }
+        return HighResSpriteBaker.bake(grid, pal, 2.2);
+    });
+}
+
+// W2: CASSIEL (SERAFIM CAÍDO)
+function buildSeraphFrames() {
+    const pal = { 'Y': '#fff3b0', 'G': '#d9a74a', 'W': '#f5efe6', 'S': '#b5a898', 'P': '#2a2238', 'V': '#46375e', 'L': '#6f5994', 'R': '#c4312b', 'M': '#751814', 'C': '#ff8c42' };
+    return [0,1,2,3,4].map(f => {
+        const ws = [0,2,4,2,-1][f], by = 5 + [0,-1,-2,-1,0][f];
+        const grid = Array.from({ length: 48 }, () => Array(48).fill('.'));
+        const { set, rect } = makeHelper(grid);
+        for (let w = 0; w < 14; w++) {
+            const wyT = by + 10 - Math.floor(w * 0.5) - Math.floor(ws * 0.5);
+            const wyB = by + 18 + Math.floor(w * 0.4) + Math.floor(ws * 0.3);
+            rect(18 - w, wyT, 2, 6, w % 2 === 0 ? 'V' : 'P'); set(18 - w, wyT, 'L');
+            rect(29 + w, wyT, 2, 6, w % 2 === 0 ? 'V' : 'P'); set(29 + w, wyT, 'L');
+            if (w < 11) { rect(19 - w, wyB, 2, 5, 'P'); rect(28 + w, wyB, 2, 5, 'P'); }
+        }
+        rect(19, by, 4, 2, 'G'); rect(25, by, 4, 2, 'Y');
+        rect(21, by + 4, 6, 7, 'W'); rect(20, by + 7, 8, 2, 'R'); set(22, by + 8, 'Y'); set(25, by + 8, 'Y');
+        rect(19, by + 12, 10, 11, 'W'); rect(22, by + 13, 4, 8, 'G'); rect(23, by + 15, 2, 3, 'R');
+        for (let r = 0; r < 14; r++) {
+            const hw = 5 + Math.floor(r * 0.35);
+            rect(24 - hw, by + 23 + r, hw * 2, 1, r % 3 === 0 ? 'S' : 'W'); set(24, by + 23 + r, 'M');
+        }
+        for (let sy = by + 2; sy < by + 40; sy++) { set(35, sy, 'G'); if (sy < by + 10) { set(34, sy, 'C'); set(36, sy, 'C'); set(35, sy, 'Y'); } }
+        return HighResSpriteBaker.bake(grid, pal, 2.2);
+    });
+}
+
+// W3: AURELIUS (PONTÍFICE OSSUÁRIO - DA FOTO)
+function buildPontiffFrames() {
+    const pal = { 'Y': '#fff3b0', 'G': '#d9a74a', 'O': '#8c6222', 'R': '#d9382e', 'M': '#96221b', 'D': '#52110d', 'W': '#f2eadc', 'I': '#cfc3b0', 'S': '#9c8f7c', 'U': '#695e50', 'K': '#120e0c', 'E': '#4ec978', 'L': '#e0fbff', 'C': '#5ce1f2', 'B': '#228fa6' };
+    return [0,1,2,3,4].map(f => {
+        const by = 4 + [0,-1,-2,-1,0][f], ff = [0,1,-1,1,0][f], mo = [0,-1,-2,-1,1][f];
+        const grid = Array.from({ length: 48 }, () => Array(48).fill('.'));
+        const { set, rect } = makeHelper(grid);
+        [[18,by],[21,by-2],[24,by-3],[27,by-3],[30,by-2],[33,by]].forEach(([sx,sy]) => { set(sx,sy,'Y'); set(sx,sy+1,'G'); set(sx,sy+2,'O'); });
+        rect(18, by + 3, 15, 2, 'G'); rect(20, by + 2, 11, 1, 'Y'); rect(17, by + 5, 2, 6, 'G'); rect(32, by + 5, 2, 6, 'G');
+        set(25, by + 3, 'R'); set(26, by + 3, 'R');
+        rect(20, by + 5, 11, 7, 'W'); rect(21, by + 7, 3, 3, 'K'); rect(27, by + 7, 3, 3, 'K'); set(22, by + 8, 'C'); set(28, by + 8, 'C');
+        rect(22, by + 12, 7, 3, 'I'); for (let tx = 22; tx <= 28; tx += 2) set(tx, by + 13, 'K');
+        [[19,by+14],[21,by+16],[24,by+17],[27,by+17],[30,by+16],[32,by+14]].forEach(([gx,gy]) => { rect(gx,gy,2,2,'G'); set(gx,gy,'E'); });
+        for (let row = 0; row < 25; row++) {
+            const halfW = Math.min(18, 8 + Math.floor(row * 0.55)), left = 25 - halfW, right = 26 + halfW;
+            for (let x = left; x <= right; x++) set(x, by + 15 + row, x < left + 1 ? 'U' : (x < left + 3 ? 'S' : (x > right - 3 ? 'W' : 'I')));
+        }
+        rect(17, by + 14, 17, 2, 'M');
+        for (let r = 0; r < 18; r++) {
+            const cx = 25 + Math.floor(Math.sin(r * 0.25) * 2);
+            rect(cx - 2, by + 18 + r, 5, 1, 'M'); set(cx - 3, by + 18 + r, 'G'); set(cx + 3, by + 18 + r, 'G');
+        }
+        rect(8, by + 13, 6, 7, 'I'); rect(8, by + 9, 4, 5, 'R');
+        const fx = 9 + ff, fy = by + 1;
+        rect(fx - 1, fy + 2, 5, 4, 'B'); rect(fx, fy, 3, 5, 'C'); rect(fx + 1, fy + 1, 1, 3, 'L');
+        rect(36, by + 14, 6, 8, 'W'); rect(31, by + 22, 5, 4, 'R');
+        for (let i = 0; i < 24; i++) { const mx = 16 + i, my = by + 17 + Math.floor(i * 0.65) + (i > 15 ? mo : 0); set(mx, my, 'O'); set(mx, my - 1, 'G'); }
+        const hX = 40, hY = by + 33 + mo;
+        rect(hX - 2, hY - 2, 5, 5, 'G'); rect(hX - 1, hY - 1, 3, 3, 'Y');
+        set(hX, hY - 4, 'Y'); set(hX, hY + 4, 'O'); set(hX - 4, hY, 'Y'); set(hX + 4, hY, 'Y');
+        return HighResSpriteBaker.bake(grid, pal, 2.2);
+    });
+}
+
+// W4: GORATH (BEHEMOTH DE MAGMA)
+function buildBehemothFrames() {
+    const pal = { 'D': '#2b1210', 'M': '#541d18', 'R': '#8c2c23', 'H': '#e8dcc8', 'S': '#9e8f7a', 'O': '#b84214', 'F': '#f27d24', 'Y': '#ffe07d' };
+    return [0,1,2,3,4].map(f => {
+        const by = 4 + [0,-1,0,1,0][f], as = [-1,0,1,0,-1][f];
+        const grid = Array.from({ length: 48 }, () => Array(48).fill('.'));
+        const { set, rect } = makeHelper(grid);
+        for (let i = 0; i < 10; i++) {
+            rect(13 - Math.floor(i * 0.6), by + 10 - i, 3, 2, 'H'); rect(32 + Math.floor(i * 0.6), by + 10 - i, 3, 2, 'H');
+        }
+        rect(17, by + 6, 14, 9, 'M'); rect(19, by + 9, 3, 2, 'Y'); rect(26, by + 9, 3, 2, 'Y');
+        rect(11, by + 15, 26, 17, 'D'); rect(13, by + 15, 22, 15, 'M');
+        rect(19, by + 20, 10, 7, 'O'); rect(21, by + 21, 6, 5, 'F'); rect(22, by + 22, 4, 3, 'Y');
+        rect(5, by + 17 + as, 6, 16, 'M'); rect(5, by + 33 + as, 6, 3, 'H');
+        rect(37, by + 17 - as, 6, 16, 'M'); rect(37, by + 33 - as, 6, 3, 'H');
+        rect(14, by + 32 + (f === 1 ? -2 : 0), 7, 10, 'D'); rect(27, by + 32 + (f === 3 ? -2 : 0), 7, 10, 'D');
+        return HighResSpriteBaker.bake(grid, pal, 2.2);
+    });
+}
+
+// W5: NYXARA (RAINHA ARACNÍDEA ABISSAL - NOVO!)
+function buildArachneFrames() {
+    const pal = { 'K': '#0e0a12', 'D': '#1f1429', 'P': '#3c2154', 'V': '#64378c', 'G': '#6ce856', 'E': '#c4ff9e', 'W': '#e8e0f0', 'R': '#c4312b' };
+    return [0,1,2,3,4].map(f => {
+        const legShift = [0,1,2,1,0][f], by = 7 + (f % 2);
+        const grid = Array.from({ length: 48 }, () => Array(48).fill('.'));
+        const { set, rect } = makeHelper(grid);
+        // 6 Patas de Aranha articuladas nas costas
+        for (let leg = 0; leg < 3; leg++) {
+            const ly = by + 12 + leg * 5;
+            const lift = (leg + f) % 2 === 0 ? -2 : 1;
+            for (let s = 0; s < 11; s++) {
+                const arc = s < 5 ? -s : (s - 8);
+                set(16 - s, ly + arc + lift, 'P'); set(16 - s, ly + arc + lift + 1, 'K');
+                set(31 + s, ly + arc - lift, 'P'); set(31 + s, ly + arc - lift + 1, 'K');
+            }
+        }
+        // Coroa de 6 olhos aracnídeos
+        rect(20, by + 3, 8, 8, 'W'); rect(19, by + 1, 10, 3, 'D');
+        set(21, by + 6, 'G'); set(26, by + 6, 'G');
+        set(22, by + 4, 'R'); set(25, by + 4, 'R'); set(20, by + 4, 'G'); set(27, by + 4, 'G');
+        // Torso & Abdômen Venenoso
+        rect(18, by + 11, 12, 10, 'D'); rect(20, by + 12, 8, 8, 'P');
+        rect(16, by + 21, 16, 14, 'D'); rect(18, by + 22, 12, 12, 'P');
+        // Ampulheta venenosa verde no abdômen
+        rect(22, by + 24, 4, 2, 'G'); rect(23, by + 26, 2, 2, 'E'); rect(22, by + 28, 4, 2, 'G');
+        return HighResSpriteBaker.bake(grid, pal, 2.2);
+    });
+}
+
+// W6: BOREAS (MONARCA GLACIAL - NOVO!)
+function buildGlacierFrames() {
+    const pal = { 'D': '#12263a', 'B': '#1f4e78', 'C': '#4ea8de', 'I': '#90e0ef', 'W': '#caf0f8', 'Y': '#ffffff', 'G': '#c89d54' };
+    return [0,1,2,3,4].map(f => {
+        const floatY = [0,-1,-2,-1,0][f], shard = [0,1,0,-1,0][f], by = 4 + floatY;
+        const grid = Array.from({ length: 48 }, () => Array(48).fill('.'));
+        const { set, rect } = makeHelper(grid);
+        // Coroa de Estalactites de Gelo
+        [[19,by+2],[22,by],[24,by-1],[26,by],[29,by+2]].forEach(([cx,cy]) => {
+            rect(cx, cy, 2, 4, 'I'); set(cx, cy, 'Y');
+        });
+        // Elmo e Olhos Brancos
+        rect(20, by + 5, 8, 7, 'B'); rect(21, by + 6, 6, 5, 'D');
+        rect(21, by + 8, 2, 2, 'Y'); rect(25, by + 8, 2, 2, 'Y');
+        // Ombreiras de Cristal & Manto Glacial
+        rect(13, by + 12, 6, 6, 'C'); rect(14, by + 11, 4, 2, 'W');
+        rect(29, by + 12, 6, 6, 'C'); rect(30, by + 11, 4, 2, 'W');
+        for (let r = 0; r < 23; r++) {
+            const hw = Math.min(15, 7 + Math.floor(r * 0.4));
+            rect(24 - hw, by + 13 + r, hw * 2, 1, r % 4 === 0 ? 'C' : 'B');
+            set(24 - hw, by + 13 + r, 'I'); set(24 + hw - 1, by + 13 + r, 'W');
+        }
+        // Cristais flutuantes orbitando
+        rect(10, by + 22 + shard, 3, 6, 'I'); set(11, by + 21 + shard, 'Y');
+        rect(35, by + 20 - shard, 3, 6, 'I'); set(36, by + 19 - shard, 'Y');
+        return HighResSpriteBaker.bake(grid, pal, 2.2);
+    });
+}
+
+// W7: VOLTARIS (ARCONTE DA TEMPESTADE - NOVO!)
+function buildTempestFrames() {
+    const pal = { 'K': '#14131c', 'D': '#232742', 'B': '#34497a', 'Y': '#ffe64d', 'W': '#fffbe0', 'C': '#4dd2ff', 'G': '#d9a74a' };
+    return [0,1,2,3,4].map(f => {
+        const spark = f % 2, by = 5 + [0,-1,0,1,0][f];
+        const grid = Array.from({ length: 48 }, () => Array(48).fill('.'));
+        const { set, rect } = makeHelper(grid);
+        // Chifres de Raio
+        for (let i = 0; i < 6; i++) {
+            set(18 - Math.floor(i/2), by + 6 - i, 'Y'); set(29 + Math.floor(i/2), by + 6 - i, 'Y');
+        }
+        rect(20, by + 5, 8, 7, 'D'); rect(21, by + 7, 6, 3, 'K');
+        rect(21, by + 8, 2, 1, 'W'); rect(25, by + 8, 2, 1, 'W');
+        // Armadura de Tempestade & Núcleo Elétrico
+        rect(16, by + 13, 16, 14, 'B'); rect(18, by + 14, 12, 12, 'D');
+        rect(22, by + 17, 4, 5, 'Y'); rect(23, by + 18, 2, 3, 'W');
+        // Saiote e Pernas
+        rect(17, by + 27, 14, 6, 'D'); rect(18, by + 33, 5, 8, 'B'); rect(25, by + 33, 5, 8, 'B');
+        // Arcos de relâmpago nos braços
+        rect(11, by + 15, 4, 10, 'B'); rect(33, by + 15, 4, 10, 'B');
+        if (spark === 0) { set(10, by + 13, 'Y'); set(9, by + 18, 'C'); set(37, by + 14, 'Y'); set(38, by + 20, 'C'); }
+        else { set(11, by + 11, 'W'); set(10, by + 22, 'Y'); set(36, by + 12, 'W'); set(37, by + 23, 'Y'); }
+        return HighResSpriteBaker.bake(grid, pal, 2.2);
+    });
+}
+
+// W8: MALAKOR (LORDE CARMESIM DO SANGUE - NOVO!)
+function buildBloodlordFrames() {
+    const pal = { 'K': '#120709', 'D': '#2e0b10', 'R': '#6e141e', 'B': '#b82535', 'L': '#ff5c6c', 'W': '#f2e6e8', 'G': '#d9a74a' };
+    return [0,1,2,3,4].map(f => {
+        const cape = [0,1,2,1,0][f], by = 5 + [0,-1,-2,-1,0][f];
+        const grid = Array.from({ length: 48 }, () => Array(48).fill('.'));
+        const { set, rect } = makeHelper(grid);
+        // Capa Vampírica Alta
+        for (let r = 0; r < 28; r++) {
+            const hw = Math.min(18, 9 + Math.floor(r * 0.45) + (r > 18 ? cape : 0));
+            rect(24 - hw, by + 8 + r, hw * 2, 1, r % 5 === 0 ? 'R' : 'D');
+            set(24 - hw, by + 8 + r, 'B'); set(24 + hw - 1, by + 8 + r, 'B');
+        }
+        // Rosto Pálido & Cabelo/Coroa Carmesim
+        rect(21, by + 4, 6, 7, 'W'); rect(20, by + 3, 8, 2, 'R');
+        set(22, by + 7, 'L'); set(25, by + 7, 'L');
+        // Armadura Carmesim com Cálice de Sangue
+        rect(19, by + 12, 10, 14, 'R'); rect(21, by + 13, 6, 10, 'B'); rect(23, by + 15, 2, 4, 'G');
+        // Orbe de Sangue levitando na mão esquerda
+        rect(12, by + 14 + (f % 2), 4, 4, 'B'); rect(13, by + 15 + (f % 2), 2, 2, 'L');
+        return HighResSpriteBaker.bake(grid, pal, 2.2);
+    });
+}
+
+// W9: KRONOS (GUARDIÃO DO RELÓGIO MECÂNICO - NOVO!)
+function buildWardenFrames() {
+    const pal = { 'K': '#14110d', 'B': '#4a3520', 'O': '#8c6222', 'G': '#d9a74a', 'Y': '#fff3b0', 'S': '#7a828a', 'C': '#58c4d6' };
+    return [0,1,2,3,4].map(f => {
+        const gearTick = f % 2, by = 5;
+        const grid = Array.from({ length: 48 }, () => Array(48).fill('.'));
+        const { set, rect } = makeHelper(grid);
+        // Auréola de Engrenagem Dentada atrás da cabeça
+        for (let a = 0; a < 16; a++) {
+            const ang = ((Math.PI * 2) / 16) * a + gearTick * 0.2;
+            const gx = 24 + Math.cos(ang) * 13, gy = by + 12 + Math.sin(ang) * 13;
+            rect(gx - 1, gy - 1, 2, 2, a % 2 === 0 ? 'G' : 'O');
+        }
+        // Cabeça de Autômato Dourado
+        rect(20, by + 5, 8, 8, 'G'); rect(21, by + 6, 6, 6, 'O');
+        rect(22, by + 8, 4, 2, 'C'); set(23, by + 8, 'Y');
+        // Corpo de Colosso de Bronze
+        rect(15, by + 14, 18, 16, 'B'); rect(17, by + 15, 14, 14, 'O');
+        // Mostrador de Relógio no peito
+        rect(21, by + 18, 6, 6, 'Y'); rect(23, by + 19, 1, 3, 'K'); rect(24, by + 21, 2, 1, 'K');
+        // Braços Pistão
+        rect(9, by + 15 + gearTick, 5, 14, 'S'); rect(34, by + 15 - gearTick, 5, 14, 'S');
+        rect(17, by + 30, 5, 10, 'B'); rect(26, by + 30, 5, 10, 'B');
+        return HighResSpriteBaker.bake(grid, pal, 2.2);
+    });
+}
+
+// W10: ASTRALIS (ORÁCULO CÓSMICO)
+function buildChronosFrames() {
+    const pal = { 'K': '#0d0b1a', 'D': '#1c1836', 'M': '#312a5c', 'L': '#534896', 'G': '#d9a74a', 'Y': '#fff3b0', 'C': '#4dd2ff', 'W': '#ffffff', 'P': '#d957c8' };
+    return [0,1,2,3,4].map(f => {
+        const by = 5 + [0,-1,-2,-1,0][f], orbRot = (Math.PI * 2 / 5) * f;
+        const grid = Array.from({ length: 48 }, () => Array(48).fill('.'));
+        const { set, rect } = makeHelper(grid);
+        for (let a = 0; a < 36; a++) {
+            const rad = (Math.PI * 2 / 36) * a;
+            set(24 + Math.cos(rad) * 15, by + 16 + Math.sin(rad) * 15, a % 3 === 0 ? 'Y' : 'G');
+        }
+        rect(19, by + 4, 10, 7, 'G'); rect(20, by + 5, 8, 5, 'W'); rect(22, by + 6, 4, 4, 'C'); rect(23, by + 7, 2, 2, 'K');
+        for (let r = 0; r < 24; r++) {
+            const hw = Math.min(13, 6 + Math.floor(r * 0.3));
+            for (let x = 24 - hw; x <= 24 + hw; x++) set(x, by + 13 + r, (x * 3 + r * 5) % 17 === 0 ? 'Y' : (x < 24 - hw + 2 ? 'D' : (x > 24 + hw - 2 ? 'L' : 'M')));
+        }
+        rect(23, by + 14, 2, 20, 'G');
+        for (let o = 0; o < 4; o++) {
+            const ang = orbRot + (Math.PI / 2) * o;
+            const ox = 24 + Math.cos(ang) * 19, oy = by + 20 + Math.sin(ang) * 8;
+            rect(ox - 1, oy - 1, 3, 3, o % 2 === 0 ? 'C' : 'P'); set(ox, oy, 'W');
+        }
+        return HighResSpriteBaker.bake(grid, pal, 2.2);
+    });
+}
+
+/**
+ * ============================================================================
+ * 4. CATÁLOGO DOS 10 BOSSES & SUAS PERSONALIDADES DE COMBATE
+ * ============================================================================
+ */
+const BOSS_HIERARCHY = [
+    {
+        key: 'wraith', wave: 1, tierRoman: 'TIER I',
+        name: "MALTHAEL, O CEIFADOR DE CINZAS",
+        desc: "Personalidade: Caçador Furtivo • Foices Boomerang que retornam + Guilhotina Cruzada no Player",
+        primaryName: "Foices Boomerang Preditivas", specialName: "Guilhotina em X + Corte Espectral",
+        frames: buildWraithFrames(), auraColor: 'rgba(71, 201, 138, 0.22)',
+        baseSpeed: 1.25, baseHp: 2000, dmgMult: 1.0
+    },
+    {
+        key: 'seraph', wave: 2, tierRoman: 'TIER II',
+        name: "CASSIEL, O SERAFIM CAÍDO",
+        desc: "Personalidade: Artilheiro Celestial • Cruz Solar que trava no alvo + Lanças Orbitais Perseguidoras",
+        primaryName: "Cruz Solar Travada no Alvo", specialName: "Julgamento das 6 Lanças Orbitais",
+        frames: buildSeraphFrames(), auraColor: 'rgba(217, 167, 74, 0.24)',
+        baseSpeed: 1.32, baseHp: 2800, dmgMult: 1.2
+    },
+    {
+        key: 'pontiff', wave: 3, tierRoman: 'TIER III',
+        name: "AURELIUS, O PONTÍFICE OSSUÁRIO",
+        desc: "Personalidade: Inquisidor Rúnico • Pilares em Trilha de Fuga + Corredor Sagrado Fechado",
+        primaryName: "Pilares de Chama na Rota de Fuga", specialName: "Catedral Fechada (Corredor + Pilares)",
+        frames: buildPontiffFrames(), auraColor: 'rgba(92, 225, 242, 0.25)',
+        baseSpeed: 1.12, baseHp: 3800, dmgMult: 1.4
+    },
+    {
+        key: 'behemoth', wave: 4, tierRoman: 'TIER IV',
+        name: "GORATH, O BEHEMOTH ABISSAL",
+        desc: "Personalidade: Colosso de Investida • Avança sobre o Player + Estilhaços Sísmicos Direcionados",
+        primaryName: "Investida Brutal + Fissura Frontal", specialName: "Terremoto de Choque & Chuva de Magma",
+        frames: buildBehemothFrames(), auraColor: 'rgba(242, 125, 36, 0.27)',
+        baseSpeed: 1.05, baseHp: 5000, dmgMult: 1.65
+    },
+    {
+        key: 'arachne', wave: 5, tierRoman: 'TIER V',
+        name: "NYXARA, A RAINHA ARACNÍDEA",
+        desc: "Personalidade: Emboscada Venenosa • Poças Ácidas na sua posição + Teias que Prendem & Cuspe Triplo",
+        primaryName: "Ninho Ácido na Posição do Player", specialName: "Emboscada da Viúva (Teia + 8 Esferas)",
+        frames: buildArachneFrames(), auraColor: 'rgba(108, 232, 86, 0.24)',
+        baseSpeed: 1.38, baseHp: 6400, dmgMult: 1.9
+    },
+    {
+        key: 'glacier', wave: 6, tierRoman: 'TIER VI',
+        name: "BOREAS, O MONARCA GLACIAL",
+        desc: "Personalidade: Controle de Área • Prisão de Estalactites ao redor do Player + Lanças de Gelo Rápidas",
+        primaryName: "Lanças de Gelo de Alta Velocidade", specialName: "Prisão Glacial (Cerco + Implosão)",
+        frames: buildGlacierFrames(), auraColor: 'rgba(144, 224, 239, 0.26)',
+        baseSpeed: 1.15, baseHp: 8000, dmgMult: 2.15
+    },
+    {
+        key: 'tempest', wave: 7, tierRoman: 'TIER VII',
+        name: "VOLTARIS, ARCONTE DA TEMPESTADE",
+        desc: "Personalidade: Velocista Relâmpago • Teleporta para flanquear o Player + Relâmpagos Instantâneos",
+        primaryName: "Trovão Preditivo + Descarga em Cadeia", specialName: "Passo Relâmpago + Tempestade Direcionada",
+        frames: buildTempestFrames(), auraColor: 'rgba(255, 230, 77, 0.26)',
+        baseSpeed: 1.48, baseHp: 9800, dmgMult: 2.45
+    },
+    {
+        key: 'bloodlord', wave: 8, tierRoman: 'TIER VIII',
+        name: "MALAKOR, O LORDE CARMESIM",
+        desc: "Personalidade: Vampiro Sanguinário • Orbes Teleguiados de Sangue + Sifão Carmesim que Cura o Boss",
+        primaryName: "Enxame de Morcegos Teleguiados", specialName: "Sifão Carmesim (Drena HP do Player)",
+        frames: buildBloodlordFrames(), auraColor: 'rgba(255, 92, 108, 0.27)',
+        baseSpeed: 1.35, baseHp: 11800, dmgMult: 2.75
+    },
+    {
+        key: 'warden', wave: 9, tierRoman: 'TIER IX',
+        name: "KRONOS, GUARDIÃO DO RELÓGIO",
+        desc: "Personalidade: Arquiteto Mecânico • Feixes Giratórios de Ponteiros + Zona de Desaceleração Temporal",
+        primaryName: "Ponteiros Giratórios + Disparo Preciso", specialName: "Paradoxo Temporal (Zona Lenta + Feixes)",
+        frames: buildWardenFrames(), auraColor: 'rgba(217, 167, 74, 0.28)',
+        baseSpeed: 1.18, baseHp: 14200, dmgMult: 3.1
+    },
+    {
+        key: 'chronos', wave: 10, tierRoman: 'TIER X • APEX',
+        name: "ASTRALIS, O ORÁCULO CÓSMICO",
+        desc: "Personalidade: Entidade Suprema • Singularidade Gravitacional que Puxa o Player + Raios Estelares",
+        primaryName: "Feixes Estelares Convergentes no Alvo", specialName: "Buraco Negro (Puxão + Colapso Cósmico)",
+        frames: buildChronosFrames(), auraColor: 'rgba(217, 87, 200, 0.30)',
+        baseSpeed: 1.30, baseHp: 17500, dmgMult: 3.5
+    }
+];
+
+const BOSS_BY_KEY = {};
+BOSS_HIERARCHY.forEach((b, idx) => {
+    b.index = idx;
+    b.flashFrames = b.frames.map(f => HighResSpriteBaker.bakeHitFlash(f));
+    BOSS_BY_KEY[b.key] = b;
+});
+
+/**
+ * ============================================================================
+ * 5. AMBIENTAÇÃO & MOTOR COM IA PREDITIVA (MIRA ONDE O PLAYER VAI ESTAR)
+ * ============================================================================
+ */
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    ctx.imageSmoothingEnabled = false;
+}
+window.addEventListener('resize', resize);
+resize();
+
+function createDungeonFloorPattern() {
+    const tile = document.createElement('canvas');
+    tile.width = 96;
+    tile.height = 96;
+    const tCtx = tile.getContext('2d');
+    tCtx.fillStyle = '#120e0b';
+    tCtx.fillRect(0, 0, 96, 96);
+    const p = 3;
+    tCtx.fillStyle = '#191410';
+    tCtx.fillRect(p, p, 42, 42);
+    tCtx.fillRect(48 + p, p, 42, 42);
+    tCtx.fillRect(p, 48 + p, 42, 42);
+    tCtx.fillRect(48 + p, 48 + p, 42, 42);
+    tCtx.fillStyle = '#211a14';
+    tCtx.fillRect(p, p, 42, p);
+    tCtx.fillRect(48 + p, 48 + p, 42, p);
+    tCtx.fillStyle = '#0a0806';
+    tCtx.fillRect(18, 24, p * 2, p);
+    tCtx.fillRect(66, 15, p, p * 2);
+    return ctx.createPattern(tile, 'repeat');
+}
+const groundPattern = createDungeonFloorPattern();
+
+const player = {
+    x: canvas.width * 0.32, y: canvas.height * 0.56,
+    vx: 0, vy: 0,
+    hp: 100, maxHp: 100, invulnTimer: 0, dodges: 0,
+    slowTimer: 0,
+    speed: 4.2, facing: 1, animTimer: 0, frame: 0, orbAngle: 0
+};
+
+let currentWaveNumber = 1;
+let screenShake = 0;
+
+let boss = {
+    key: 'wraith', x: canvas.width * 0.68, y: canvas.height * 0.52,
+    hp: 2000, maxHp: 2000, facing: -1, animTimer: 0, frame: 0,
+    hitFlash: 0, state: 'WALK', patternKind: 'PRIMARY',
+    stateTimer: 0, attackCooldown: 95, attacksSinceSpecial: 0,
+    dashVx: 0, dashVy: 0
+};
+
+let telegraphs = [], activeEffects = [], bossProjectiles = [], particles = [], floatingTexts = [];
+
+// Calcula a posição prevista do jogador com base na sua velocidade atual!
+function getPredictedPlayerPos(framesAhead = 22) {
+    return {
+        x: Math.max(50, Math.min(canvas.width - 50, player.x + player.vx * framesAhead)),
+        y: Math.max(50, Math.min(canvas.height - 50, player.y + player.vy * framesAhead))
+    };
+}
+
+function getWaveEscalation() {
+    const extraWaves = Math.max(0, currentWaveNumber - 10);
+    const waveFactor = 1 + (currentWaveNumber - 1) * 0.18 + extraWaves * 0.30;
+    const telegraphFrames = Math.max(30, 56 - Math.floor((currentWaveNumber - 1) * 2.4));
+    return { waveFactor, extraWaves, telegraphFrames };
+}
+
+function selectBoss(key, customWave = null) {
+    const cfg = BOSS_BY_KEY[key];
+    currentWaveNumber = customWave !== null ? customWave : cfg.wave;
+    const { waveFactor } = getWaveEscalation();
+
+    boss.key = key;
+    boss.maxHp = Math.round(cfg.baseHp * waveFactor);
+    boss.hp = boss.maxHp;
+    boss.state = 'WALK';
+    boss.stateTimer = 0;
+    boss.attackCooldown = Math.max(48, 100 - currentWaveNumber * 5);
+    boss.attacksSinceSpecial = 0;
+    boss.dashVx = 0; boss.dashVy = 0;
+
+    telegraphs = []; activeEffects = []; bossProjectiles = [];
+
+    document.getElementById('hud-boss-name').textContent = cfg.name;
+    document.getElementById('hud-wave-badge').textContent = `WAVE ${currentWaveNumber} • ${cfg.tierRoman}`;
+    document.getElementById('hud-boss-desc').textContent = cfg.desc;
+    document.getElementById('hud-boss-hp').style.width = '100%';
+
+    BOSS_HIERARCHY.forEach(b => {
+        document.getElementById(`btn-${b.key}`).classList.toggle('active-boss', b.key === key);
+    });
+
+    floatingTexts.push({
+        x: boss.x, y: boss.y - 65, vy: -1.2,
+        text: `WAVE ${currentWaveNumber}: ${cfg.name.split(',')[0]}!`,
+        color: '#f3d078', isCrit: true, life: 1.4
+    });
+    triggerShake(8);
+}
+
+function cycleWaveTier(delta) {
+    currentWaveNumber = Math.max(1, currentWaveNumber + delta);
+    const bossIndex = (currentWaveNumber - 1) % BOSS_HIERARCHY.length;
+    selectBoss(BOSS_HIERARCHY[bossIndex].key, currentWaveNumber);
+}
+
+function triggerShake(amount) { screenShake = Math.max(screenShake, amount); }
+function forceBossPattern(kind) { if (boss.state === 'WALK') startBossTelegraph(kind); }
+
+/**
+ * ============================================================================
+ * 6. TELEGRAFIA PREDITIVA E PERSONALIDADE ÚNICA DE CADA UM DOS 10 BOSSES
+ * ============================================================================
+ */
+function startBossTelegraph(forcedKind = null) {
+    const cfg = BOSS_BY_KEY[boss.key];
+    const { telegraphFrames } = getWaveEscalation();
+
+    let kind = forcedKind;
+    if (!kind) {
+        boss.attacksSinceSpecial++;
+        const threshold = currentWaveNumber >= 6 ? 2 : 3;
+        if (boss.attacksSinceSpecial >= threshold) {
+            kind = 'SPECIAL'; boss.attacksSinceSpecial = 0;
+        } else {
+            kind = 'PRIMARY';
+        }
+    }
+
+    boss.patternKind = kind;
+    boss.state = 'TELEGRAPH';
+    boss.stateTimer = telegraphFrames;
+
+    const pred = getPredictedPlayerPos(24);
+    const aimToPlayer = Math.atan2(player.y - boss.y, player.x - boss.x);
+    const aimToPred = Math.atan2(pred.y - boss.y, pred.x - boss.x);
+
+    const patternLabel = kind === 'SPECIAL' ? `ESPECIAL: ${cfg.specialName}` : `ATAQUE: ${cfg.primaryName}`;
+    document.getElementById('hud-boss-pattern').textContent = `MIRANDO EM VOCÊ → ${patternLabel}`;
+
+    // 1. MALTHAEL (Foice Boomerang + Guilhotina Cruzada no Player)
+    if (cfg.key === 'wraith') {
+        if (kind === 'PRIMARY') {
+            [-0.25, 0, 0.25].forEach(off => {
+                telegraphs.push({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred + off, length: 420, width: 20, timer: telegraphFrames, maxTimer: telegraphFrames, color: '#47c98a' });
+            });
+        } else {
+            // Guilhotina em X exatamente sobre a rota prevista do jogador
+            telegraphs.push({ type: 'LINE', x: pred.x - 180, y: pred.y - 180, angle: Math.PI / 4, length: 510, width: 28, timer: telegraphFrames, maxTimer: telegraphFrames, color: '#a8ffcf' });
+            telegraphs.push({ type: 'LINE', x: pred.x + 180, y: pred.y - 180, angle: (3 * Math.PI) / 4, length: 510, width: 28, timer: telegraphFrames, maxTimer: telegraphFrames, color: '#a8ffcf' });
+        }
+    }
+    // 2. CASSIEL (Cruz Solar Travada + Lanças Orbitais)
+    else if (cfg.key === 'seraph') {
+        if (kind === 'PRIMARY') {
+            telegraphs.push({ type: 'LINE', x: pred.x - 280, y: pred.y, angle: 0, length: 560, width: 30, timer: telegraphFrames, maxTimer: telegraphFrames, color: '#f3d078' });
+            telegraphs.push({ type: 'LINE', x: pred.x, y: pred.y - 280, angle: Math.PI / 2, length: 560, width: 30, timer: telegraphFrames, maxTimer: telegraphFrames, color: '#f3d078' });
+        } else {
+            // Dupla cruz (ortogonal + diagonal) centrada no jogador!
+            [0, Math.PI / 4, Math.PI / 2, (3 * Math.PI) / 4].forEach(ang => {
+                telegraphs.push({ type: 'LINE', x: player.x - Math.cos(ang)*260, y: player.y - Math.sin(ang)*260, angle: ang, length: 520, width: 24, timer: telegraphFrames, maxTimer: telegraphFrames, color: '#ff8c42' });
+            });
+        }
+    }
+    // 3. AURELIUS (Pilares na Rota de Fuga + Corredor Fechado)
+    else if (cfg.key === 'pontiff') {
+        if (kind === 'PRIMARY') {
+            // 4 Pilares alinhados exatamente na direção em que o jogador está andando
+            for (let step = 0; step < 4; step++) {
+                const px = player.x + player.vx * (step * 14);
+                const py = player.y + player.vy * (step * 14);
+                telegraphs.push({ type: 'CIRCLE', x: px, y: py, radius: 44, timer: telegraphFrames, maxTimer: telegraphFrames, color: '#5ce1f2' });
+            }
+        } else {
+            // Corredor Sagrado: duas paredes de fogo azul cercam o jogador + pilar no centro
+            const perp = aimToPlayer + Math.PI / 2;
+            [-95, 95].forEach(side => {
+                const sx = player.x + Math.cos(perp) * side - Math.cos(aimToPlayer) * 220;
+                const sy = player.y + Math.sin(perp) * side - Math.sin(aimToPlayer) * 220;
+                telegraphs.push({ type: 'LINE', x: sx, y: sy, angle: aimToPlayer, length: 480, width: 28, timer: telegraphFrames, maxTimer: telegraphFrames, color: '#5ce1f2' });
+            });
+            telegraphs.push({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 52, timer: telegraphFrames, maxTimer: telegraphFrames, color: '#e0fbff' });
+        }
+    }
+    // 4. GORATH (Investida Brutal + Terremoto Direcionado)
+    else if (cfg.key === 'behemoth') {
+        if (kind === 'PRIMARY') {
+            // Prepara investida na direção prevista do jogador
+            boss.dashVx = Math.cos(aimToPred) * 11;
+            boss.dashVy = Math.sin(aimToPred) * 11;
+            telegraphs.push({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred, length: 380, width: 58, timer: telegraphFrames, maxTimer: telegraphFrames, color: '#f27d24' });
+        } else {
+            boss.dashVx = Math.cos(aimToPred) * 13;
+            boss.dashVy = Math.sin(aimToPred) * 13;
+            telegraphs.push({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred, length: 440, width: 68, timer: telegraphFrames, maxTimer: telegraphFrames, color: '#ffe07d' });
+            telegraphs.push({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 85, timer: telegraphFrames, maxTimer: telegraphFrames, color: '#f27d24' });
+        }
+    }
+    // 5. NYXARA (Ninho Ácido + Emboscada da Viúva)
+    else if (cfg.key === 'arachne') {
+        if (kind === 'PRIMARY') {
+            // 3 Poças de veneno persistentes criadas exatamente na posição atual e prevista do player
+            telegraphs.push({ type: 'CIRCLE', x: player.x, y: player.y, radius: 52, timer: telegraphFrames, maxTimer: telegraphFrames, color: '#6ce856' });
+            telegraphs.push({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 52, timer: telegraphFrames, maxTimer: telegraphFrames, color: '#c4ff9e' });
+        } else {
+            // Anel de teias ao redor do player + explosão venenosa no centro
+            for (let i = 0; i < 6; i++) {
+                const a = ((Math.PI * 2) / 6) * i;
+                telegraphs.push({ type: 'CIRCLE', x: player.x + Math.cos(a) * 110, y: player.y + Math.sin(a) * 110, radius: 42, timer: telegraphFrames, maxTimer: telegraphFrames, color: '#6ce856' });
+            }
+            telegraphs.push({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 48, timer: telegraphFrames, maxTimer: telegraphFrames, color: '#c4ff9e' });
+        }
+    }
+    // 6. BOREAS (Lanças de Gelo + Prisão Glacial)
+    else if (cfg.key === 'glacier') {
+        if (kind === 'PRIMARY') {
+            [-0.18, 0, 0.18].forEach(off => {
+                telegraphs.push({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred + off, length: 480, width: 18, timer: telegraphFrames, maxTimer: telegraphFrames, color: '#90e0ef' });
+            });
+        } else {
+            // Prisão Glacial: anel de estalactites fecha ao redor do jogador
+            telegraphs.push({ type: 'RING', x: pred.x, y: pred.y, radius: 130, timer: telegraphFrames, maxTimer: telegraphFrames, color: '#caf0f8' });
+            telegraphs.push({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 55, timer: telegraphFrames, maxTimer: telegraphFrames, color: '#4ea8de' });
+        }
+    }
+    // 7. VOLTARIS (Trovão Preditivo + Passo Relâmpago)
+    else if (cfg.key === 'tempest') {
+        if (kind === 'PRIMARY') {
+            // Relâmpago em zig-zag de 3 pontos mirando o jogador
+            telegraphs.push({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 48, timer: telegraphFrames, maxTimer: telegraphFrames, color: '#ffe64d' });
+            telegraphs.push({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred, length: Math.hypot(pred.x - boss.x, pred.y - boss.y), width: 22, timer: telegraphFrames, maxTimer: telegraphFrames, color: '#4dd2ff' });
+        } else {
+            // Teleporta para trás do jogador e dispara raio à queima-roupa!
+            const flankAngle = aimToPlayer;
+            const newX = Math.max(80, Math.min(canvas.width - 80, player.x + Math.cos(flankAngle) * 140));
+            const newY = Math.max(80, Math.min(canvas.height - 80, player.y + Math.sin(flankAngle) * 140));
+            spawnPixelBurst(boss.x, boss.y, '#ffe64d', 18);
+            boss.x = newX; boss.y = newY;
+            spawnPixelBurst(boss.x, boss.y, '#4dd2ff', 18);
+            const newAim = Math.atan2(pred.y - boss.y, pred.x - boss.x);
+            [-0.35, 0, 0.35].forEach(off => {
+                telegraphs.push({ type: 'LINE', x: boss.x, y: boss.y, angle: newAim + off, length: 420, width: 26, timer: telegraphFrames, maxTimer: telegraphFrames, color: '#ffe64d' });
+            });
+        }
+    }
+    // 8. MALAKOR (Enxame de Morcegos Teleguiados + Sifão Carmesim)
+    else if (cfg.key === 'bloodlord') {
+        if (kind === 'PRIMARY') {
+            telegraphs.push({ type: 'CIRCLE', x: boss.x, y: boss.y, radius: 75, timer: telegraphFrames, maxTimer: telegraphFrames, color: '#ff5c6c' });
+        } else {
+            // Círculo grande de Sifão Carmesim centrado no jogador: se acertar, cura o Boss!
+            telegraphs.push({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 95, timer: telegraphFrames, maxTimer: telegraphFrames, color: '#b82535' });
+        }
+    }
+    // 9. KRONOS (Ponteiros Giratórios + Paradoxo Temporal)
+    else if (cfg.key === 'warden') {
+        if (kind === 'PRIMARY') {
+            telegraphs.push({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred, length: 500, width: 24, timer: telegraphFrames, maxTimer: telegraphFrames, color: '#d9a74a' });
+            telegraphs.push({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred + Math.PI / 2, length: 360, width: 20, timer: telegraphFrames, maxTimer: telegraphFrames, color: '#58c4d6' });
+        } else {
+            // Cria uma zona temporal no jogador que deixa ele lento + feixes em cruz
+            telegraphs.push({ type: 'CIRCLE', x: player.x, y: player.y, radius: 115, timer: telegraphFrames, maxTimer: telegraphFrames, color: '#58c4d6' });
+            telegraphs.push({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred, length: 520, width: 28, timer: telegraphFrames, maxTimer: telegraphFrames, color: '#fff3b0' });
+        }
+    }
+    // 10. ASTRALIS (Feixes Convergentes + Buraco Negro Gravitacional)
+    else if (cfg.key === 'chronos') {
+        if (kind === 'PRIMARY') {
+            // 3 Feixes estelares que cruzam exatamente na posição prevista do jogador
+            [-0.4, 0, 0.4].forEach(off => {
+                telegraphs.push({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred + off, length: 540, width: 22, timer: telegraphFrames, maxTimer: telegraphFrames, color: '#4dd2ff' });
+            });
+            telegraphs.push({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 46, timer: telegraphFrames, maxTimer: telegraphFrames, color: '#d957c8' });
+        } else {
+            // Cria um Buraco Negro próximo ao jogador que o suga para o centro antes de detonar!
+            telegraphs.push({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 135, timer: telegraphFrames, maxTimer: telegraphFrames, color: '#d957c8' });
+            telegraphs.push({ type: 'RING', x: boss.x, y: boss.y, radius: 260, timer: telegraphFrames, maxTimer: telegraphFrames, color: '#fff3b0' });
+        }
+    }
+}
+
+/**
+ * ============================================================================
+ * 7. EXECUÇÃO DOS GOLPES ÚNICOS (BOOMERANG, HOMING, POÇA, GRAVIDADE, SIFÃO)
+ * ============================================================================
+ */
+function executeBossAttack() {
+    const cfg = BOSS_BY_KEY[boss.key];
+    const kind = boss.patternKind;
+    const { extraWaves } = getWaveEscalation();
+    const baseDmg = Math.round(13 * cfg.dmgMult * (1 + extraWaves * 0.2));
+    const speedScale = 1 + (currentWaveNumber - 1) * 0.09;
+
+    boss.state = 'CASTING';
+    boss.stateTimer = kind === 'SPECIAL' ? 46 : 32;
+    triggerShake(kind === 'SPECIAL' ? 18 : 10);
+    document.getElementById('hud-boss-pattern').textContent = `IMPACTO: ${kind === 'SPECIAL' ? cfg.specialName.toUpperCase() : cfg.primaryName.toUpperCase()}!`;
+
+    const pred = getPredictedPlayerPos(18);
+    const aimToPred = Math.atan2(pred.y - boss.y, pred.x - boss.x);
+
+    // Converte telegrafos em efeitos ativos com comportamentos especiais por Boss
+    telegraphs.forEach(t => {
+        if (t.type === 'CIRCLE') {
+            if (cfg.key === 'arachne') {
+                // Nyxara: Poça de Veneno persistente no chão por 3.5 segundos!
+                activeEffects.push({ type: 'POISON_POOL', x: t.x, y: t.y, radius: t.radius, color: '#6ce856', dmg: Math.max(4, Math.round(baseDmg * 0.45)), timer: 190, maxTimer: 190 });
+            } else if (cfg.key === 'warden' && kind === 'SPECIAL') {
+                // Kronos: Campo de Desaceleração Temporal!
+                activeEffects.push({ type: 'SLOW_FIELD', x: t.x, y: t.y, radius: t.radius, color: '#58c4d6', dmg: Math.round(baseDmg * 0.5), timer: 170, maxTimer: 170 });
+            } else if (cfg.key === 'chronos' && kind === 'SPECIAL') {
+                // Astralis: Buraco Negro que puxa o jogador para o centro!
+                activeEffects.push({ type: 'BLACK_HOLE', x: t.x, y: t.y, radius: t.radius, color: '#d957c8', dmg: baseDmg, timer: 120, maxTimer: 120 });
+            } else if (cfg.key === 'bloodlord' && kind === 'SPECIAL') {
+                // Malakor: Sifão de Sangue (se acertar o player, cura o Boss!)
+                activeEffects.push({ type: 'BLOOD_SIPHON', x: t.x, y: t.y, radius: t.radius, color: '#b82535', dmg: baseDmg, timer: 34, maxTimer: 34 });
+            } else {
+                activeEffects.push({ type: 'PILLAR', x: t.x, y: t.y, radius: t.radius, color: t.color, dmg: baseDmg, timer: 32, maxTimer: 32 });
+            }
+            spawnPixelBurst(t.x, t.y, t.color, 12);
+        } else if (t.type === 'RING') {
+            activeEffects.push({ type: 'SHOCKWAVE', x: t.x, y: t.y, maxRadius: t.radius + 70, color: t.color, dmg: baseDmg, timer: 28, maxTimer: 28 });
+        } else if (t.type === 'LINE') {
+            for (let step = 24; step <= t.length; step += 42) {
+                const ex = t.x + Math.cos(t.angle) * step;
+                const ey = t.y + Math.sin(t.angle) * step;
+                activeEffects.push({ type: 'ERUPTION', x: ex, y: ey, radius: t.width * 0.72, color: t.color, dmg: baseDmg, timer: 28, maxTimer: 28 });
+                spawnPixelBurst(ex, ey, t.color, 4);
+            }
+        }
+    });
+    telegraphs = [];
+
+    // Projéteis com comportamentos distintos por personalidade de Boss!
+    if (cfg.key === 'wraith') {
+        // Malthael lança Foices Boomerang que vão até o player e voltam para o Boss!
+        const count = kind === 'SPECIAL' ? 5 : 3;
+        for (let i = 0; i < count; i++) {
+            const a = aimToPred + ((i / (count - 1)) - 0.5) * 0.55;
+            const spd = 6.2 * speedScale;
+            bossProjectiles.push({
+                behavior: 'BOOMERANG', x: boss.x, y: boss.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+                color: '#47c98a', core: '#a8ffcf', dmg: baseDmg, life: 140, maxLife: 140
+            });
+        }
+    } else if (cfg.key === 'seraph') {
+        // Cassiel dispara lanças douradas rápidas mirando o vetor previsto do player
+        const count = kind === 'SPECIAL' ? 8 : 4;
+        for (let i = 0; i < count; i++) {
+            const a = aimToPred + ((i / (count - 1)) - 0.5) * (kind === 'SPECIAL' ? 1.1 : 0.45);
+            const spd = 5.8 * speedScale;
+            bossProjectiles.push({
+                behavior: 'STRAIGHT', x: boss.x, y: boss.y - 12, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+                color: '#d9a74a', core: '#fff3b0', dmg: baseDmg, life: 150
+            });
+        }
+    } else if (cfg.key === 'pontiff') {
+        // Aurelius dispara esferas azuis que aceleram no meio do caminho
+        const count = kind === 'SPECIAL' ? 7 : 4;
+        for (let i = 0; i < count; i++) {
+            const a = aimToPred + ((i / (count - 1)) - 0.5) * 0.65;
+            bossProjectiles.push({
+                behavior: 'ACCELERATE', x: boss.x - 16, y: boss.y - 22, vx: Math.cos(a) * 2.4, vy: Math.sin(a) * 2.4,
+                color: '#5ce1f2', core: '#e0fbff', dmg: baseDmg, life: 155
+            });
+        }
+    } else if (cfg.key === 'behemoth') {
+        // Gorath aplica a investida física e espalha estilhaços de magma
+        boss.x = Math.max(80, Math.min(canvas.width - 80, boss.x + boss.dashVx * 14));
+        boss.y = Math.max(80, Math.min(canvas.height - 80, boss.y + boss.dashVy * 14));
+        const count = kind === 'SPECIAL' ? 9 : 5;
+        for (let i = 0; i < count; i++) {
+            const a = aimToPred + ((i / (count - 1)) - 0.5) * 1.1;
+            const spd = 4.6 * speedScale;
+            bossProjectiles.push({
+                behavior: 'STRAIGHT', x: boss.x, y: boss.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+                color: '#f27d24', core: '#ffe07d', dmg: baseDmg, life: 140
+            });
+        }
+    } else if (cfg.key === 'arachne') {
+        // Nyxara cospe glóbulos ácidos direcionados ao jogador
+        const count = kind === 'SPECIAL' ? 7 : 3;
+        for (let i = 0; i < count; i++) {
+            const a = aimToPred + ((i / (count - 1)) - 0.5) * 0.5;
+            const spd = 5.4 * speedScale;
+            bossProjectiles.push({
+                behavior: 'STRAIGHT', x: boss.x, y: boss.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+                color: '#6ce856', core: '#c4ff9e', dmg: baseDmg, life: 145
+            });
+        }
+    } else if (cfg.key === 'glacier') {
+        // Boreas lança estalactites perfurantes de alta velocidade
+        const count = kind === 'SPECIAL' ? 8 : 4;
+        for (let i = 0; i < count; i++) {
+            const a = aimToPred + ((i / (count - 1)) - 0.5) * 0.55;
+            const spd = 6.6 * speedScale;
+            bossProjectiles.push({
+                behavior: 'STRAIGHT', x: boss.x, y: boss.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+                color: '#4ea8de', core: '#ffffff', dmg: baseDmg, life: 150
+            });
+        }
+    } else if (cfg.key === 'tempest') {
+        // Voltaris dispara esferas elétricas rápidas em leque estreito
+        const count = kind === 'SPECIAL' ? 6 : 3;
+        for (let i = 0; i < count; i++) {
+            const a = aimToPred + ((i / (count - 1)) - 0.5) * 0.35;
+            const spd = 7.2 * speedScale;
+            bossProjectiles.push({
+                behavior: 'STRAIGHT', x: boss.x, y: boss.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+                color: '#ffe64d', core: '#ffffff', dmg: baseDmg, life: 130
+            });
+        }
+    } else if (cfg.key === 'bloodlord') {
+        // Malakor invoca Morcegos/Orbes de Sangue TELEGUIADOS (Homing) que perseguem o player!
+        const count = kind === 'SPECIAL' ? 5 : 3;
+        for (let i = 0; i < count; i++) {
+            const a = aimToPred + ((i / (count - 1)) - 0.5) * 1.2;
+            const spd = 3.8 * speedScale;
+            bossProjectiles.push({
+                behavior: 'HOMING', x: boss.x, y: boss.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+                speed: spd, color: '#b82535', core: '#ff5c6c', dmg: baseDmg, life: 185
+            });
+        }
+    } else if (cfg.key === 'warden') {
+        // Kronos dispara engrenagens que orbitam e avançam
+        const count = kind === 'SPECIAL' ? 8 : 4;
+        for (let i = 0; i < count; i++) {
+            const a = aimToPred + ((i / (count - 1)) - 0.5) * 0.7;
+            const spd = 4.9 * speedScale;
+            bossProjectiles.push({
+                behavior: 'STRAIGHT', x: boss.x, y: boss.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+                color: '#d9a74a', core: '#fff3b0', dmg: baseDmg, life: 155
+            });
+        }
+    } else if (cfg.key === 'chronos') {
+        // Astralis dispara orbes teleguiados cósmicos + rajada direcionada
+        const count = kind === 'SPECIAL' ? 8 : 5;
+        for (let i = 0; i < count; i++) {
+            const a = aimToPred + ((i / (count - 1)) - 0.5) * 0.85;
+            const spd = 4.5 * speedScale;
+            bossProjectiles.push({
+                behavior: i % 2 === 0 ? 'HOMING' : 'ACCELERATE', x: boss.x, y: boss.y,
+                vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, speed: spd,
+                color: i % 2 === 0 ? '#d957c8' : '#4dd2ff', core: '#ffffff', dmg: baseDmg, life: 170
+            });
+        }
+    }
+}
+
+function damagePlayer(amount, lifesteal = false) {
+    if (player.invulnTimer > 0) return;
+    player.hp = Math.max(0, player.hp - amount);
+    player.invulnTimer = 42;
+    triggerShake(9);
+    spawnPixelBurst(player.x, player.y, '#c43c35', 10);
+    floatingTexts.push({ x: player.x, y: player.y - 35, vy: -1.5, text: `-${amount} HP`, color: '#ff6b63', isCrit: true, life: 1.0 });
+
+    if (lifesteal) {
+        const heal = amount * 6;
+        boss.hp = Math.min(boss.maxHp, boss.hp + heal);
+        document.getElementById('hud-boss-hp').style.width = `${(boss.hp / boss.maxHp) * 100}%`;
+        floatingTexts.push({ x: boss.x, y: boss.y - 60, vy: -1.3, text: `+${heal} SIFÃO!`, color: '#ff5c6c', isCrit: true, life: 1.1 });
+    }
+
+    if (player.hp === 0) {
+        player.hp = player.maxHp;
+        floatingTexts.push({ x: player.x, y: player.y - 55, vy: -1.1, text: 'REVIVE!', color: '#58c4d6', isCrit: true, life: 1.2 });
+    }
+    document.getElementById('hud-player-hp').textContent = `HP: ${player.hp} / ${player.maxHp}`;
+}
+
+function spawnPixelBurst(x, y, color, count) {
+    for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = 1.5 + Math.random() * 4.2;
+        particles.push({ x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd - 1, size: Math.random() < 0.5 ? 4 : 6, color, life: 1.0 });
+    }
+}
+
+const keys = {};
+window.addEventListener('keydown', e => {
+    keys[e.key.toLowerCase()] = true;
+    if (e.code === 'Space') { e.preventDefault(); forceBossPattern('PRIMARY'); }
+    if (e.key === 'Shift') { e.preventDefault(); forceBossPattern('SPECIAL'); }
+});
+window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+function update() {
+    // 1. Movimento e rastreamento de velocidade do Jogador
+    let dx = 0, dy = 0;
+    if (keys['w'] || keys['arrowup']) dy -= 1;
+    if (keys['s'] || keys['arrowdown']) dy += 1;
+    if (keys['a'] || keys['arrowleft']) dx -= 1;
+    if (keys['d'] || keys['arrowright']) dx += 1;
+
+    if (player.slowTimer > 0) player.slowTimer--;
+    const effectiveSpeed = player.slowTimer > 0 ? player.speed * 0.55 : player.speed;
+
+    if (dx !== 0 || dy !== 0) {
+        const len = Math.hypot(dx, dy);
+        player.vx = (dx / len) * effectiveSpeed;
+        player.vy = (dy / len) * effectiveSpeed;
+        player.x += player.vx;
+        player.y += player.vy;
+        if (dx !== 0) player.facing = dx > 0 ? 1 : -1;
+        player.animTimer += 0.16;
+    } else {
+        player.vx = 0;
+        player.vy = 0;
+        player.animTimer += 0.06;
+    }
+    player.frame = Math.floor(player.animTimer) % 2;
+    player.orbAngle += 0.065;
+    if (player.invulnTimer > 0) player.invulnTimer--;
+
+    player.x = Math.max(40, Math.min(canvas.width - 40, player.x));
+    player.y = Math.max(40, Math.min(canvas.height - 40, player.y));
+
+    // 2. IA do Boss com perseguição tática
+    const cfg = BOSS_BY_KEY[boss.key];
+    const { extraWaves } = getWaveEscalation();
+    const scaledSpeed = cfg.baseSpeed * (1 + (currentWaveNumber - 1) * 0.05);
+    const distToPlayer = Math.hypot(player.x - boss.x, player.y - boss.y);
+    const angleToPlayer = Math.atan2(player.y - boss.y, player.x - boss.x);
+
+    if (boss.hitFlash > 0) boss.hitFlash--;
+
+    if (boss.state === 'WALK') {
+        if (distToPlayer > 110) {
+            boss.x += Math.cos(angleToPlayer) * scaledSpeed;
+            boss.y += Math.sin(angleToPlayer) * scaledSpeed;
+        }
+        boss.facing = Math.cos(angleToPlayer) >= 0 ? 1 : -1;
+        boss.animTimer += 0.13 + currentWaveNumber * 0.01;
+        boss.frame = Math.floor(boss.animTimer) % 5;
+
+        const nextIsSpecial = boss.attacksSinceSpecial + 1 >= (currentWaveNumber >= 6 ? 2 : 3);
+        document.getElementById('hud-boss-pattern').textContent = `Rastreando Player • Próximo: ${nextIsSpecial ? cfg.specialName : cfg.primaryName}`;
+
+        boss.attackCooldown--;
+        if (boss.attackCooldown <= 0) startBossTelegraph();
+    } else if (boss.state === 'TELEGRAPH') {
+        boss.stateTimer--;
+        boss.animTimer += 0.24;
+        boss.frame = Math.floor(boss.animTimer) % 5;
+        if (boss.stateTimer % 5 === 0) spawnPixelBurst(boss.x, boss.y - 35, '#f3d078', 2);
+        if (boss.stateTimer <= 0) executeBossAttack();
+    } else if (boss.state === 'CASTING') {
+        boss.stateTimer--;
+        if (boss.stateTimer <= 0) {
+            boss.state = 'WALK';
+            boss.attackCooldown = Math.max(46, 108 - (currentWaveNumber - 1) * 6 - extraWaves * 4);
+        }
+    }
+
+    // 3. Orbes do Jogador atingindo o Boss
+    for (let i = 0; i < 4; i++) {
+        const a = player.orbAngle + (Math.PI / 2) * i;
+        const ox = player.x + Math.cos(a) * 85;
+        const oy = player.y + Math.sin(a) * 85;
+        if (Math.hypot(boss.x - ox, boss.y - oy) < 62 && boss.hitFlash === 0) {
+            const isCrit = Math.random() < 0.3;
+            const dmg = isCrit ? 260 : 130;
+            boss.hp = Math.max(0, boss.hp - dmg);
+            boss.hitFlash = 5;
+            spawnPixelBurst(ox, oy, '#f3d078', 5);
+            floatingTexts.push({
+                x: boss.x + (Math.random() - 0.5) * 34, y: boss.y - 50, vy: -1.4,
+                text: isCrit ? `${dmg} CRIT!` : `${dmg}`, color: isCrit ? '#f3d078' : '#e8dcc8', isCrit, life: 1.0
+            });
+            document.getElementById('hud-boss-hp').style.width = `${(boss.hp / boss.maxHp) * 100}%`;
+
+            if (boss.hp === 0) {
+                spawnPixelBurst(boss.x, boss.y, '#f3d078', 35);
+                cycleWaveTier(+1);
+            }
+        }
+    }
+
+    // 4. Efeitos Ativos Especiais (Poças, Buraco Negro, Campo Lento, Sifão, Pilares)
+    for (let i = activeEffects.length - 1; i >= 0; i--) {
+        const ef = activeEffects[i];
+        ef.timer--;
+        const ratio = ef.timer / ef.maxTimer;
+        const dist = Math.hypot(player.x - ef.x, player.y - ef.y);
+
+        if (ef.type === 'PILLAR' || ef.type === 'ERUPTION') {
+            if (ratio > 0.45 && dist < ef.radius * 0.78) damagePlayer(ef.dmg);
+        } else if (ef.type === 'BLOOD_SIPHON') {
+            if (ratio > 0.4 && dist < ef.radius * 0.85) damagePlayer(ef.dmg, true);
+        } else if (ef.type === 'POISON_POOL') {
+            if (dist < ef.radius * 0.85) damagePlayer(ef.dmg);
+        } else if (ef.type === 'SLOW_FIELD') {
+            if (dist < ef.radius) {
+                player.slowTimer = 15;
+                if (ef.timer % 35 === 0) damagePlayer(ef.dmg);
+            }
+        } else if (ef.type === 'BLACK_HOLE') {
+            // Puxa o jogador gravitacionalmente para o centro e explode no final!
+            if (dist < ef.radius * 1.6 && dist > 10) {
+                const pullAngle = Math.atan2(ef.y - player.y, ef.x - player.x);
+                player.x += Math.cos(pullAngle) * 2.35;
+                player.y += Math.sin(pullAngle) * 2.35;
+            }
+            if (ef.timer === 1 && dist < ef.radius * 0.9) damagePlayer(ef.dmg * 1.4);
+        } else if (ef.type === 'SHOCKWAVE') {
+            const curR = ef.maxRadius * (1 - ratio);
+            if (Math.abs(dist - curR) < 18) damagePlayer(ef.dmg);
+        }
+        if (ef.timer <= 0) activeEffects.splice(i, 1);
+    }
+
+    // 5. Projéteis com IA (BOOMERANG, HOMING, ACCELERATE, STRAIGHT)
+    for (let i = bossProjectiles.length - 1; i >= 0; i--) {
+        const p = bossProjectiles[i];
+        p.life--;
+
+        if (p.behavior === 'BOOMERANG') {
+            // Na metade da vida, retorna em direção ao Boss!
+            if (p.life < p.maxLife * 0.5) {
+                const retAng = Math.atan2(boss.y - p.y, boss.x - p.x);
+                p.vx += Math.cos(retAng) * 0.35;
+                p.vy += Math.sin(retAng) * 0.35;
+                const spd = Math.hypot(p.vx, p.vy);
+                if (spd > 7.5) { p.vx = (p.vx / spd) * 7.5; p.vy = (p.vy / spd) * 7.5; }
+            }
+        } else if (p.behavior === 'HOMING') {
+            // Curva suavemente perseguindo a posição do jogador
+            const targetAng = Math.atan2(player.y - p.y, player.x - p.x);
+            const curAng = Math.atan2(p.vy, p.vx);
+            let diff = targetAng - curAng;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            const newAng = curAng + Math.max(-0.045, Math.min(0.045, diff));
+            p.vx = Math.cos(newAng) * p.speed;
+            p.vy = Math.sin(newAng) * p.speed;
+        } else if (p.behavior === 'ACCELERATE') {
+            p.vx *= 1.024;
+            p.vy *= 1.024;
+        }
+
+        p.x += p.vx;
+        p.y += p.vy;
+
+        if (Math.random() < 0.45) particles.push({ x: p.x, y: p.y, vx: 0, vy: -0.4, size: 3, color: p.color, life: 0.55 });
+        if (Math.hypot(player.x - p.x, player.y - p.y) < 18) {
+            damagePlayer(p.dmg);
+            bossProjectiles.splice(i, 1);
+            continue;
+        }
+        if (p.life <= 0) bossProjectiles.splice(i, 1);
+    }
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+        particles[i].x += particles[i].vx; particles[i].y += particles[i].vy; particles[i].life -= 0.035;
+        if (particles[i].life <= 0) particles.splice(i, 1);
+    }
+
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        floatingTexts[i].y += floatingTexts[i].vy; floatingTexts[i].life -= 0.025;
+        if (floatingTexts[i].life <= 0) floatingTexts.splice(i, 1);
+    }
+
+    if (screenShake > 0) screenShake *= 0.85;
+    if (screenShake < 0.3) screenShake = 0;
+}
+
+function draw() {
+    ctx.save();
+    if (screenShake > 0) {
+        ctx.translate(Math.floor((Math.random() - 0.5) * screenShake), Math.floor((Math.random() - 0.5) * screenShake));
+    }
+
+    ctx.fillStyle = groundPattern;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Telegrafos no chão
+    telegraphs.forEach(t => {
+        const progress = 1 - (t.timer / t.maxTimer);
+        if (t.type === 'CIRCLE') {
+            ctx.strokeStyle = t.color; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.arc(t.x, t.y, t.radius, 0, Math.PI * 2); ctx.stroke();
+            ctx.fillStyle = t.color; ctx.globalAlpha = 0.24;
+            ctx.beginPath(); ctx.arc(t.x, t.y, t.radius * progress, 0, Math.PI * 2); ctx.fill();
+            ctx.globalAlpha = 1;
+        } else if (t.type === 'RING') {
+            ctx.strokeStyle = t.color; ctx.lineWidth = 4;
+            ctx.beginPath(); ctx.arc(t.x, t.y, t.radius * progress, 0, Math.PI * 2); ctx.stroke();
+        } else if (t.type === 'LINE') {
+            ctx.save(); ctx.translate(t.x, t.y); ctx.rotate(t.angle);
+            ctx.fillStyle = t.color; ctx.globalAlpha = 0.22 + progress * 0.28;
+            ctx.fillRect(0, -t.width / 2, t.length * progress, t.width);
+            ctx.strokeStyle = '#f3d078'; ctx.lineWidth = 2;
+            ctx.strokeRect(0, -t.width / 2, t.length, t.width);
+            ctx.restore(); ctx.globalAlpha = 1;
+        }
+    });
+
+    // Zonas persistentes no chão (Veneno, Campo Lento, Buraco Negro)
+    activeEffects.forEach(ef => {
+        if (ef.type === 'POISON_POOL' || ef.type === 'SLOW_FIELD' || ef.type === 'BLACK_HOLE') {
+            const alpha = Math.min(0.45, (ef.timer / ef.maxTimer) * 0.6);
+            ctx.fillStyle = ef.color;
+            ctx.globalAlpha = alpha;
+            ctx.beginPath(); ctx.arc(ef.x, ef.y, ef.radius, 0, Math.PI * 2); ctx.fill();
+            ctx.globalAlpha = 0.85;
+            ctx.strokeStyle = ef.type === 'BLACK_HOLE' ? '#ffffff' : ef.color;
+            ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.arc(ef.x, ef.y, ef.radius * (ef.type === 'BLACK_HOLE' ? (ef.timer / ef.maxTimer) : 1), 0, Math.PI * 2); ctx.stroke();
+            ctx.globalAlpha = 1;
+        }
+    });
+
+    // Y-Sort: Jogador vs Boss
+    const entities = [{ type: 'PLAYER', y: player.y }, { type: 'BOSS', y: boss.y }].sort((a, b) => a.y - b.y);
+    entities.forEach(ent => {
+        if (ent.type === 'PLAYER') {
+            const spr = PLAYER_FRAMES[player.frame];
+            ctx.fillStyle = 'rgba(0,0,0,0.55)';
+            ctx.fillRect(Math.floor(player.x - 16), Math.floor(player.y + spr.height * 0.38), 32, 8);
+            ctx.save(); ctx.translate(Math.floor(player.x), Math.floor(player.y));
+            if (player.invulnTimer > 0 && Math.floor(player.invulnTimer / 4) % 2 === 0) ctx.globalAlpha = 0.45;
+            ctx.scale(player.facing, 1); ctx.drawImage(spr, -spr.width / 2, -spr.height / 2);
+            ctx.restore(); ctx.globalAlpha = 1;
+        } else {
+            const cfg = BOSS_BY_KEY[boss.key];
+            const spr = boss.hitFlash > 0 ? cfg.flashFrames[boss.frame] : cfg.frames[boss.frame];
+            const pulse = boss.state === 'TELEGRAPH' ? (boss.patternKind === 'SPECIAL' ? 1.4 : 1.2) : 1.0;
+            const aura = ctx.createRadialGradient(boss.x, boss.y, 12, boss.x, boss.y, spr.width * 0.95 * pulse);
+            aura.addColorStop(0, cfg.auraColor); aura.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = aura; ctx.beginPath(); ctx.arc(boss.x, boss.y, spr.width * 0.95 * pulse, 0, Math.PI * 2); ctx.fill();
+
+            const sw = Math.floor(spr.width * 0.72);
+            ctx.fillStyle = 'rgba(0,0,0,0.65)';
+            ctx.fillRect(Math.floor(boss.x - sw / 2), Math.floor(boss.y + spr.height * 0.41), sw, 11);
+
+            ctx.save(); ctx.translate(Math.floor(boss.x), Math.floor(boss.y));
+            const flipX = boss.key === 'pontiff' ? -boss.facing : boss.facing;
+            ctx.scale(flipX, 1); ctx.drawImage(spr, -spr.width / 2, -spr.height / 2);
+            ctx.restore();
+        }
+    });
+
+    // Efeitos de Impacto Vertical e Ondas
+    activeEffects.forEach(ef => {
+        const ratio = ef.timer / ef.maxTimer;
+        if (ef.type === 'PILLAR' || ef.type === 'BLOOD_SIPHON') {
+            const w = Math.floor(ef.radius * 1.45 * ratio), h = 280;
+            const bx = Math.floor(ef.x - w / 2), by = Math.floor(ef.y - h);
+            ctx.fillStyle = ef.color; ctx.globalAlpha = 0.45; ctx.fillRect(bx - 8, by, w + 16, h); ctx.globalAlpha = 1;
+            ctx.fillRect(bx, by, w, h);
+            ctx.fillStyle = '#fff5e4'; ctx.fillRect(Math.floor(ef.x - w * 0.25), by, Math.floor(w * 0.5), h);
+            ctx.fillStyle = ef.color; ctx.fillRect(Math.floor(ef.x - ef.radius), Math.floor(ef.y - 8), ef.radius * 2, 16);
+        } else if (ef.type === 'SHOCKWAVE') {
+            ctx.strokeStyle = ef.color; ctx.lineWidth = Math.max(2, 12 * ratio);
+            ctx.beginPath(); ctx.arc(ef.x, ef.y, ef.maxRadius * (1 - ratio), 0, Math.PI * 2); ctx.stroke();
+        } else if (ef.type === 'ERUPTION') {
+            const sz = Math.floor(ef.radius * 1.6 * ratio);
+            ctx.fillStyle = '#090705'; ctx.fillRect(Math.floor(ef.x - sz - 3), Math.floor(ef.y - sz - 3), (sz + 3) * 2, (sz + 3) * 2);
+            ctx.fillStyle = ef.color; ctx.fillRect(Math.floor(ef.x - sz), Math.floor(ef.y - sz), sz * 2, sz * 2);
+            ctx.fillStyle = '#fff5e4'; ctx.fillRect(Math.floor(ef.x - sz * 0.4), Math.floor(ef.y - sz * 0.4), sz * 0.8, sz * 0.8);
+        }
+    });
+
+    // Projéteis com visual diferenciado por comportamento
+    bossProjectiles.forEach(p => {
+        const px = Math.floor(p.x), py = Math.floor(p.y);
+        if (p.behavior === 'BOOMERANG') {
+            // Foice giratória em formato de meia-lua
+            ctx.save(); ctx.translate(px, py); ctx.rotate(p.life * 0.35);
+            ctx.fillStyle = '#090705'; ctx.fillRect(-14, -5, 28, 10);
+            ctx.fillStyle = p.color; ctx.fillRect(-12, -4, 24, 8);
+            ctx.fillStyle = p.core; ctx.fillRect(-10, -4, 20, 3);
+            ctx.restore();
+        } else if (p.behavior === 'HOMING') {
+            // Orbe pulsante com aura de rastreamento
+            ctx.fillStyle = p.color; ctx.globalAlpha = 0.4;
+            ctx.beginPath(); ctx.arc(px, py, 14, 0, Math.PI * 2); ctx.fill();
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = '#090705'; ctx.fillRect(px - 9, py - 9, 18, 18);
+            ctx.fillStyle = p.color; ctx.fillRect(px - 7, py - 7, 14, 14);
+            ctx.fillStyle = p.core; ctx.fillRect(px - 3, py - 3, 6, 6);
+        } else {
+            ctx.fillStyle = '#090705'; ctx.fillRect(px - 10, py - 10, 20, 20);
+            ctx.fillStyle = p.color; ctx.fillRect(px - 8, py - 8, 16, 16);
+            ctx.fillStyle = p.core; ctx.fillRect(px - 4, py - 4, 8, 8);
+        }
+    });
+
+    // Orbes do Jogador
+    for (let i = 0; i < 4; i++) {
+        const a = player.orbAngle + (Math.PI / 2) * i;
+        const ox = Math.floor(player.x + Math.cos(a) * 85), oy = Math.floor(player.y + Math.sin(a) * 85);
+        ctx.fillStyle = '#c89d54'; ctx.globalAlpha = 0.45; ctx.fillRect(ox - 10, oy - 10, 20, 20); ctx.globalAlpha = 1;
+        ctx.fillStyle = '#f3d078'; ctx.fillRect(ox - 6, oy - 6, 12, 12);
+        ctx.fillStyle = '#fff5e4'; ctx.fillRect(ox - 3, oy - 3, 6, 6);
+    }
+
+    particles.forEach(p => {
+        ctx.globalAlpha = p.life; ctx.fillStyle = p.color;
+        ctx.fillRect(Math.floor(p.x - p.size / 2), Math.floor(p.y - p.size / 2), p.size, p.size);
+    });
+    ctx.globalAlpha = 1;
+
+    floatingTexts.forEach(ft => {
+        ctx.globalAlpha = Math.min(1, ft.life * 1.5);
+        ctx.font = ft.isCrit ? '12px "Press Start 2P", monospace' : '10px "Press Start 2P", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#090705'; ctx.fillText(ft.text, Math.floor(ft.x + 2), Math.floor(ft.y + 2));
+        ctx.fillStyle = ft.color; ctx.fillText(ft.text, Math.floor(ft.x), Math.floor(ft.y));
+    });
+    ctx.globalAlpha = 1;
+
+    ctx.restore();
+}
+
+function loop() {
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+</body>
+</html>
