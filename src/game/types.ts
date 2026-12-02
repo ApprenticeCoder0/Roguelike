@@ -59,6 +59,7 @@ export type ClassId =
   | 'artificer'
   | 'riftwalker'
   | 'sky'
+  | 'dulahan'
   | 'god_of_guardians';
 
 export interface ActiveSkillDefinition {
@@ -244,6 +245,7 @@ export interface InventoryItem {
   icon: string;
   level: number; // Upgradeable +1..+5 in Black Market
   maxLevel: number;
+  maxStacks?: number;
   origin: 'chest'; // Strictly chest-only acquisition guarantee
   originChestTier: ChestTier;
   acquiredAtTime: number;
@@ -375,7 +377,14 @@ export type BossArchetype =
   | 'tempest'
   | 'bloodlord'
   | 'warden'
-  | 'chronos';
+  | 'chronos'
+  // 6 ULTRA HARD Abyssal Pantheon Bosses
+  | 'obsidian_monarch'
+  | 'void_architect'
+  | 'scarlet_seraph'
+  | 'abyssal_leviathan'
+  | 'entropy_weaver'
+  | 'eclipse_sovereign';
 
 export type EliteModifier =
   | 'haste'
@@ -449,6 +458,17 @@ export interface Enemy {
   headingX?: number;
   headingY?: number;
   aiTimer?: number;
+  chaosScaledStage?: number;
+}
+
+export interface ChaosHudState {
+  active: boolean;
+  seed: number;
+  enemyHpMultiplier: number;
+  lastRolledFactor: number;
+  surgeStage: number;
+  nextSurgeWave: number;
+  baseStatsMultiplier: number;
 }
 
 export type EnemyProjectileBehavior = 'straight' | 'boomerang' | 'homing' | 'accelerate';
@@ -666,6 +686,7 @@ export interface ClassResourceHudInfo {
 }
 
 export interface RunSummary {
+  mode?: 'infinite' | 'dungeon';
   survivedTime: number; // in seconds
   enemiesSlain: number;
   bossesSlain: number;
@@ -676,8 +697,17 @@ export interface RunSummary {
   fusedSpells: SpellId[];
   artifacts: Artifact[];
   inventory: InventoryItem[];
+  activePassives?: ActivePassiveMagic[];
+  activeSkill?: {
+    id: string;
+    namePt: string;
+    cooldown: number;
+  };
   totalDamage: number;
+  avgDps?: number;
+  highestSingleHit?: number;
   subject: SubjectId;
   characterClass: ClassId;
   deathWavesSurvived: number;
+  sandboxTainted?: boolean;
 }

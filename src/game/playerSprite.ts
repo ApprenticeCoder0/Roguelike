@@ -44,6 +44,7 @@ const CLASS_PALETTES: Record<ClassId, ClassPaletteConfig> = {
   artificer: { robeDark: '#292218', robeLight: '#4a3d28', trim: '#fbbf24', accent: '#d97706', staff: '#fde68a' },
   riftwalker: { robeDark: '#211133', robeLight: '#3c1e5c', trim: '#c084fc', accent: '#a855f7', staff: '#f3e8ff' },
   sky: { robeDark: '#132a3b', robeLight: '#224b69', trim: '#e0f2fe', accent: '#7dd3fc', staff: '#ffffff' },
+  dulahan: { robeDark: '#1c1017', robeLight: '#451424', trim: '#94a3b8', accent: '#e11d48', staff: '#fda4af' },
   god_of_guardians: { robeDark: '#3d2d10', robeLight: '#73551c', trim: '#fff8eb', accent: '#f3d078', staff: '#ffffff' },
 };
 
@@ -229,6 +230,37 @@ export class PlayerSpriteManager {
 
           const head = HEAD_MATRICES[vsl.headType];
           const bakedFrames = BODY_FRAMES.map((body, idx) => {
+            if (charClass === 'dulahan') {
+              const flameShift = idx % 2 === 0;
+              const headlessTop = flameShift
+                ? [
+                    '............',
+                    '.....SS.....',
+                    '....SEES....',
+                    '...TKKKKT...',
+                  ]
+                : [
+                    '.....S......',
+                    '....SEES....',
+                    '....SSSS....',
+                    '...TKKKKT...',
+                  ];
+              const lanternArmRow4 = idx % 2 === 0 ? 'K.KDBBBBDK.S' : '..KDBBBBDKSS';
+              const lanternArmRow5 = idx % 2 === 0 ? 'E.KDDDDDDK..' : '..KDDDDDDKKE';
+              const lanternArmRow6 = idx % 2 === 0 ? 'K.KDBBBBDK..' : '..KDBBBBDKEK';
+              const dulahanMatrix = [
+                ...headlessTop,
+                'TTKDBBBBDKTT',
+                lanternArmRow4,
+                lanternArmRow5,
+                lanternArmRow6,
+                '..KDBBBBDK..',
+                '.KDDDDDDDDK.',
+                body[6],
+                body[7],
+              ];
+              return SpriteBaker.bake(dulahanMatrix, palette, this.PIXEL_SCALE, '#090705');
+            }
             const frameMatrix = [...head, ...body].map((r) => r);
             // Celestial wing motifs for Angel, Sky, God of Guardians, or Seraphic Vessel
             if (

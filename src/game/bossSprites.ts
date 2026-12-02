@@ -15,7 +15,21 @@ export type MirrorBossKey =
   | 'tempest'
   | 'bloodlord'
   | 'warden'
-  | 'chronos';
+  | 'chronos'
+  | 'obsidian_monarch'
+  | 'void_architect'
+  | 'scarlet_seraph'
+  | 'abyssal_leviathan'
+  | 'entropy_weaver'
+  | 'eclipse_sovereign';
+
+export type DungeonSpriteKey =
+  | 'ossuary_sentinel'
+  | 'malakor_buried_king'
+  | 'slag_automaton'
+  | 'vulkar_forge_architect'
+  | 'mycelial_stalker'
+  | 'sporath_mycelia_mother';
 
 function makeHelper(grid: string[][]) {
   const set = (x: number, y: number, ch: string) => {
@@ -602,5 +616,605 @@ export function buildMirrorBossFrames(key: MirrorBossKey): HTMLCanvasElement[] {
       return buildWardenFrames();
     case 'chronos':
       return buildChronosFrames();
+    case 'obsidian_monarch':
+      return buildObsidianMonarchFrames();
+    case 'void_architect':
+      return buildVoidArchitectFrames();
+    case 'scarlet_seraph':
+      return buildScarletSeraphFrames();
+    case 'abyssal_leviathan':
+      return buildAbyssalLeviathanFrames();
+    case 'entropy_weaver':
+      return buildEntropyWeaverFrames();
+    case 'eclipse_sovereign':
+      return buildEclipseSovereignFrames();
+  }
+}
+
+// UH1: KALDRIS (MONARCA DE OBSIDIANA)
+function buildObsidianMonarchFrames(): HTMLCanvasElement[] {
+  const pal = {
+    K: '#09070a',
+    D: '#1b1424',
+    M: '#332445',
+    L: '#5c4178',
+    G: '#d9a74a',
+    Y: '#fff3b0',
+    R: '#e63946',
+    F: '#ff7b54',
+  };
+  return [0, 1, 2, 3, 4].map((f) => {
+    const by = 4 + [0, -1, 0, 1, 0][f];
+    const spearOff = [-1, 0, 1, 0, -1][f];
+    const grid = Array.from({ length: 48 }, () => Array(48).fill('.'));
+    const { set, rect } = makeHelper(grid);
+    // Obsidian Horned Crown
+    for (let i = 0; i < 6; i++) {
+      set(16 - Math.floor(i * 0.5), by + 7 - i, 'G');
+      set(31 + Math.floor(i * 0.5), by + 7 - i, 'G');
+    }
+    rect(19, by + 3, 10, 3, 'G');
+    rect(21, by + 2, 6, 1, 'Y');
+    rect(19, by + 6, 10, 7, 'D');
+    rect(21, by + 8, 6, 3, 'K');
+    set(22, by + 9, 'R');
+    set(25, by + 9, 'R');
+    // Armored Mantle & Core
+    rect(12, by + 13, 24, 17, 'D');
+    rect(14, by + 14, 20, 14, 'M');
+    rect(19, by + 17, 10, 8, 'K');
+    rect(21, by + 18, 6, 6, 'R');
+    rect(23, by + 20, 2, 2, 'Y');
+    // Pauldrons
+    rect(8, by + 13, 5, 8, 'L');
+    rect(35, by + 13, 5, 8, 'L');
+    rect(8, by + 13, 5, 2, 'G');
+    rect(35, by + 13, 5, 2, 'G');
+    // Obsidian Spear
+    const sx = 41 + spearOff;
+    for (let sy = by + 2; sy < by + 42; sy++) {
+      set(sx, sy, sy < by + 11 ? 'F' : 'G');
+      set(sx - 1, sy, sy < by + 11 ? 'R' : 'M');
+    }
+    set(sx, by + 1, 'Y');
+    // Greaves
+    rect(15, by + 30, 6, 11, 'D');
+    rect(27, by + 30, 6, 11, 'D');
+    return bake48Grid(grid, pal, 2.3);
+  });
+}
+
+// UH2: VEXOR (ARQUITETO DO VAZIO)
+function buildVoidArchitectFrames(): HTMLCanvasElement[] {
+  const pal = {
+    K: '#090612',
+    D: '#1c1038',
+    M: '#3b1c73',
+    L: '#7b3fe4',
+    C: '#38bdf8',
+    P: '#e879f9',
+    W: '#fdf4ff',
+  };
+  return [0, 1, 2, 3, 4].map((f) => {
+    const floatY = [0, -1, -2, -1, 0][f];
+    const by = 5 + floatY;
+    const grid = Array.from({ length: 48 }, () => Array(48).fill('.'));
+    const { set, rect } = makeHelper(grid);
+    // Geometric floating octahedrons
+    for (let q = 0; q < 4; q++) {
+      const ang = ((Math.PI * 2) / 4) * q + f * 0.35;
+      const qx = 24 + Math.cos(ang) * 18;
+      const qy = by + 16 + Math.sin(ang) * 14;
+      rect(qx - 1, qy - 1, 3, 3, q % 2 === 0 ? 'C' : 'P');
+      set(qx, qy, 'W');
+    }
+    // Halo Prism
+    rect(19, by, 10, 2, 'C');
+    rect(22, by + 2, 4, 2, 'P');
+    // Head Cube
+    rect(20, by + 5, 8, 8, 'M');
+    rect(22, by + 7, 4, 4, 'K');
+    rect(23, by + 8, 2, 2, 'W');
+    // Flowing Architect Robes
+    for (let r = 0; r < 25; r++) {
+      const hw = Math.min(14, 6 + Math.floor(r * 0.36));
+      rect(24 - hw, by + 13 + r, hw * 2, 1, r % 4 === 0 ? 'L' : 'D');
+      set(24 - hw, by + 13 + r, 'C');
+      set(24 + hw - 1, by + 13 + r, 'P');
+    }
+    rect(22, by + 16, 4, 16, 'M');
+    rect(23, by + 18, 2, 10, 'C');
+    return bake48Grid(grid, pal, 2.3);
+  });
+}
+
+// UH3: LILITH (SERAFIM ESCARLATE)
+function buildScarletSeraphFrames(): HTMLCanvasElement[] {
+  const pal = {
+    K: '#120508',
+    D: '#380912',
+    R: '#8a1426',
+    B: '#e11d48',
+    L: '#fda4af',
+    W: '#fff1f2',
+    G: '#f59e0b',
+  };
+  return [0, 1, 2, 3, 4].map((f) => {
+    const flap = [0, 2, 4, 2, -1][f];
+    const by = 5 + [0, -1, -2, -1, 0][f];
+    const grid = Array.from({ length: 48 }, () => Array(48).fill('.'));
+    const { set, rect } = makeHelper(grid);
+    // Triple Crimson Wings
+    for (let w = 0; w < 15; w++) {
+      const y1 = by + 9 - Math.floor(w * 0.45) - Math.floor(flap * 0.4);
+      const y2 = by + 17 + Math.floor(w * 0.35) + Math.floor(flap * 0.3);
+      rect(18 - w, y1, 2, 6, w % 2 === 0 ? 'B' : 'R');
+      set(18 - w, y1, 'L');
+      rect(29 + w, y1, 2, 6, w % 2 === 0 ? 'B' : 'R');
+      set(29 + w, y1, 'L');
+      if (w < 12) {
+        rect(19 - w, y2, 2, 5, 'D');
+        rect(28 + w, y2, 2, 5, 'D');
+      }
+    }
+    // Crown & Visor
+    rect(19, by, 10, 2, 'G');
+    rect(21, by + 3, 6, 7, 'W');
+    rect(20, by + 6, 8, 2, 'B');
+    set(22, by + 7, 'W');
+    set(25, by + 7, 'W');
+    // Armor & Dress
+    rect(19, by + 11, 10, 11, 'R');
+    rect(22, by + 13, 4, 6, 'G');
+    rect(23, by + 15, 2, 2, 'B');
+    for (let r = 0; r < 14; r++) {
+      const hw = 5 + Math.floor(r * 0.4);
+      rect(24 - hw, by + 22 + r, hw * 2, 1, r % 2 === 0 ? 'D' : 'R');
+      set(24, by + 22 + r, 'B');
+    }
+    // Dual Scarlet Rapier Glow
+    for (let sy = by + 4; sy < by + 38; sy++) {
+      set(10, sy, sy < by + 12 ? 'W' : 'B');
+      set(37, sy, sy < by + 12 ? 'W' : 'B');
+    }
+    return bake48Grid(grid, pal, 2.3);
+  });
+}
+
+// UH4: LEVIATHAN (LEVIATÃ ABISSAL)
+function buildAbyssalLeviathanFrames(): HTMLCanvasElement[] {
+  const pal = {
+    K: '#040e1a',
+    D: '#0b2545',
+    M: '#134074',
+    C: '#06b6d4',
+    I: '#67e8f9',
+    W: '#ecfeff',
+    Y: '#fde047',
+  };
+  return [0, 1, 2, 3, 4].map((f) => {
+    const wave = [0, 1, 0, -1, 0][f];
+    const by = 5 + [0, -1, 0, 1, 0][f];
+    const grid = Array.from({ length: 48 }, () => Array(48).fill('.'));
+    const { set, rect } = makeHelper(grid);
+    // Leviathan Fins & Crest
+    for (let i = 0; i < 8; i++) {
+      rect(14 - Math.floor(i * 0.5), by + 10 - i + wave, 3, 3, 'C');
+      rect(31 + Math.floor(i * 0.5), by + 10 - i - wave, 3, 3, 'C');
+    }
+    rect(20, by + 3, 8, 9, 'M');
+    rect(22, by + 5, 4, 4, 'D');
+    set(21, by + 7, 'Y');
+    set(26, by + 7, 'Y');
+    // Massive Hydro Carapace
+    rect(13, by + 12, 22, 16, 'D');
+    rect(15, by + 13, 18, 13, 'M');
+    rect(20, by + 16, 8, 7, 'C');
+    rect(22, by + 18, 4, 3, 'W');
+    // Serpentine Tail
+    for (let r = 0; r < 14; r++) {
+      const sway = Math.round(Math.sin(r * 0.4 + f * 0.9) * 3);
+      const hw = Math.max(2, 9 - Math.floor(r * 0.55));
+      rect(24 - hw + sway, by + 28 + r, hw * 2, 1, r % 3 === 0 ? 'I' : 'M');
+    }
+    return bake48Grid(grid, pal, 2.3);
+  });
+}
+
+// UH5: NYXTHOS (TECELÃO DA ENTROPIA)
+function buildEntropyWeaverFrames(): HTMLCanvasElement[] {
+  const pal = {
+    K: '#0a070f',
+    D: '#241438',
+    P: '#581c87',
+    V: '#a855f7',
+    M: '#f43f5e',
+    G: '#d9a74a',
+    W: '#fdf2f8',
+  };
+  return [0, 1, 2, 3, 4].map((f) => {
+    const by = 6 + (f % 2);
+    const grid = Array.from({ length: 48 }, () => Array(48).fill('.'));
+    const { set, rect } = makeHelper(grid);
+    // 6 Entropy Arms / Threads
+    for (let arm = 0; arm < 3; arm++) {
+      const ay = by + 10 + arm * 6;
+      const shift = (arm + f) % 2 === 0 ? -2 : 2;
+      for (let s = 0; s < 12; s++) {
+        const arc = s < 6 ? -s : s - 10;
+        set(16 - s, ay + arc + shift, 'V');
+        set(16 - s, ay + arc + shift + 1, 'D');
+        set(31 + s, ay + arc - shift, 'V');
+        set(31 + s, ay + arc - shift + 1, 'D');
+      }
+      set(5, ay + shift, 'M');
+      set(42, ay - shift, 'M');
+    }
+    // Chrono-Mask & Halo
+    rect(19, by + 1, 10, 2, 'G');
+    rect(20, by + 4, 8, 8, 'D');
+    rect(21, by + 6, 6, 4, 'K');
+    set(22, by + 7, 'M');
+    set(25, by + 7, 'M');
+    set(24, by + 5, 'W');
+    // Torso Hourglass Core
+    rect(17, by + 13, 14, 16, 'P');
+    rect(20, by + 15, 8, 12, 'D');
+    rect(22, by + 17, 4, 8, 'G');
+    rect(23, by + 19, 2, 4, 'W');
+    // Lower Drape
+    for (let r = 0; r < 11; r++) {
+      const hw = 7 - Math.floor(r * 0.4);
+      rect(24 - hw, by + 29 + r, hw * 2, 1, r % 2 === 0 ? 'D' : 'P');
+    }
+    return bake48Grid(grid, pal, 2.3);
+  });
+}
+
+// UH6: SOLARIUS (SOBERANO DO ECLIPSE)
+function buildEclipseSovereignFrames(): HTMLCanvasElement[] {
+  const pal = {
+    K: '#090705',
+    D: '#1f1215',
+    O: '#7c2d12',
+    F: '#ea580c',
+    G: '#facc15',
+    Y: '#fef08a',
+    W: '#ffffff',
+    P: '#c084fc',
+  };
+  return [0, 1, 2, 3, 4].map((f) => {
+    const by = 5 + [0, -1, -2, -1, 0][f];
+    const rayRot = ((Math.PI * 2) / 5) * f;
+    const grid = Array.from({ length: 48 }, () => Array(48).fill('.'));
+    const { set, rect } = makeHelper(grid);
+    // Solar Eclipse Corona Ring Behind Head
+    for (let a = 0; a < 32; a++) {
+      const rad = ((Math.PI * 2) / 32) * a + rayRot * 0.25;
+      const rx = 24 + Math.cos(rad) * 16;
+      const ry = by + 14 + Math.sin(rad) * 16;
+      set(rx, ry, a % 4 === 0 ? 'Y' : a % 2 === 0 ? 'F' : 'G');
+    }
+    // Sovereign Eclipse Visage (Black Sun)
+    rect(19, by + 4, 10, 9, 'G');
+    rect(20, by + 5, 8, 7, 'K');
+    rect(22, by + 7, 4, 3, 'F');
+    set(23, by + 8, 'W');
+    // Sovereign Robes & Dual Eclipse Armor
+    for (let r = 0; r < 24; r++) {
+      const hw = Math.min(15, 7 + Math.floor(r * 0.36));
+      rect(24 - hw, by + 14 + r, hw * 2, 1, r % 4 === 0 ? 'O' : 'D');
+      set(24 - hw, by + 14 + r, 'G');
+      set(24 + hw - 1, by + 14 + r, 'P');
+    }
+    rect(22, by + 15, 4, 18, 'G');
+    rect(23, by + 18, 2, 12, 'Y');
+    return bake48Grid(grid, pal, 2.35);
+  });
+}
+
+// ============================================================
+// EXCLUSIVE DUNGEON SPRITES (6x 48x48 5-frame pixel-art sets)
+// ============================================================
+
+// D1: SENTINELA OSSUÁRIO (Catacumbas do Rei Sepulto)
+function buildOssuarySentinelFrames(): HTMLCanvasElement[] {
+  const pal = {
+    K: '#0a080d',
+    D: '#241f2e',
+    M: '#423954',
+    B: '#cfc6b8',
+    W: '#efe8da',
+    P: '#8b5cf6',
+    L: '#ddd6fe',
+    C: '#38bdf8',
+  };
+  return [0, 1, 2, 3, 4].map((f) => {
+    const step = [0, -1, 0, 1, 0][f];
+    const shieldBob = [0, 1, 0, -1, 0][f];
+    const by = 6 + Math.abs(step % 2);
+    const grid = Array.from({ length: 48 }, () => Array(48).fill('.'));
+    const { set, rect } = makeHelper(grid);
+    // Bone Crest Helm
+    rect(20, by + 3, 8, 8, 'W');
+    rect(21, by + 1, 6, 3, 'M');
+    rect(21, by + 6, 6, 3, 'K');
+    set(22, by + 7, 'P');
+    set(25, by + 7, 'P');
+    // Armored Ribbed Torso & Core
+    rect(15, by + 11, 18, 16, 'D');
+    rect(17, by + 12, 14, 13, 'M');
+    for (let rib = 0; rib < 3; rib++) {
+      rect(19, by + 13 + rib * 3, 10, 1, 'B');
+    }
+    rect(22, by + 16, 4, 4, 'P');
+    rect(23, by + 17, 2, 2, 'L');
+    // Tower Crypt Shield (Left)
+    rect(8, by + 10 + shieldBob, 7, 21, 'D');
+    rect(9, by + 11 + shieldBob, 5, 19, 'M');
+    rect(11, by + 13 + shieldBob, 1, 14, 'B');
+    rect(10, by + 18 + shieldBob, 3, 3, 'P');
+    // Halberd Bone Blade (Right)
+    for (let sy = by + 4; sy < by + 39; sy++) {
+      set(36, sy, sy < by + 12 ? 'W' : 'B');
+      if (sy < by + 12) set(37, sy, 'C');
+    }
+    // Greaves
+    rect(17, by + 27 + (f === 1 ? -1 : 0), 5, 11, 'D');
+    rect(26, by + 27 + (f === 3 ? -1 : 0), 5, 11, 'D');
+    return bake48Grid(grid, pal, 2.0);
+  });
+}
+
+// D2: MALAKOR, O REI SEPULTO (Boss Catacumbas)
+function buildMalakorBuriedKingFrames(): HTMLCanvasElement[] {
+  const pal = {
+    K: '#08060b',
+    D: '#1c1429',
+    M: '#3b245e',
+    L: '#7c3aed',
+    G: '#d9a74a',
+    Y: '#fef08a',
+    W: '#f4ede1',
+    B: '#bfb3a2',
+    C: '#c084fc',
+  };
+  return [0, 1, 2, 3, 4].map((f) => {
+    const floatY = [0, -1, -2, -1, 0][f];
+    const orbShift = [0, 1, 0, -1, 0][f];
+    const by = 4 + floatY;
+    const grid = Array.from({ length: 48 }, () => Array(48).fill('.'));
+    const { set, rect } = makeHelper(grid);
+    // Tall Jagged Burial Crown
+    [18, 21, 24, 27, 30].forEach((cx, idx) => {
+      const h = idx === 2 ? 5 : idx % 2 === 1 ? 4 : 3;
+      rect(cx, by + 5 - h, 2, h, idx === 2 ? 'Y' : 'G');
+    });
+    rect(18, by + 5, 14, 2, 'G');
+    // Skeletal Monarch Skull
+    rect(20, by + 7, 10, 8, 'W');
+    rect(21, by + 9, 3, 3, 'K');
+    rect(26, by + 9, 3, 3, 'K');
+    set(22, by + 10, 'C');
+    set(27, by + 10, 'C');
+    rect(22, by + 14, 6, 2, 'B');
+    // Royal Sarcophagus Robes & Pauldrons
+    rect(13, by + 15, 6, 6, 'G');
+    rect(31, by + 15, 6, 6, 'G');
+    for (let r = 0; r < 24; r++) {
+      const hw = Math.min(16, 8 + Math.floor(r * 0.35));
+      rect(25 - hw, by + 16 + r, hw * 2, 1, r % 4 === 0 ? 'M' : 'D');
+      set(25 - hw, by + 16 + r, 'L');
+      set(25 + hw - 1, by + 16 + r, 'G');
+    }
+    rect(23, by + 17, 4, 16, 'G');
+    rect(24, by + 19, 2, 10, 'C');
+    // Floating Necrotic Soul Scepter (Left)
+    for (let sy = by + 10; sy < by + 40; sy++) {
+      set(9, sy, 'B');
+    }
+    rect(7, by + 6 + orbShift, 5, 5, 'L');
+    rect(8, by + 7 + orbShift, 3, 3, 'C');
+    set(9, by + 8 + orbShift, 'Y');
+    return bake48Grid(grid, pal, 2.3);
+  });
+}
+
+// D3: AUTÔMATO DE ESCÓRIA (Forja Abissal)
+function buildSlagAutomatonFrames(): HTMLCanvasElement[] {
+  const pal = {
+    K: '#0d0908',
+    D: '#292220',
+    M: '#4f4440',
+    L: '#7d6e68',
+    O: '#c2410c',
+    F: '#f97316',
+    Y: '#fde047',
+  };
+  return [0, 1, 2, 3, 4].map((f) => {
+    const step = [0, -1, 0, 1, 0][f];
+    const by = 6 + (f % 2);
+    const grid = Array.from({ length: 48 }, () => Array(48).fill('.'));
+    const { set, rect } = makeHelper(grid);
+    // Iron Furnace Dome Head
+    rect(19, by + 3, 10, 7, 'M');
+    rect(20, by + 2, 8, 2, 'L');
+    rect(21, by + 6, 6, 2, 'F');
+    set(23, by + 6, 'Y');
+    set(24, by + 6, 'Y');
+    // Heavy Boiler Chassis
+    rect(13, by + 10, 22, 18, 'D');
+    rect(15, by + 11, 18, 15, 'M');
+    // Glowing Furnace Grate
+    rect(19, by + 14, 10, 8, 'K');
+    rect(20, by + 15, 8, 6, 'O');
+    rect(22, by + 16, 4, 4, 'F');
+    rect(23, by + 17, 2, 2, 'Y');
+    // Piston Hammer Arms
+    rect(6, by + 12 + step, 6, 15, 'L');
+    rect(6, by + 23 + step, 7, 5, 'O');
+    rect(36, by + 12 - step, 6, 15, 'L');
+    rect(35, by + 23 - step, 7, 5, 'O');
+    // Stomping Legs
+    rect(15, by + 28 + (f === 1 ? -2 : 0), 6, 10, 'D');
+    rect(27, by + 28 + (f === 3 ? -2 : 0), 6, 10, 'D');
+    return bake48Grid(grid, pal, 2.0);
+  });
+}
+
+// D4: VULKAR, ARQUITETO DA FORJA (Boss Forja Abissal)
+function buildVulkarForgeArchitectFrames(): HTMLCanvasElement[] {
+  const pal = {
+    K: '#0a0706',
+    D: '#241410',
+    M: '#4d281c',
+    B: '#85583a',
+    G: '#d9a74a',
+    O: '#ea580c',
+    F: '#fb923c',
+    Y: '#fef08a',
+  };
+  return [0, 1, 2, 3, 4].map((f) => {
+    const hammerSwing = [-1, 0, 1, 0, -1][f];
+    const by = 4 + [0, -1, 0, 1, 0][f];
+    const grid = Array.from({ length: 48 }, () => Array(48).fill('.'));
+    const { set, rect } = makeHelper(grid);
+    // Anvil Horns & Brass Visor
+    for (let i = 0; i < 6; i++) {
+      rect(14 - Math.floor(i * 0.4), by + 7 - i, 3, 2, 'G');
+      rect(31 + Math.floor(i * 0.4), by + 7 - i, 3, 2, 'G');
+    }
+    rect(18, by + 4, 12, 9, 'M');
+    rect(20, by + 7, 8, 3, 'K');
+    rect(21, by + 8, 2, 1, 'Y');
+    rect(25, by + 8, 2, 1, 'Y');
+    // Titan Molten Core Mantle
+    rect(10, by + 13, 28, 18, 'D');
+    rect(12, by + 14, 24, 16, 'M');
+    rect(19, by + 17, 10, 9, 'O');
+    rect(21, by + 18, 6, 7, 'F');
+    rect(22, by + 20, 4, 3, 'Y');
+    // Foundry Pauldrons with Chimney Vents
+    rect(6, by + 12, 6, 8, 'G');
+    rect(36, by + 12, 6, 8, 'G');
+    set(8, by + 10 - (f % 2), 'F');
+    set(39, by + 10 - ((f + 1) % 2), 'F');
+    // Great Forge Hammer (Right)
+    for (let sy = by + 8 + hammerSwing; sy < by + 39; sy++) {
+      set(41, sy, 'B');
+    }
+    rect(37, by + 6 + hammerSwing, 9, 6, 'G');
+    rect(38, by + 7 + hammerSwing, 7, 4, 'O');
+    // Heavy Sabatons
+    rect(14, by + 31 + (f === 1 ? -1 : 0), 7, 11, 'D');
+    rect(27, by + 31 + (f === 3 ? -1 : 0), 7, 11, 'D');
+    return bake48Grid(grid, pal, 2.35);
+  });
+}
+
+// D5: RASTEJADOR MICELIAL (Floresta Fúngica Corrompida)
+function buildMycelialStalkerFrames(): HTMLCanvasElement[] {
+  const pal = {
+    K: '#070f0b',
+    D: '#10291c',
+    M: '#1d4d34',
+    L: '#4ade80',
+    E: '#bef264',
+    P: '#7e22ce',
+    C: '#c084fc',
+  };
+  return [0, 1, 2, 3, 4].map((f) => {
+    const bob = [0, -1, 0, 1, 0][f];
+    const tendril = [-1, 0, 1, 0, -1][f];
+    const by = 6 + bob;
+    const grid = Array.from({ length: 48 }, () => Array(48).fill('.'));
+    const { set, rect } = makeHelper(grid);
+    // Spotted Bioluminescent Mushroom Cap
+    rect(15, by + 3, 18, 4, 'P');
+    rect(13, by + 6, 22, 5, 'M');
+    rect(17, by + 4, 3, 2, 'C');
+    rect(27, by + 4, 3, 2, 'E');
+    rect(22, by + 7, 4, 2, 'L');
+    // Stalk Face & Glowing Eyes
+    rect(18, by + 11, 12, 8, 'D');
+    rect(20, by + 14, 2, 2, 'E');
+    rect(26, by + 14, 2, 2, 'E');
+    // Mycelial Core Body & Spore Sacs
+    rect(16, by + 19, 16, 12, 'M');
+    rect(21, by + 21, 6, 6, 'L');
+    rect(23, by + 23, 2, 2, 'E');
+    // Spreading Tendrils / Claws
+    for (let t = 0; t < 7; t++) {
+      set(15 - t, by + 20 + Math.floor(t * 0.8) + tendril, 'L');
+      set(32 + t, by + 20 + Math.floor(t * 0.8) - tendril, 'L');
+    }
+    rect(17, by + 31 + (f % 2), 4, 8, 'D');
+    rect(27, by + 31 + ((f + 1) % 2), 4, 8, 'D');
+    return bake48Grid(grid, pal, 2.0);
+  });
+}
+
+// D6: SPORATH, MÃE MICÉLIA (Boss Floresta Fúngica)
+function buildSporathMyceliaMotherFrames(): HTMLCanvasElement[] {
+  const pal = {
+    K: '#060d0a',
+    D: '#0f2b22',
+    M: '#1b5e46',
+    L: '#4ade80',
+    E: '#d9f99d',
+    P: '#581c87',
+    V: '#a855f7',
+    C: '#e879f9',
+  };
+  return [0, 1, 2, 3, 4].map((f) => {
+    const floatY = [0, -1, -2, -1, 0][f];
+    const sporeWave = [0, 1, 2, 1, 0][f];
+    const by = 4 + floatY;
+    const grid = Array.from({ length: 48 }, () => Array(48).fill('.'));
+    const { set, rect } = makeHelper(grid);
+    // Towering Dual Mushroom Crown
+    rect(14, by + 2, 20, 5, 'P');
+    rect(11, by + 6, 26, 5, 'V');
+    rect(17, by + 3, 3, 2, 'C');
+    rect(27, by + 3, 3, 2, 'E');
+    rect(14, by + 8, 4, 2, 'L');
+    rect(30, by + 8, 4, 2, 'L');
+    // Matriarch Visage
+    rect(19, by + 11, 10, 7, 'D');
+    rect(21, by + 13, 2, 2, 'E');
+    rect(25, by + 13, 2, 2, 'E');
+    set(24, by + 12, 'C');
+    // Symbiotic Living Root Mantle
+    for (let r = 0; r < 23; r++) {
+      const hw = Math.min(17, 7 + Math.floor(r * 0.45));
+      rect(24 - hw, by + 18 + r, hw * 2, 1, r % 4 === 0 ? 'M' : 'D');
+      set(24 - hw, by + 18 + r, 'L');
+      set(24 + hw - 1, by + 18 + r, 'V');
+    }
+    rect(21, by + 21, 6, 8, 'L');
+    rect(22, by + 23, 4, 4, 'E');
+    // Orbiting Bioluminescent Spore Pods
+    rect(6, by + 16 + sporeWave, 4, 4, 'V');
+    set(7, by + 17 + sporeWave, 'E');
+    rect(38, by + 18 - sporeWave, 4, 4, 'L');
+    set(39, by + 19 - sporeWave, 'C');
+    return bake48Grid(grid, pal, 2.35);
+  });
+}
+
+export function buildDungeonSpriteFrames(key: DungeonSpriteKey): HTMLCanvasElement[] {
+  switch (key) {
+    case 'ossuary_sentinel':
+      return buildOssuarySentinelFrames();
+    case 'malakor_buried_king':
+      return buildMalakorBuriedKingFrames();
+    case 'slag_automaton':
+      return buildSlagAutomatonFrames();
+    case 'vulkar_forge_architect':
+      return buildVulkarForgeArchitectFrames();
+    case 'mycelial_stalker':
+      return buildMycelialStalkerFrames();
+    case 'sporath_mycelia_mother':
+      return buildSporathMyceliaMotherFrames();
   }
 }

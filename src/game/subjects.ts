@@ -757,6 +757,36 @@ export const CLASSES: Record<ClassId, ClassDefinition> = {
       stats.cooldownReduction = Math.min(0.65, stats.cooldownReduction + 0.08);
     },
   },
+  dulahan: {
+    id: 'dulahan',
+    name: 'Dulahan',
+    namePt: 'Dulahan — Cavaleiro Sem Cabeça',
+    startingSpell: 'phantom_blades',
+    description: 'Headless abyssal executioner bearing a haunted lantern-skull, reaping weakened foes with spectral scythes.',
+    descriptionPt: 'Carrasco abissal sem cabeça que carrega um crânio-lanterna assombrado e ceifa alvos feridos com foices espectrais.',
+    perkText: 'Phantom Blades · Execution Omen (+15% dmg vs <35% HP) · Active: Decapitation Omen',
+    perkTextPt: 'Lâminas Fantasmas · Presságio da Foice (+15% dano em <35% HP) · Ativa: Sentença Decapitadora',
+    color: '#e11d48',
+    icon: 'swords',
+    activeSkill: {
+      id: 'decapitation_omen',
+      name: 'Decapitation Omen',
+      namePt: 'Sentença Decapitadora',
+      description: 'Sweeps a spectral crimson scythe ring, hurls haunting skulls, and weakens survivors for 3s.',
+      descriptionPt: 'Varre com foices espectrais carmesim, lança crânios ceifadores e desacelera sobreviventes.',
+      cooldown: 10,
+      icon: 'swords',
+      color: '#e11d48',
+    },
+    apply: (stats) => {
+      stats.attack += 18;
+      stats.maxHp += 35;
+      stats.hp += 35;
+      stats.moveSpeed += 10;
+      stats.critRate = Math.min(0.85, stats.critRate + 0.06);
+      stats.critDamage += 0.18;
+    },
+  },
   god_of_guardians: {
     id: 'god_of_guardians',
     name: 'God of Guardians',

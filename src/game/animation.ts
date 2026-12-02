@@ -5,7 +5,12 @@
 
 import { EnemyScaleManager, EnemyType } from './scale';
 import { SpriteBaker } from './spriteBaker';
-import { buildMirrorBossFrames, MirrorBossKey } from './bossSprites';
+import {
+  buildDungeonSpriteFrames,
+  buildMirrorBossFrames,
+  DungeonSpriteKey,
+  MirrorBossKey,
+} from './bossSprites';
 import { BossArchetype, EnemyTier } from './types';
 
 export type EnemyAnimState = 'walk' | 'hit' | 'death';
@@ -54,6 +59,20 @@ export const ENEMY_ANIM_CONFIG: Record<string, EnemyAnimationData> = {
   bloodlord: { walkFrames: 5, deathFrames: 5, frameDuration: 0.15 },
   warden: { walkFrames: 5, deathFrames: 5, frameDuration: 0.16 },
   chronos: { walkFrames: 5, deathFrames: 5, frameDuration: 0.14 },
+  // 6 ULTRA HARD Bosses (5-frame 32-bit sprites)
+  obsidian_monarch: { walkFrames: 5, deathFrames: 5, frameDuration: 0.14 },
+  void_architect: { walkFrames: 5, deathFrames: 5, frameDuration: 0.14 },
+  scarlet_seraph: { walkFrames: 5, deathFrames: 5, frameDuration: 0.13 },
+  abyssal_leviathan: { walkFrames: 5, deathFrames: 5, frameDuration: 0.15 },
+  entropy_weaver: { walkFrames: 5, deathFrames: 5, frameDuration: 0.13 },
+  eclipse_sovereign: { walkFrames: 5, deathFrames: 5, frameDuration: 0.13 },
+  // 6 Exclusive Dungeon Sprites (5-frame 48x48)
+  ossuary_sentinel: { walkFrames: 5, deathFrames: 5, frameDuration: 0.16 },
+  malakor_buried_king: { walkFrames: 5, deathFrames: 5, frameDuration: 0.15 },
+  slag_automaton: { walkFrames: 5, deathFrames: 5, frameDuration: 0.17 },
+  vulkar_forge_architect: { walkFrames: 5, deathFrames: 5, frameDuration: 0.15 },
+  mycelial_stalker: { walkFrames: 5, deathFrames: 5, frameDuration: 0.14 },
+  sporath_mycelia_mother: { walkFrames: 5, deathFrames: 5, frameDuration: 0.15 },
 };
 
 const ENEMY_MATRICES: Record<string, string[][]> = {
@@ -215,6 +234,21 @@ const MIRROR_BOSS_AURA: Record<MirrorBossKey, { glow: string; hpColor: string }>
   bloodlord: { glow: 'rgba(255, 92, 108, 0.30)', hpColor: '#ff5c6c' },
   warden: { glow: 'rgba(217, 167, 74, 0.30)', hpColor: '#d9a74a' },
   chronos: { glow: 'rgba(217, 87, 200, 0.32)', hpColor: '#d957c8' },
+  obsidian_monarch: { glow: 'rgba(230, 57, 70, 0.34)', hpColor: '#e63946' },
+  void_architect: { glow: 'rgba(123, 63, 228, 0.34)', hpColor: '#7b3fe4' },
+  scarlet_seraph: { glow: 'rgba(225, 29, 72, 0.34)', hpColor: '#e11d48' },
+  abyssal_leviathan: { glow: 'rgba(6, 182, 212, 0.34)', hpColor: '#06b6d4' },
+  entropy_weaver: { glow: 'rgba(244, 63, 94, 0.34)', hpColor: '#f43f5e' },
+  eclipse_sovereign: { glow: 'rgba(250, 204, 21, 0.38)', hpColor: '#facc15' },
+};
+
+const DUNGEON_SPRITE_AURA: Record<DungeonSpriteKey, { glow: string | null; hpColor: string }> = {
+  ossuary_sentinel: { glow: 'rgba(139, 92, 246, 0.22)', hpColor: '#a78bfa' },
+  malakor_buried_king: { glow: 'rgba(124, 58, 237, 0.34)', hpColor: '#c084fc' },
+  slag_automaton: { glow: 'rgba(249, 115, 22, 0.22)', hpColor: '#fb923c' },
+  vulkar_forge_architect: { glow: 'rgba(249, 115, 22, 0.36)', hpColor: '#f97316' },
+  mycelial_stalker: { glow: 'rgba(74, 222, 128, 0.20)', hpColor: '#4ade80' },
+  sporath_mycelia_mother: { glow: 'rgba(74, 222, 128, 0.34)', hpColor: '#22c55e' },
 };
 
 interface BakedEnemySet {
@@ -229,9 +263,30 @@ interface BakedEnemySet {
 
 export class SpriteSheetManager {
   private sets = new Map<string, BakedEnemySet>();
+  private auraCache = new Map<string, HTMLCanvasElement>();
 
   constructor() {
     this.bakeAllSheets();
+  }
+
+  private getAuraCanvas(glowColor: string, auraR: number): HTMLCanvasElement {
+    const key = `${glowColor}_${auraR}`;
+    let cached = this.auraCache.get(key);
+    if (cached) return cached;
+    const size = Math.max(8, auraR * 2);
+    const off = document.createElement('canvas');
+    off.width = size;
+    off.height = size;
+    const octx = off.getContext('2d');
+    if (octx) {
+      const grad = octx.createRadialGradient(auraR, auraR, 4, auraR, auraR, auraR);
+      grad.addColorStop(0, glowColor);
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      octx.fillStyle = grad;
+      octx.fillRect(0, 0, size, size);
+    }
+    this.auraCache.set(key, off);
+    return off;
   }
 
   private bakeAllSheets(): void {
@@ -280,6 +335,27 @@ export class SpriteSheetManager {
       const death = this.bakeDeathFrames(walk[0], bossKey, meta.hpColor);
 
       this.sets.set(bossKey, {
+        walk,
+        flash,
+        frozen,
+        burning,
+        death,
+        glow: meta.glow,
+        hpColor: meta.hpColor,
+      });
+    }
+
+    // Bake the 6 exclusive Dungeon 48x48 5-frame pixel-art sprites
+    const dungeonKeys = Object.keys(DUNGEON_SPRITE_AURA) as DungeonSpriteKey[];
+    for (const dungeonKey of dungeonKeys) {
+      const meta = DUNGEON_SPRITE_AURA[dungeonKey];
+      const walk = buildDungeonSpriteFrames(dungeonKey);
+      const flash = walk.map((f) => SpriteBaker.bakeHitFlash(f, '#fff5e4'));
+      const frozen = walk.map((f) => SpriteBaker.bakeTinted(f, '#7eb4cc', 0.52));
+      const burning = walk.map((f) => SpriteBaker.bakeTinted(f, '#e07a2c', 0.45));
+      const death = this.bakeDeathFrames(walk[0], dungeonKey, meta.hpColor);
+
+      this.sets.set(dungeonKey, {
         walk,
         flash,
         frozen,
@@ -373,11 +449,8 @@ export class SpriteSheetManager {
 
     if (state !== 'death' && (set.glow || tier === 'elite')) {
       const auraR = Math.round(Math.max(destW, destH) * 0.65);
-      const grad = ctx.createRadialGradient(ix, iy, 4, ix, iy, auraR);
-      grad.addColorStop(0, set.glow || 'rgba(200, 157, 84, 0.25)');
-      grad.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = grad;
-      ctx.fillRect(ix - auraR, iy - auraR, auraR * 2, auraR * 2);
+      const auraCanvas = this.getAuraCanvas(set.glow || 'rgba(200, 157, 84, 0.25)', auraR);
+      ctx.drawImage(auraCanvas, ix - auraR, iy - auraR);
     }
 
     if (state !== 'death') {

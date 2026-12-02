@@ -8,6 +8,7 @@ import {
 
 export interface DungeonEnemyTemplate {
   id: string;
+  spriteKey: string;
   namePt: string;
   faction: DungeonRegionId;
   role: DungeonMonsterRole;
@@ -27,6 +28,7 @@ export const DUNGEON_ENEMIES: Record<string, DungeonEnemyTemplate> = {
   // ===== REGION 1: BURIED CATACOMBS (Mortos do Rei Sepulto) =====
   cat_bone_thrall: {
     id: 'cat_bone_thrall',
+    spriteKey: 'stalker',
     namePt: 'Servo Ossuário',
     faction: 'buried_catacombs',
     role: 'chaser',
@@ -40,6 +42,7 @@ export const DUNGEON_ENEMIES: Record<string, DungeonEnemyTemplate> = {
   },
   cat_crypt_archer: {
     id: 'cat_crypt_archer',
+    spriteKey: 'spitter',
     namePt: 'Bestiero da Cripta',
     faction: 'buried_catacombs',
     role: 'ranged',
@@ -53,6 +56,7 @@ export const DUNGEON_ENEMIES: Record<string, DungeonEnemyTemplate> = {
   },
   cat_tomb_warden: {
     id: 'cat_tomb_warden',
+    spriteKey: 'ossuary_sentinel',
     namePt: 'Sentinela de Sarcófago',
     faction: 'buried_catacombs',
     role: 'tank_shield',
@@ -67,6 +71,7 @@ export const DUNGEON_ENEMIES: Record<string, DungeonEnemyTemplate> = {
   },
   cat_ossuary_priest: {
     id: 'cat_ossuary_priest',
+    spriteKey: 'fallen_acolyte',
     namePt: 'Acólito Sepulcral',
     faction: 'buried_catacombs',
     role: 'support_healer',
@@ -80,6 +85,7 @@ export const DUNGEON_ENEMIES: Record<string, DungeonEnemyTemplate> = {
   },
   cat_necromancer: {
     id: 'cat_necromancer',
+    spriteKey: 'summoner',
     namePt: 'Evocador de Ossos',
     faction: 'buried_catacombs',
     role: 'summoner',
@@ -91,8 +97,52 @@ export const DUNGEON_ENEMIES: Record<string, DungeonEnemyTemplate> = {
     color: '#8b5cf6',
     glowColor: '#4c1d95',
   },
+  cat_soul_siphon: {
+    id: 'cat_soul_siphon',
+    spriteKey: 'soul_drainer',
+    namePt: 'Drenador de Almas',
+    faction: 'buried_catacombs',
+    role: 'chaser',
+    baseHp: 76,
+    baseDamage: 15,
+    speed: 102,
+    radius: 14,
+    armor: 3,
+    color: '#67e8f9',
+    glowColor: '#818cf8',
+  },
+  cat_rift_shade: {
+    id: 'cat_rift_shade',
+    spriteKey: 'rift_hunter',
+    namePt: 'Espectro da Fenda',
+    faction: 'buried_catacombs',
+    role: 'chaser',
+    baseHp: 64,
+    baseDamage: 16,
+    speed: 124,
+    radius: 13,
+    armor: 2,
+    color: '#c084fc',
+    glowColor: '#7e22ce',
+  },
+  cat_frost_knight: {
+    id: 'cat_frost_knight',
+    spriteKey: 'frost_sentinel',
+    namePt: 'Sentinela Glacial da Cripta',
+    faction: 'buried_catacombs',
+    role: 'ranged',
+    baseHp: 96,
+    baseDamage: 15,
+    speed: 74,
+    radius: 15,
+    armor: 5,
+    shieldRatio: 0.25,
+    color: '#90e0ef',
+    glowColor: '#4ea8de',
+  },
   cat_miniboss_jailer: {
     id: 'cat_miniboss_jailer',
+    spriteKey: 'ossuary_sentinel',
     namePt: 'Carcereiro Ossuário',
     faction: 'buried_catacombs',
     role: 'elite',
@@ -108,6 +158,7 @@ export const DUNGEON_ENEMIES: Record<string, DungeonEnemyTemplate> = {
   },
   cat_boss_malakor: {
     id: 'cat_boss_malakor',
+    spriteKey: 'malakor_buried_king',
     namePt: 'Malakor, o Rei Sepulto',
     faction: 'buried_catacombs',
     role: 'elite',
@@ -125,6 +176,7 @@ export const DUNGEON_ENEMIES: Record<string, DungeonEnemyTemplate> = {
   // ===== REGION 2: ABYSSAL FORGE (Construtos da Forja) =====
   frg_slag_hound: {
     id: 'frg_slag_hound',
+    spriteKey: 'leaper',
     namePt: 'Cão de Escória',
     faction: 'abyssal_forge',
     role: 'chaser',
@@ -138,6 +190,7 @@ export const DUNGEON_ENEMIES: Record<string, DungeonEnemyTemplate> = {
   },
   frg_cinder_bombardier: {
     id: 'frg_cinder_bombardier',
+    spriteKey: 'artillery',
     namePt: 'Artilheiro de Brasa',
     faction: 'abyssal_forge',
     role: 'ranged',
@@ -151,6 +204,7 @@ export const DUNGEON_ENEMIES: Record<string, DungeonEnemyTemplate> = {
   },
   frg_anvil_juggernaut: {
     id: 'frg_anvil_juggernaut',
+    spriteKey: 'slag_automaton',
     namePt: 'Autômato Bigorna',
     faction: 'abyssal_forge',
     role: 'tank_shield',
@@ -165,6 +219,7 @@ export const DUNGEON_ENEMIES: Record<string, DungeonEnemyTemplate> = {
   },
   frg_volatile_core: {
     id: 'frg_volatile_core',
+    spriteKey: 'star_wraith',
     namePt: 'Núcleo Instável',
     faction: 'abyssal_forge',
     role: 'exploder',
@@ -178,6 +233,7 @@ export const DUNGEON_ENEMIES: Record<string, DungeonEnemyTemplate> = {
   },
   frg_ember_kiln: {
     id: 'frg_ember_kiln',
+    spriteKey: 'bulwark',
     namePt: 'Fornalha Andante',
     faction: 'abyssal_forge',
     role: 'area_denial',
@@ -189,8 +245,37 @@ export const DUNGEON_ENEMIES: Record<string, DungeonEnemyTemplate> = {
     color: '#dc2626',
     glowColor: '#fbbf24',
   },
+  frg_clockwork_drudge: {
+    id: 'frg_clockwork_drudge',
+    spriteKey: 'chrono_gear',
+    namePt: 'Engrenagem Cinética',
+    faction: 'abyssal_forge',
+    role: 'ranged',
+    baseHp: 110,
+    baseDamage: 18,
+    speed: 72,
+    radius: 15,
+    armor: 6,
+    color: '#d9a74a',
+    glowColor: '#58c4d6',
+  },
+  frg_crimson_zealot: {
+    id: 'frg_crimson_zealot',
+    spriteKey: 'blood_thrall',
+    namePt: 'Vassalo da Brasa',
+    faction: 'abyssal_forge',
+    role: 'chaser',
+    baseHp: 68,
+    baseDamage: 17,
+    speed: 130,
+    radius: 13,
+    armor: 3,
+    color: '#ff5c6c',
+    glowColor: '#f97316',
+  },
   frg_miniboss_boiler: {
     id: 'frg_miniboss_boiler',
+    spriteKey: 'slag_automaton',
     namePt: 'Guardião da Caldeira',
     faction: 'abyssal_forge',
     role: 'elite',
@@ -206,6 +291,7 @@ export const DUNGEON_ENEMIES: Record<string, DungeonEnemyTemplate> = {
   },
   frg_boss_vulkar: {
     id: 'frg_boss_vulkar',
+    spriteKey: 'vulkar_forge_architect',
     namePt: 'Vulkar, Arquiteto da Forja',
     faction: 'abyssal_forge',
     role: 'elite',
@@ -223,6 +309,7 @@ export const DUNGEON_ENEMIES: Record<string, DungeonEnemyTemplate> = {
   // ===== REGION 3: CORRUPTED FUNGAL FOREST (Aberrações Fúngicas) =====
   fng_spore_stalker: {
     id: 'fng_spore_stalker',
+    spriteKey: 'mycelial_stalker',
     namePt: 'Rastejador Micelial',
     faction: 'fungal_forest',
     role: 'chaser',
@@ -236,6 +323,7 @@ export const DUNGEON_ENEMIES: Record<string, DungeonEnemyTemplate> = {
   },
   fng_blight_spitter: {
     id: 'fng_blight_spitter',
+    spriteKey: 'brood_weaver',
     namePt: 'Cuspidor de Esporos',
     faction: 'fungal_forest',
     role: 'ranged',
@@ -249,6 +337,7 @@ export const DUNGEON_ENEMIES: Record<string, DungeonEnemyTemplate> = {
   },
   fng_spore_bomber: {
     id: 'fng_spore_bomber',
+    spriteKey: 'plague_carrier',
     namePt: 'Bomba-Fungo Pulsante',
     faction: 'fungal_forest',
     role: 'exploder',
@@ -262,6 +351,7 @@ export const DUNGEON_ENEMIES: Record<string, DungeonEnemyTemplate> = {
   },
   fng_mycelial_weaver: {
     id: 'fng_mycelial_weaver',
+    spriteKey: 'summoner',
     namePt: 'Tecelão Simbiótico',
     faction: 'fungal_forest',
     role: 'summoner',
@@ -275,6 +365,7 @@ export const DUNGEON_ENEMIES: Record<string, DungeonEnemyTemplate> = {
   },
   fng_bark_colossus: {
     id: 'fng_bark_colossus',
+    spriteKey: 'goliath',
     namePt: 'Colosso de Casca Podre',
     faction: 'fungal_forest',
     role: 'tank_shield',
@@ -287,8 +378,37 @@ export const DUNGEON_ENEMIES: Record<string, DungeonEnemyTemplate> = {
     color: '#34d399',
     glowColor: '#065f46',
   },
+  fng_swarm_crawler: {
+    id: 'fng_swarm_crawler',
+    spriteKey: 'crawler',
+    namePt: 'Larva Micelial',
+    faction: 'fungal_forest',
+    role: 'chaser',
+    baseHp: 58,
+    baseDamage: 13,
+    speed: 136,
+    radius: 12,
+    armor: 2,
+    color: '#6ca375',
+    glowColor: '#4ade80',
+  },
+  fng_acid_spitter: {
+    id: 'fng_acid_spitter',
+    spriteKey: 'spitter',
+    namePt: 'Borrifador Ácido',
+    faction: 'fungal_forest',
+    role: 'ranged',
+    baseHp: 70,
+    baseDamage: 18,
+    speed: 80,
+    radius: 14,
+    armor: 3,
+    color: '#84b86a',
+    glowColor: '#a3d9b5',
+  },
   fng_miniboss_bloom: {
     id: 'fng_miniboss_bloom',
+    spriteKey: 'mycelial_stalker',
     namePt: 'Colosso Esporado',
     faction: 'fungal_forest',
     role: 'elite',
@@ -304,6 +424,7 @@ export const DUNGEON_ENEMIES: Record<string, DungeonEnemyTemplate> = {
   },
   fng_boss_sporath: {
     id: 'fng_boss_sporath',
+    spriteKey: 'sporath_mycelia_mother',
     namePt: 'Sporath, Mãe Micélia',
     faction: 'fungal_forest',
     role: 'elite',
@@ -319,22 +440,50 @@ export const DUNGEON_ENEMIES: Record<string, DungeonEnemyTemplate> = {
   },
 };
 
-const FACTION_POOLS: Record<DungeonRegionId, { standard: string[]; eliteCapable: string[]; miniboss: string; boss: string }> = {
+export const FACTION_POOLS: Record<
+  DungeonRegionId,
+  { standard: string[]; eliteCapable: string[]; miniboss: string; boss: string }
+> = {
   buried_catacombs: {
-    standard: ['cat_bone_thrall', 'cat_crypt_archer', 'cat_tomb_warden', 'cat_ossuary_priest', 'cat_necromancer'],
-    eliteCapable: ['cat_tomb_warden', 'cat_necromancer'],
+    standard: [
+      'cat_bone_thrall',
+      'cat_crypt_archer',
+      'cat_tomb_warden',
+      'cat_ossuary_priest',
+      'cat_necromancer',
+      'cat_soul_siphon',
+      'cat_rift_shade',
+      'cat_frost_knight',
+    ],
+    eliteCapable: ['cat_tomb_warden', 'cat_necromancer', 'cat_frost_knight'],
     miniboss: 'cat_miniboss_jailer',
     boss: 'cat_boss_malakor',
   },
   abyssal_forge: {
-    standard: ['frg_slag_hound', 'frg_cinder_bombardier', 'frg_anvil_juggernaut', 'frg_volatile_core', 'frg_ember_kiln'],
-    eliteCapable: ['frg_anvil_juggernaut', 'frg_ember_kiln'],
+    standard: [
+      'frg_slag_hound',
+      'frg_cinder_bombardier',
+      'frg_anvil_juggernaut',
+      'frg_volatile_core',
+      'frg_ember_kiln',
+      'frg_clockwork_drudge',
+      'frg_crimson_zealot',
+    ],
+    eliteCapable: ['frg_anvil_juggernaut', 'frg_ember_kiln', 'frg_clockwork_drudge'],
     miniboss: 'frg_miniboss_boiler',
     boss: 'frg_boss_vulkar',
   },
   fungal_forest: {
-    standard: ['fng_spore_stalker', 'fng_blight_spitter', 'fng_spore_bomber', 'fng_mycelial_weaver', 'fng_bark_colossus'],
-    eliteCapable: ['fng_bark_colossus', 'fng_mycelial_weaver'],
+    standard: [
+      'fng_spore_stalker',
+      'fng_blight_spitter',
+      'fng_spore_bomber',
+      'fng_mycelial_weaver',
+      'fng_bark_colossus',
+      'fng_swarm_crawler',
+      'fng_acid_spitter',
+    ],
+    eliteCapable: ['fng_bark_colossus', 'fng_mycelial_weaver', 'fng_spore_stalker'],
     miniboss: 'fng_miniboss_bloom',
     boss: 'fng_boss_sporath',
   },
@@ -356,6 +505,7 @@ export function createScaledDungeonEnemy(
   return {
     id,
     defId: tpl.id,
+    spriteKey: tpl.spriteKey,
     namePt: promoteElite && !tpl.isBoss && !tpl.isMiniboss ? `${tpl.namePt} (Elite)` : tpl.namePt,
     faction: tpl.faction,
     role: promoteElite && !tpl.isBoss && !tpl.isMiniboss ? 'elite' : tpl.role,

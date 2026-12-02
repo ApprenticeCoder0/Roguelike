@@ -9,6 +9,7 @@ import type {
   DungeonDifficultyId,
   DungeonRegionId,
 } from '../game/dungeon/types.ts';
+import { DUNGEON_ARCHETYPES } from '../game/dungeon/archetypes.ts';
 import type { SubjectId } from '../game/types.ts';
 
 interface ConnectedClient {
@@ -41,13 +42,9 @@ const VALID_DIFFICULTIES: Set<DungeonDifficultyId> = new Set([
   'nightmare',
   'abyssal',
 ]);
-const VALID_ARCHETYPES: Set<DungeonArchetypeId> = new Set([
-  'warrior',
-  'mage',
-  'archer',
-  'assassin',
-  'cleric',
-]);
+const VALID_ARCHETYPES: Set<DungeonArchetypeId> = new Set(
+  Object.keys(DUNGEON_ARCHETYPES) as DungeonArchetypeId[]
+);
 
 function generateRoomCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -67,6 +64,27 @@ function sanitizeName(raw: unknown): string {
 export class CoopDungeonManager {
   private rooms = new Map<string, CoopRoomInstance>();
   private clients = new Map<WebSocket, ConnectedClient>();
+  private isServerUpdating: () => boolean;
+  private getServerStatusMessage: () => string;
+
+  constructor(options?: {
+    isServerUpdating?: () => boolean;
+    getServerStatusMessage?: () => string;
+  }) {
+    this.isServerUpdating = options?.isServerUpdating || (() => false);
+    this.getServerStatusMessage =
+      options?.getServerStatusMessage ||
+      (() => 'Servidor em Atualização: novas partidas Co-op estão temporariamente bloqueadas.');
+  }
+
+  public broadcastServerStatus(updating: boolean, message: string): void {
+    const text = JSON.stringify({ type: 'server_status', updating, message });
+    for (const [socket] of this.clients.entries()) {
+      if (socket.readyState === 1) {
+        socket.send(text);
+      }
+    }
+  }
 
   public handleConnection(ws: WebSocket): void {
     const client: ConnectedClient = {
@@ -103,13 +121,20 @@ export class CoopDungeonManager {
     const type = typeof msg.type === 'string' ? msg.type : '';
 
     if (type === 'create_room') {
+      if (this.isServerUpdating()) {
+        this.send(client.socket, {
+          type: 'error',
+          message: this.getServerStatusMessage(),
+        });
+        return;
+      }
       this.leaveCurrentRoom(client);
       let code = generateRoomCode();
       while (this.rooms.has(code)) code = generateRoomCode();
 
       const archetypeId: DungeonArchetypeId = VALID_ARCHETYPES.has(msg.archetypeId as DungeonArchetypeId)
         ? (msg.archetypeId as DungeonArchetypeId)
-        : 'warrior';
+        : 'wizard';
       const subjectId = typeof msg.subjectId === 'string' ? (msg.subjectId as SubjectId) : 'human';
       const regionId: DungeonRegionId = VALID_REGIONS.has(msg.regionId as DungeonRegionId)
         ? (msg.regionId as DungeonRegionId)
@@ -189,7 +214,7 @@ export class CoopDungeonManager {
       this.leaveCurrentRoom(client);
       const archetypeId: DungeonArchetypeId = VALID_ARCHETYPES.has(msg.archetypeId as DungeonArchetypeId)
         ? (msg.archetypeId as DungeonArchetypeId)
-        : 'mage';
+        : 'pyromancer';
       const subjectId = typeof msg.subjectId === 'string' ? (msg.subjectId as SubjectId) : 'human';
 
       room.members.set(client.playerId, {
@@ -241,6 +266,13 @@ export class CoopDungeonManager {
     }
 
     if (type === 'start_expedition' && !room.started && room.hostId === client.playerId) {
+      if (this.isServerUpdating()) {
+        this.send(client.socket, {
+          type: 'error',
+          message: this.getServerStatusMessage(),
+        });
+        return;
+      }
       const membersList = Array.from(room.members.values());
       if (membersList.length < 1) return;
       const allReady = membersList.every((m) => m.ready || m.isHost);

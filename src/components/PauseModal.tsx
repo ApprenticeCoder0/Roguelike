@@ -1,6 +1,7 @@
 import React from 'react';
 import { PlayerStats, ActiveSpell, InventoryItem } from '../game/types';
 import { BASE_SPELLS } from '../game/spells';
+import { getItemMaxStacks, getItemStackCount } from '../game/loot';
 import {
   GrimoireFolio,
   GrimoireTabNav,
@@ -204,25 +205,29 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                 Nenhum item obtido ainda. Todos os equipamentos, relíquias e artefatos divinos vêm exclusivamente de Baús!
               </div>
             ) : (
-              inventory.map((item) => (
-                <div
-                  key={item.uid}
-                  className="deed-tablet p-2.5"
-                  style={{ borderLeftWidth: '4px', borderLeftColor: '#f3d078' }}
-                >
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="font-pixel-ui text-xs font-bold text-[#f3d078]">
-                      {item.namePt} (+{item.level}/{item.maxLevel})
-                    </span>
-                    <span className="font-pixel text-sm uppercase text-[#9e8f7a]">
-                      Baú {item.originChestTier}
-                    </span>
+              inventory.map((item) => {
+                const stackCount = getItemStackCount(inventory, item.id);
+                const maxStacks = item.maxStacks ?? getItemMaxStacks(item.id);
+                return (
+                  <div
+                    key={item.uid}
+                    className="deed-tablet p-2.5"
+                    style={{ borderLeftWidth: '4px', borderLeftColor: '#f3d078' }}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="font-pixel-ui text-xs font-bold text-[#f3d078]">
+                        {item.namePt} (+{item.level}/{item.maxLevel}) · Stack {stackCount}/{maxStacks}
+                      </span>
+                      <span className="font-pixel text-sm uppercase text-[#9e8f7a]">
+                        Baú {item.originChestTier}
+                      </span>
+                    </div>
+                    <div className="font-pixel text-base text-[#e8dcc8] leading-tight">
+                      {item.descriptionPt}
+                    </div>
                   </div>
-                  <div className="font-pixel text-base text-[#e8dcc8] leading-tight">
-                    {item.descriptionPt}
-                  </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         )}

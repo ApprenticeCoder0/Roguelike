@@ -77,7 +77,7 @@ export const DungeonHUD: React.FC<DungeonHUDProps> = ({
                 </div>
               )}
 
-              <div className="flex items-center justify-between text-sm font-pixel text-[#c4b59e]">
+              <div className="flex items-center justify-between gap-3 text-sm font-pixel text-[#c4b59e]">
                 <span>
                   {arch.resourceLabelPt}: {Math.round(me.resource)}/{me.maxResource}
                 </span>

@@ -20,6 +20,8 @@ import {
 interface AdminTestModalProps {
   engine: GameEngine;
   adminEmail: string | null;
+  serverUpdating?: boolean;
+  onToggleServerUpdating?: (nextUpdating: boolean) => Promise<void>;
   onSyncCollections: () => void;
   onClose: (resume?: boolean) => void;
 }
@@ -33,6 +35,8 @@ const ALL_BASE_SPELL_IDS = (Object.keys(BASE_SPELLS) as SpellId[]).filter(
 export const AdminTestModal: React.FC<AdminTestModalProps> = ({
   engine,
   adminEmail,
+  serverUpdating = false,
+  onToggleServerUpdating,
   onSyncCollections,
   onClose,
 }) => {
@@ -70,7 +74,7 @@ export const AdminTestModal: React.FC<AdminTestModalProps> = ({
       subtitle={
         <span>
           Administrador verificado: <span className="text-[#7ac78f]">{adminEmail || 'ADMIN'}</span> · Teste
-          combate, fusões, 16 chefes, baús e eventos ao máximo.
+          combate, fusões, {BOSS_ORDER_BY_TIER.length} chefes, baús e manutenção ao máximo.
         </span>
       }
       icon={<PixelCrownIcon className="w-6 h-6" />}
@@ -116,9 +120,9 @@ export const AdminTestModal: React.FC<AdminTestModalProps> = ({
         onSelect={setActiveTab}
         ariaLabel="Abas do Console Admin"
         items={[
-          { id: 'hero', label: 'Herói & Status', icon: <PixelSwordIcon className="w-4 h-4" /> },
+          { id: 'hero', label: 'Herói & Servidor', icon: <PixelSwordIcon className="w-4 h-4" /> },
           { id: 'spells', label: 'Magias & Fusões', icon: <PixelSpellGlyph kind="fire" className="w-4 h-4" /> },
-          { id: 'waves_bosses', label: 'Ondas & 16 Chefes', icon: <PixelSkullIcon className="w-4 h-4" /> },
+          { id: 'waves_bosses', label: `Ondas & ${BOSS_ORDER_BY_TIER.length} Chefes`, icon: <PixelSkullIcon className="w-4 h-4" /> },
           { id: 'loot_events', label: 'Baús, Runas & Eventos', icon: <PixelChestIcon className="w-4 h-4" /> },
         ]}
       />
@@ -284,6 +288,32 @@ export const AdminTestModal: React.FC<AdminTestModalProps> = ({
                 Ativa todos os 7 espíritos (incluindo Rei e Deus dos Espíritos) ao redor do herói.
               </div>
             </button>
+
+            {onToggleServerUpdating && (
+              <button
+                onClick={() => {
+                  triggerUiTick('toggle');
+                  void onToggleServerUpdating(!serverUpdating);
+                  setFeedback(
+                    !serverUpdating
+                      ? 'Solicitando ativação do aviso: Servidor em Atualização...'
+                      : 'Desativando aviso de Servidor em Atualização...'
+                  );
+                }}
+                className={`p-3 border-2 text-left cursor-pointer ${
+                  serverUpdating
+                    ? 'bg-[#422006] border-[#f3d078] text-[#fff5e4]'
+                    : 'pixel-btn-stone text-[#e8dcc8]'
+                }`}
+              >
+                <div className="font-pixel-ui text-xs font-bold text-[#f3d078] mb-1">
+                  Servidor em Atualização: {serverUpdating ? 'ATIVO' : 'Normal'}
+                </div>
+                <div className="font-pixel text-base text-[#9e8f7a]">
+                  Ativa/desativa o aviso global de manutenção exibido no menu e durante a partida.
+                </div>
+              </button>
+            )}
           </div>
         )}
 
@@ -491,7 +521,7 @@ export const AdminTestModal: React.FC<AdminTestModalProps> = ({
 
             <div>
               <h3 className="font-pixel-ui text-xs font-bold text-[#f3d078] mb-2">
-                Invocar Qualquer Um dos 16 Chefes ({BOSS_ORDER_BY_TIER.length})
+                Invocar Qualquer Um dos {BOSS_ORDER_BY_TIER.length} Chefes ({BOSS_ORDER_BY_TIER.length})
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                 {BOSS_ORDER_BY_TIER.map((archetype: BossArchetype) => {
@@ -506,15 +536,24 @@ export const AdminTestModal: React.FC<AdminTestModalProps> = ({
                           engine.adminSpawnBoss(archetype)
                         )
                       }
-                      className="deed-tablet p-2.5 hover:!border-[#ef4444] text-left cursor-pointer"
+                      className={`deed-tablet p-2.5 text-left cursor-pointer ${
+                        def.ultraHard
+                          ? '!border-[#ef4444] hover:!border-[#f3d078]'
+                          : 'hover:!border-[#ef4444]'
+                      }`}
                     >
                       <div className="flex items-center justify-between gap-1 mb-0.5">
                         <span className="font-pixel-ui text-xs font-bold text-[#f3d078] truncate">
                           {def.titlePt}
                         </span>
+                        {def.ultraHard && (
+                          <span className="px-1 py-0.5 bg-[#5c1916] border border-[#ef4444] font-pixel-ui text-[8px] text-[#fff5e4] shrink-0">
+                            ULTRA HARD
+                          </span>
+                        )}
                       </div>
                       <div className="font-pixel text-sm text-[#c89d54]">
-                        {powerRoman} · {raceName}
+                        {powerRoman} · {raceName}{def.minWave ? ` · W${def.minWave}+` : ''}
                       </div>
                     </button>
                   );

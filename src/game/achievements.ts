@@ -44,7 +44,17 @@ export interface PersistentAchievementsState {
   unlockedAt: Record<string, number>;
 }
 
-const STORAGE_KEY = 'dark_abyss_achievements_v1';
+const STORAGE_KEY_BASE = 'dark_abyss_achievements_v1';
+let currentStorageScope = 'guest';
+
+export function setAchievementsStorageScope(uid: string | null | undefined): void {
+  const clean = typeof uid === 'string' ? uid.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) : '';
+  currentStorageScope = clean ? `uid_${clean}` : 'guest';
+}
+
+function getScopedStorageKey(): string {
+  return `${STORAGE_KEY_BASE}_${currentStorageScope}`;
+}
 
 export const ACHIEVEMENTS: AchievementDefinition[] = [
   // COMBAT
@@ -354,7 +364,7 @@ export function loadAchievementsState(): PersistentAchievementsState {
     if (typeof window === 'undefined' || !window.localStorage) {
       return createEmptyAchievementsState();
     }
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(getScopedStorageKey());
     if (!raw) return createEmptyAchievementsState();
     const parsed = JSON.parse(raw);
     const base = createEmptyAchievementsState();
@@ -374,7 +384,7 @@ export function loadAchievementsState(): PersistentAchievementsState {
 export function saveAchievementsState(state: PersistentAchievementsState): void {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return;
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    window.localStorage.setItem(getScopedStorageKey(), JSON.stringify(state));
   } catch {
     // Ignore storage quota errors
   }

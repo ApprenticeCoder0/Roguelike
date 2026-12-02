@@ -7,6 +7,7 @@ import {
   BerserkerInstinctState,
   BossArchetype,
   BossTelegraph,
+  ChaosHudState,
   ChestOpenPayload,
   ChestTier,
   ClassId,
@@ -35,23 +36,37 @@ import {
   SummonKind,
   UpgradeOption,
 } from './types';
+import {
+  CHAOS_SURGE_WAVE_INTERVAL,
+  applyChaosWaveHpScalingToEnemy,
+  createMulberry32,
+  rollChaosWaveHpFactor,
+} from './chaos';
 import { BASE_SPELLS, FUSION_RECIPES, PASSIVE_MAGICS, PASSIVE_MAGIC_LIST } from './spells';
 import { gamepad } from './gamepad';
 import {
   applyPassiveMagics,
+  applyStatSoftCapsAndLimits,
   calculateDamage,
+  calculatePreCritSpellDamage,
   computeCooldown,
   createInitialStats,
   generateUpgradeOptions,
   getEnemyXpReward,
   getRequiredMana,
+  resolveCritRoll,
 } from './rules';
 import {
   ALL_LOOT_ITEMS,
   BERSERKER_INSTINCT_CONFIG,
+  BLACK_MARKET_SERVICES,
+  BlackMarketServiceId,
   blackMarketRecycleItem,
   blackMarketUpgradeItem,
+  canAcquireItem,
   ChestSpawnDirector,
+  enforceInventoryStackCaps,
+  getBlackMarketServiceCost,
   rollChestPayload,
   stepBerserkerInstinct,
   toLegacyArtifact,
@@ -94,6 +109,7 @@ interface Projectile {
   vy: number;
   radius: number;
   damage: number;
+  preCritDamage?: number;
   isCrit: boolean;
   pierce: number;
   life: number;
@@ -163,6 +179,11 @@ export interface HudSnapshot {
   classResource: ClassResourceHudInfo;
   isGamepad: boolean;
   inventoryCount: number;
+  collectionsVersion: number;
+  sandboxTainted?: boolean;
+  marketServiceUses?: Record<BlackMarketServiceId, number>;
+  arenaId: InfiniteArenaId;
+  chaos: ChaosHudState;
 }
 
 export class GameEngine {
@@ -247,6 +268,13 @@ export class GameEngine {
   public isAdminAuthorizedForGod: boolean = false;
   public adminInvulnerable: boolean = false;
   public adminOneHitKill: boolean = false;
+  public isSandboxTainted: boolean = false;
+  private chaosSeed: number = 1;
+  private chaosRng: () => number = createMulberry32(1);
+  private chaosEnemyHpMultiplier: number = 1;
+  private chaosLastRolledFactor: number = 1;
+  private chaosSurgeStage: number = 0;
+  private arenaHazardTimer: number = 0;
 
   // World & Camera
   private camX: number = 0;
@@ -255,9 +283,12 @@ export class GameEngine {
   public runTime: number = 0;
   public kills: number = 0;
   public totalDamageDealt: number = 0;
+  public highestSingleHit: number = 0;
+  private collectionsVersion: number = 1;
 
   // Entities
   private enemies: Enemy[] = [];
+  private visibleEnemiesBuffer: Enemy[] = [];
   private enemyProjectiles: EnemyProjectile[] = [];
   private playerProjectiles: Projectile[] = [];
   private activeZones: ActiveZone[] = [];
@@ -286,6 +317,14 @@ export class GameEngine {
   private playerAnimFrame: number = 0;
   private playerAnimTimer: number = 0;
   private killHealProgress: number = 0;
+  private abyssalPactTimer: number = 0;
+  private satelliteHitCooldowns: Map<number, number> = new Map();
+  public marketServiceUsesThisWave: Record<BlackMarketServiceId, number> = {
+    heal_potion: 0,
+    shield_temper: 0,
+    abyssal_pact: 0,
+    purify_elixir: 0,
+  };
 
   // Dark Fantasy Visual Assets & Settings
   private groundPattern: CanvasPattern | null = null;
@@ -444,6 +483,47 @@ export class GameEngine {
     this.onOpenMarketTrigger = callbacks.onOpenMarketTrigger;
   }
 
+  private emitAchievementMetric(
+    updates: Partial<Record<import('./achievements').AchievementMetric, { add?: number; max?: number }>>
+  ) {
+    if (this.isSandboxTainted) return;
+    this.onAchievementMetric?.(updates);
+  }
+
+  public revokeAdminAccess(allowedRaces: SubjectId[], allowedClasses: ClassId[]) {
+    this.isAdminAuthorizedForGod = false;
+    this.adminInvulnerable = false;
+    this.adminOneHitKill = false;
+
+    let changed = false;
+    if (!allowedRaces.includes(this.selectedSubject)) {
+      this.selectedSubject = 'human';
+      changed = true;
+    }
+    if (this.selectedClass === 'god_of_guardians' || !allowedClasses.includes(this.selectedClass)) {
+      this.selectedClass = allowedClasses.includes('wizard')
+        ? 'wizard'
+        : allowedClasses[0] || 'wizard';
+      this.hasEvolvedToGod = false;
+      this.summonedAllies = this.summonedAllies.filter((a) => a.kind !== 'guardian_sentinel');
+      changed = true;
+    }
+
+    if (changed) {
+      this.collectionsVersion += 1;
+      if (this.gameState === 'playing' || this.gameState === 'paused') {
+        this.isSandboxTainted = true;
+        this.recomputePlayerStats();
+        this.stats.hp = Math.min(this.stats.hp, this.stats.maxHp);
+        this.stats.shield = Math.min(this.stats.shield, this.stats.maxShield);
+      } else {
+        this.stats = createInitialStats(this.selectedSubject, this.selectedClass);
+      }
+      this.needsStaticRender = true;
+    }
+    this.emitHudSnapshot();
+  }
+
   private createAuraCanvas(innerColor: string): HTMLCanvasElement {
     const c = document.createElement('canvas');
     c.width = 400;
@@ -508,6 +588,9 @@ export class GameEngine {
       } else if (this.gameState === 'playing' && e.code === 'KeyK' && this.onOpenMarketTrigger) {
         e.preventDefault();
         this.onOpenMarketTrigger();
+      } else if (this.gameState === 'playing' && e.code === 'KeyB' && this.onOpenGrimoireTrigger) {
+        e.preventDefault();
+        this.onOpenGrimoireTrigger();
       }
     });
 
@@ -571,17 +654,20 @@ export class GameEngine {
   public startNewGame(
     subjectId: SubjectId = this.selectedSubject,
     classId: ClassId = this.selectedClass,
-    bonusShards: number = this.startingBonusShards
+    bonusShards: number = this.startingBonusShards,
+    options?: { usedAdminBypass?: boolean }
   ) {
     this.handleResize();
     this.selectedSubject = subjectId;
     // Block selecting god_of_guardians directly unless verified admin
     if (classId === 'god_of_guardians' && !this.isAdminAuthorizedForGod) {
-      classId = 'sky';
+      classId = 'wizard';
     }
     this.selectedClass = classId;
     this.startingBonusShards = bonusShards;
     this.hasEvolvedToGod = classId === 'god_of_guardians';
+    this.isSandboxTainted =
+      Boolean(options?.usedAdminBypass) || classId === 'god_of_guardians';
 
     this.inventory = [];
     this.artifacts = [];
@@ -598,7 +684,16 @@ export class GameEngine {
       maxHp: 0,
       hpRegen: 0,
     };
-    this.stats = createInitialStats(subjectId, classId);
+    const arena = INFINITE_ARENAS[this.selectedArenaId] || INFINITE_ARENAS.basalt_ruins;
+    this.stats = createInitialStats(subjectId, classId, {
+      doubleBaseContributions: Boolean(arena.doubleBaseStats),
+    });
+    this.chaosSeed = Math.floor(Math.random() * 0x7fffffff) || 1337;
+    this.chaosRng = createMulberry32(this.chaosSeed);
+    this.chaosEnemyHpMultiplier = 1;
+    this.chaosLastRolledFactor = 1;
+    this.chaosSurgeStage = 0;
+    this.arenaHazardTimer = arena.hazardInterval > 0 ? arena.hazardInterval : 0;
 
     this.player = {
       x: 0,
@@ -615,6 +710,8 @@ export class GameEngine {
     this.runTime = 0;
     this.kills = 0;
     this.totalDamageDealt = 0;
+    this.highestSingleHit = 0;
+    this.collectionsVersion += 1;
     this.chestsOpened = 0;
     this.divineChestsOpened = 0;
     this.bossesSlain = 0;
@@ -642,6 +739,14 @@ export class GameEngine {
     this.adminOneHitKill = false;
     this.shieldRegenCooldown = 0;
     this.killHealProgress = 0;
+    this.abyssalPactTimer = 0;
+    this.satelliteHitCooldowns.clear();
+    this.marketServiceUsesThisWave = {
+      heal_potion: 0,
+      shield_temper: 0,
+      abyssal_pact: 0,
+      purify_elixir: 0,
+    };
 
     // Class active & summon resets
     const classDef = CLASSES[classId];
@@ -724,7 +829,10 @@ export class GameEngine {
     const prevHp = this.stats.hp;
     const prevShield = this.stats.shield;
 
-    const next = createInitialStats(this.selectedSubject, this.selectedClass);
+    const arena = INFINITE_ARENAS[this.selectedArenaId] || INFINITE_ARENAS.basalt_ruins;
+    const next = createInitialStats(this.selectedSubject, this.selectedClass, {
+      doubleBaseContributions: Boolean(arena.doubleBaseStats),
+    });
 
     // Level-up Magic Survival Passive Magics
     applyPassiveMagics(next, this.activePassives);
@@ -741,9 +849,12 @@ export class GameEngine {
     next.maxHp += this.runStatBoons.maxHp;
     next.hpRegen += this.runStatBoons.hpRegen;
 
-    // Demigod wave survival scaling (+4% Attack Amplify per wave beyond wave 1)
+    // Enforce per-item stack limits internally as well as in chests/UI
+    this.inventory = enforceInventoryStackCaps(this.inventory);
+
+    // Demigod wave survival scaling (+3% Attack Amplify per wave beyond wave 1, capped at +60%)
     if (this.selectedClass === 'demigod' && this.currentWave > 1) {
-      next.attackAmplify += (this.currentWave - 1) * 0.04;
+      next.attackAmplify += Math.min(0.60, (this.currentWave - 1) * 0.03);
     }
 
     // Chest-only inventory items
@@ -758,12 +869,15 @@ export class GameEngine {
     }
     this.berserkerState.owned = hasBerserker;
 
-    // Preserve proportional/added HP and shield cleanly
-    const hpDiff = Math.max(0, next.maxHp - prevMaxHp);
-    next.hp = Math.min(next.maxHp, Math.max(1, prevHp + hpDiff));
-    next.shield = Math.min(next.maxShield, prevShield + Math.max(0, next.maxShield - this.stats.maxShield));
+    // Apply structural diminishing returns & hard stat caps
+    const capped = applyStatSoftCapsAndLimits(next);
 
-    this.stats = next;
+    // Preserve proportional/added HP and shield cleanly
+    const hpDiff = Math.max(0, capped.maxHp - prevMaxHp);
+    capped.hp = Math.min(capped.maxHp, Math.max(1, prevHp + hpDiff));
+    capped.shield = Math.min(capped.maxShield, prevShield + Math.max(0, capped.maxShield - this.stats.maxShield));
+
+    this.stats = capped;
     this.artifacts = this.inventory
       .map((item) => {
         const def = ALL_LOOT_ITEMS[item.id];
@@ -798,8 +912,25 @@ export class GameEngine {
 
   public claimChestLoot(item: InventoryItem, bonusShards: number, resume: boolean = true) {
     if (item.origin !== 'chest') return;
-    this.inventory.push(item);
-    this.abyssalShards += Math.max(0, bonusShards);
+    if (canAcquireItem(this.inventory, item.id)) {
+      this.inventory.push(item);
+      this.collectionsVersion += 1;
+      this.abyssalShards += Math.max(0, bonusShards);
+    } else {
+      const converted = Math.max(8, item.recycleValue + 10);
+      this.abyssalShards += Math.max(0, bonusShards) + converted;
+      this.floatingTexts.push({
+        id: this.nextTextId++,
+        x: this.player.x,
+        y: this.player.y - 34,
+        text: `LIMITE DE STACK! +${converted} FRAG.`,
+        type: 'alert',
+        color: '#f3d078',
+        alpha: 1,
+        vy: -36,
+        life: 1.5,
+      });
+    }
     this.recomputePlayerStats();
     sound.playHealthPickup();
     if (resume) {
@@ -815,42 +946,69 @@ export class GameEngine {
     const res = blackMarketRecycleItem(this.inventory, uid);
     if (!res.success) return { success: false, shardsGained: 0, reason: res.reason };
     this.inventory = res.inventory;
+    this.collectionsVersion += 1;
     this.abyssalShards += res.shardsGained;
     this.recomputePlayerStats();
     sound.playPowerup();
-    this.onAchievementMetric?.({ black_market_trades: { add: 1 } });
+    this.emitAchievementMetric({ black_market_trades: { add: 1 } });
     this.emitHudSnapshot();
     return { success: true, shardsGained: res.shardsGained };
   }
 
   public marketUpgrade(uid: string): { success: boolean; shardsSpent: number; reason?: string } {
-    const res = blackMarketUpgradeItem(this.inventory, uid, this.abyssalShards);
+    const res = blackMarketUpgradeItem(this.inventory, uid, this.abyssalShards, this.currentWave);
     if (!res.success) return { success: false, shardsSpent: 0, reason: res.reason };
     this.inventory = res.inventory;
+    this.collectionsVersion += 1;
     this.abyssalShards -= res.shardsSpent;
     this.recomputePlayerStats();
     sound.playLevelUp();
-    this.onAchievementMetric?.({ black_market_trades: { add: 1 } });
+    this.emitAchievementMetric({ black_market_trades: { add: 1 } });
     this.emitHudSnapshot();
     return { success: true, shardsSpent: res.shardsSpent };
   }
 
-  public marketBuyFieldService(service: 'heal_potion' | 'shield_temper'): { success: boolean; reason?: string } {
-    const cost = service === 'heal_potion' ? 18 : 20;
-    if (this.abyssalShards < cost) {
-      return { success: false, reason: 'Fragmentos Abissais insuficientes.' };
+  public marketBuyFieldService(service: BlackMarketServiceId): { success: boolean; reason?: string } {
+    const def = BLACK_MARKET_SERVICES[service];
+    if (!def) return { success: false, reason: 'Serviço inválido.' };
+
+    const used = this.marketServiceUsesThisWave[service] || 0;
+    if (used >= def.maxUsesPerWave) {
+      return {
+        success: false,
+        reason: `Limite por onda atingido (${used}/${def.maxUsesPerWave}) para ${def.namePt}.`,
+      };
     }
+
+    const cost = getBlackMarketServiceCost(service, this.currentWave, used);
+    if (this.abyssalShards < cost) {
+      return { success: false, reason: `Fragmentos Abissais insuficientes (${cost} necessários).` };
+    }
+
     this.abyssalShards -= cost;
+    this.marketServiceUsesThisWave[service] = used + 1;
+
     if (service === 'heal_potion') {
       const heal = Math.round(this.stats.maxHp * 0.35);
       this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + heal);
       sound.playHealthPickup();
-    } else {
-      this.stats.maxShield = Math.max(this.stats.maxShield, 80);
-      this.stats.shield = Math.min(this.stats.maxShield + 80, this.stats.shield + 80);
+    } else if (service === 'shield_temper') {
+      this.stats.maxShield = Math.max(this.stats.maxShield, 90);
+      this.stats.shield = Math.min(this.stats.maxShield, this.stats.shield + 90);
       sound.playPowerup();
+    } else if (service === 'abyssal_pact') {
+      this.abyssalPactTimer = 45;
+      sound.playSpecialAbility();
+    } else if (service === 'purify_elixir') {
+      this.playerSlowTimer = 0;
+      this.playerInvulnTimer = Math.max(this.playerInvulnTimer, 0.8);
+      this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + Math.round(this.stats.maxHp * 0.18));
+      this.stats.maxShield = Math.max(this.stats.maxShield, 45);
+      this.stats.shield = Math.min(this.stats.maxShield, this.stats.shield + 35);
+      sound.playHealthPickup();
     }
-    this.onAchievementMetric?.({ black_market_trades: { add: 1 } });
+
+    this.emitAchievementMetric({ black_market_trades: { add: 1 } });
     this.emitHudSnapshot();
     return { success: true };
   }
@@ -879,7 +1037,7 @@ export class GameEngine {
 
     this.abyssalShards -= spec.shardCost;
     this.grantSpiritContract(contractId, false);
-    this.onAchievementMetric?.({ spirits_contracted: { add: 1 } });
+    this.emitAchievementMetric({ spirits_contracted: { add: 1 } });
     this.emitHudSnapshot();
     return { success: true };
   }
@@ -889,6 +1047,7 @@ export class GameEngine {
     if (!spec) return;
     if (!this.contractedSpiritIds.includes(contractId)) {
       this.contractedSpiritIds.push(contractId);
+      this.collectionsVersion += 1;
     }
     this.spawnSummonAlly(spec.id as SummonKind, this.player.x + 35, this.player.y, -1, spec);
     if (!silent) {
@@ -922,6 +1081,7 @@ export class GameEngine {
     if (!this.isAdminAuthorizedForGod || this.selectedClass !== 'sky' || this.hasEvolvedToGod) {
       return false;
     }
+    this.isSandboxTainted = true;
     this.selectedClass = 'god_of_guardians';
     this.hasEvolvedToGod = true;
     this.recomputePlayerStats();
@@ -937,6 +1097,7 @@ export class GameEngine {
         totalDamageDealt: 0,
       });
     }
+    this.collectionsVersion += 1;
 
     this.spawnSummonAlly('guardian_sentinel', this.player.x - 50, this.player.y, -1);
     this.spawnSummonAlly('guardian_sentinel', this.player.x + 50, this.player.y, -1);
@@ -961,6 +1122,7 @@ export class GameEngine {
   // --- ADMIN QA SANDBOX METHODS (STRICTLY GUARDED BY SERVER-VERIFIED isAdminAuthorizedForGod) ---
   public adminToggleInvulnerable(): boolean {
     if (!this.isAdminAuthorizedForGod) return false;
+    this.isSandboxTainted = true;
     this.adminInvulnerable = !this.adminInvulnerable;
     if (this.adminInvulnerable) {
       this.stats.hp = this.stats.maxHp;
@@ -971,6 +1133,7 @@ export class GameEngine {
 
   public adminToggleOneHitKill(): boolean {
     if (!this.isAdminAuthorizedForGod) return false;
+    this.isSandboxTainted = true;
     this.adminOneHitKill = !this.adminOneHitKill;
     this.emitHudSnapshot();
     return this.adminOneHitKill;
@@ -978,6 +1141,7 @@ export class GameEngine {
 
   public adminFullHealAndShield(): boolean {
     if (!this.isAdminAuthorizedForGod) return false;
+    this.isSandboxTainted = true;
     this.stats.maxShield = Math.max(this.stats.maxShield, 120);
     this.stats.hp = this.stats.maxHp;
     this.stats.shield = this.stats.maxShield;
@@ -989,6 +1153,7 @@ export class GameEngine {
 
   public adminGrantShards(amount: number = 500): boolean {
     if (!this.isAdminAuthorizedForGod) return false;
+    this.isSandboxTainted = true;
     this.abyssalShards += Math.max(0, Math.floor(amount));
     sound.playPowerup();
     this.emitHudSnapshot();
@@ -997,6 +1162,7 @@ export class GameEngine {
 
   public adminForceLevelUp(levels: number = 1, openModal: boolean = true): boolean {
     if (!this.isAdminAuthorizedForGod) return false;
+    this.isSandboxTainted = true;
     const count = Math.max(1, Math.min(30, Math.floor(levels)));
     for (let i = 0; i < count; i++) {
       this.player.level += 1;
@@ -1024,6 +1190,7 @@ export class GameEngine {
 
   public adminMaxAllPassives(): boolean {
     if (!this.isAdminAuthorizedForGod) return false;
+    this.isSandboxTainted = true;
     for (const def of PASSIVE_MAGIC_LIST) {
       const existing = this.activePassives.find((p) => p.id === def.id);
       if (existing) {
@@ -1042,6 +1209,7 @@ export class GameEngine {
 
   public adminGrantOrMaxSpell(spellId: SpellId, maxOut: boolean = true): boolean {
     if (!this.isAdminAuthorizedForGod) return false;
+    this.isSandboxTainted = true;
     const def = BASE_SPELLS[spellId];
     if (!def) return false;
     const targetLevel = maxOut ? def.maxLevel : 1;
@@ -1065,6 +1233,7 @@ export class GameEngine {
 
   public adminForceFusion(fusionId: SpellId): boolean {
     if (!this.isAdminAuthorizedForGod) return false;
+    this.isSandboxTainted = true;
     const recipe = FUSION_RECIPES.find((r) => r.id === fusionId);
     const def = BASE_SPELLS[fusionId];
     if (!recipe || !def) return false;
@@ -1090,6 +1259,7 @@ export class GameEngine {
 
   public adminApplyInfusion(spellId: SpellId, infusion: SpellInfusionType): boolean {
     if (!this.isAdminAuthorizedForGod) return false;
+    this.isSandboxTainted = true;
     let spell = this.activeSpells.find((s) => s.id === spellId);
     if (!spell) {
       this.adminGrantOrMaxSpell(spellId, true);
@@ -1107,9 +1277,11 @@ export class GameEngine {
 
   public adminJumpToWave(wave: number): boolean {
     if (!this.isAdminAuthorizedForGod) return false;
+    this.isSandboxTainted = true;
     const targetWave = Math.max(1, Math.min(200, Math.floor(wave)));
     this.currentWave = targetWave;
     this.waveTimer = WAVE_DURATION_SECONDS;
+    this.syncChaosWaveSurge();
     this.recomputePlayerStats();
     sound.playSpecialAbility();
     this.floatingTexts.push({
@@ -1129,6 +1301,7 @@ export class GameEngine {
 
   public adminSpawnBoss(primary: BossArchetype, secondary?: BossArchetype): boolean {
     if (!this.isAdminAuthorizedForGod) return false;
+    this.isSandboxTainted = true;
     if (!BOSS_DEFINITIONS[primary]) return false;
     this.activeDeathEvent = null;
     this.spawnWaveBoss(primary, 0);
@@ -1141,6 +1314,7 @@ export class GameEngine {
 
   public adminSpawnEnemyPack(tier: 'normal' | 'elite' | 'miniboss', count: number = 8): boolean {
     if (!this.isAdminAuthorizedForGod) return false;
+    this.isSandboxTainted = true;
     const profile = getWaveDifficultyProfile(this.currentWave, BOSS_WAVE_INTERVAL);
     const total = Math.max(1, Math.min(40, Math.floor(count)));
     for (let i = 0; i < total; i++) {
@@ -1163,6 +1337,7 @@ export class GameEngine {
 
   public adminTriggerDeathEvent(eventId: string): boolean {
     if (!this.isAdminAuthorizedForGod) return false;
+    this.isSandboxTainted = true;
     const eventDef = DEATH_EVENT_CATALOG[eventId];
     if (!eventDef) return false;
     this.activeDeathEvent = eventDef;
@@ -1187,6 +1362,7 @@ export class GameEngine {
 
   public adminClearArenaEnemies(): boolean {
     if (!this.isAdminAuthorizedForGod) return false;
+    this.isSandboxTainted = true;
     this.enemies = [];
     this.enemyProjectiles = [];
     this.bossTelegraphs = [];
@@ -1197,6 +1373,7 @@ export class GameEngine {
 
   public adminSpawnChest(tier: ChestTier): boolean {
     if (!this.isAdminAuthorizedForGod) return false;
+    this.isSandboxTainted = true;
     this.spawnChest(this.player.x + 56, this.player.y - 24, tier);
     sound.playPowerup();
     this.emitHudSnapshot();
@@ -1205,6 +1382,7 @@ export class GameEngine {
 
   public adminSpawnRune(runeType: 'magnet' | 'destruction'): boolean {
     if (!this.isAdminAuthorizedForGod) return false;
+    this.isSandboxTainted = true;
     this.spawnRune(this.player.x - 54, this.player.y - 24, runeType);
     sound.playPowerup();
     this.emitHudSnapshot();
@@ -1213,6 +1391,7 @@ export class GameEngine {
 
   public adminTestGodAscension(): boolean {
     if (!this.isAdminAuthorizedForGod) return false;
+    this.isSandboxTainted = true;
     this.selectedClass = 'sky';
     this.hasEvolvedToGod = false;
     return this.evolveSkyToGodOfGuardians();
@@ -1220,6 +1399,7 @@ export class GameEngine {
 
   public adminSpawnAllSpirits(): boolean {
     if (!this.isAdminAuthorizedForGod) return false;
+    this.isSandboxTainted = true;
     this.selectedClass = 'elementalist';
     for (const contract of ELEMENTALIST_CONTRACTS) {
       if (!this.contractedSpiritIds.includes(contract.id)) {
@@ -1243,13 +1423,19 @@ export class GameEngine {
     };
   }
 
+  private rollPreCritDamage(preCrit: number): { damage: number; isCrit: boolean } {
+    const { isCrit, critMult } = resolveCritRoll(this.stats);
+    return { damage: Math.max(1, Math.round(preCrit * critMult)), isCrit };
+  }
+
   public triggerActiveSkill(): boolean {
     if (this.gameState !== 'playing' || this.activeSkillCooldown > 0) return false;
     const classDef = CLASSES[this.selectedClass];
     if (!classDef?.activeSkill) return false;
 
     this.activeSkillCooldown = this.activeSkillMaxCooldown;
-    const dmgBase = calculateDamage(135 + this.player.level * 12, this.stats, 1);
+    const preCritSkillDmg = calculatePreCritSpellDamage(135 + this.player.level * 12, this.stats, 1);
+    const dmgBase = this.rollPreCritDamage(preCritSkillDmg);
 
     switch (this.selectedClass) {
       case 'wizard': {
@@ -1275,7 +1461,7 @@ export class GameEngine {
         break;
       }
       case 'pyromancer': {
-        this.createExplosion(this.player.x, this.player.y, 175 * this.stats.sizeMultiplier, dmgBase.damage * 1.4, '#d96b27', '#ef4444', 'fireball');
+        this.createExplosion(this.player.x, this.player.y, 175 * this.stats.sizeMultiplier, preCritSkillDmg * 1.4, '#d96b27', '#ef4444', 'fireball');
         sound.playFireball();
         this.triggerCameraShake(10);
         break;
@@ -1339,7 +1525,7 @@ export class GameEngine {
         for (let i = 0; i < 3; i++) {
           const tx = targets[i]?.x ?? this.player.x + Math.cos(i * 2.1) * 180;
           const ty = targets[i]?.y ?? this.player.y + Math.sin(i * 2.1) * 180;
-          this.createExplosion(tx, ty, 115 * this.stats.sizeMultiplier, dmgBase.damage * 1.5, '#f3d078', '#d96b27', 'meteor');
+          this.createExplosion(tx, ty, 115 * this.stats.sizeMultiplier, preCritSkillDmg * 1.5, '#f3d078', '#d96b27', 'meteor');
         }
         sound.playFireball();
         break;
@@ -1347,7 +1533,7 @@ export class GameEngine {
       case 'bishop': {
         this.stats.maxShield = Math.max(this.stats.maxShield, 60);
         this.stats.shield = Math.min(this.stats.maxShield + 45, this.stats.shield + 45);
-        this.createExplosion(this.player.x, this.player.y, 160 * this.stats.sizeMultiplier, dmgBase.damage, '#f3d078', '#fff5e4', 'aegis_ward');
+        this.createExplosion(this.player.x, this.player.y, 160 * this.stats.sizeMultiplier, preCritSkillDmg, '#f3d078', '#fff5e4', 'aegis_ward');
         sound.playHealthPickup();
         break;
       }
@@ -1381,7 +1567,7 @@ export class GameEngine {
           const cluster = this.getDensestCluster(this.player.x, this.player.y, 460);
           const ox = i === 0 ? cluster.x : this.player.x + (Math.random() * 200 - 100);
           const oy = i === 0 ? cluster.y : this.player.y + (Math.random() * 200 - 100);
-          this.createExplosion(ox, oy, 150 * this.stats.sizeMultiplier, dmgBase.damage * 1.9, '#ef4444', '#f97316', 'meteor');
+          this.createExplosion(ox, oy, 150 * this.stats.sizeMultiplier, preCritSkillDmg * 1.9, '#ef4444', '#f97316', 'meteor');
         }
         sound.playFireball();
         this.triggerCameraShake(14);
@@ -1424,7 +1610,7 @@ export class GameEngine {
       }
       case 'demigod': {
         this.demigodEmpowerTimer = 5.0;
-        this.createExplosion(this.player.x, this.player.y, 185 * this.stats.sizeMultiplier, dmgBase.damage * 1.7, '#f43f5e', '#f3d078', 'phantom_blades');
+        this.createExplosion(this.player.x, this.player.y, 185 * this.stats.sizeMultiplier, preCritSkillDmg * 1.7, '#f43f5e', '#f3d078', 'phantom_blades');
         sound.playFlashShock();
         this.triggerCameraShake(12);
         break;
@@ -1448,7 +1634,7 @@ export class GameEngine {
         this.player.x += Math.cos(angle) * 165;
         this.player.y += Math.sin(angle) * 165;
         this.playerInvulnTimer = Math.max(this.playerInvulnTimer, 0.55);
-        this.createExplosion(prevX, prevY, 130 * this.stats.sizeMultiplier, dmgBase.damage * 1.4, '#c084fc', '#581c87', 'gravity_well');
+        this.createExplosion(prevX, prevY, 130 * this.stats.sizeMultiplier, preCritSkillDmg * 1.4, '#c084fc', '#581c87', 'gravity_well');
         sound.playLaser();
         break;
       }
@@ -1491,6 +1677,46 @@ export class GameEngine {
         }
         sound.playFusionChime();
         this.triggerCameraShake(14);
+        break;
+      }
+      case 'dulahan': {
+        this.createExplosion(
+          this.player.x,
+          this.player.y,
+          155 * this.stats.sizeMultiplier,
+          preCritSkillDmg * 1.35,
+          '#e11d48',
+          '#fda4af',
+          'phantom_blades'
+        );
+        const targets = this.getClosestEnemies(this.player.x, this.player.y, 440, 8);
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2 + this.player.facingAngle;
+          this.playerProjectiles.push({
+            x: this.player.x,
+            y: this.player.y,
+            vx: Math.cos(a) * 520,
+            vy: Math.sin(a) * 520,
+            radius: 13 * this.stats.sizeMultiplier,
+            damage: dmgBase.damage * 1.15,
+            isCrit: dmgBase.isCrit,
+            pierce: 4,
+            life: 1.4,
+            maxLife: 1.4,
+            spellId: 'phantom_blades',
+            color: '#e11d48',
+            glowColor: '#fda4af',
+            isHoming: i % 2 === 0,
+            targetEnemyId: targets[i % Math.max(1, targets.length)]?.id,
+          });
+        }
+        this.spatialHash.queryRadius(this.player.x, this.player.y, 220, (e) => {
+          if (e.hp > 0 && !e.isDying) {
+            e.slowTimer = Math.max(e.slowTimer, 3.0);
+          }
+        });
+        sound.playFlashShock();
+        this.triggerCameraShake(11);
         break;
       }
     }
@@ -1536,7 +1762,7 @@ export class GameEngine {
           });
         }
         this.fusedSpells.push(option.fusionId);
-        this.onAchievementMetric?.({ fusions_forged: { add: 1 } });
+        this.emitAchievementMetric({ fusions_forged: { add: 1 } });
         sound.playFusionChime();
         this.triggerCameraShake(14);
         this.spawnScreenFlashBurst('#f59e0b');
@@ -1590,9 +1816,11 @@ export class GameEngine {
       sound.playPowerup();
     }
 
+    this.collectionsVersion += 1;
     this.gameState = 'playing';
     document.body.dataset.state = 'playing';
     this.lastTime = performance.now();
+    this.emitHudSnapshot();
   }
 
   public infuseSpell(spellId: SpellId, infusion: SpellInfusionType): boolean {
@@ -1602,6 +1830,7 @@ export class GameEngine {
     if (spell.infusions.includes(infusion)) return false;
     if (spell.infusions.length >= 3) return false;
     spell.infusions.push(infusion);
+    this.collectionsVersion += 1;
     sound.playPowerup();
     return true;
   }
@@ -1798,6 +2027,11 @@ export class GameEngine {
     if (this.demigodEmpowerTimer > 0) this.demigodEmpowerTimer -= dt;
     if (this.skyWindBuffTimer > 0) this.skyWindBuffTimer -= dt;
     if (this.chronomancerRewindCooldown > 0) this.chronomancerRewindCooldown -= dt;
+    if (this.abyssalPactTimer > 0) this.abyssalPactTimer = Math.max(0, this.abyssalPactTimer - dt);
+    for (const [eid, rem] of this.satelliteHitCooldowns.entries()) {
+      if (rem - dt <= 0) this.satelliteHitCooldowns.delete(eid);
+      else this.satelliteHitCooldowns.set(eid, rem - dt);
+    }
 
     // Artificer automatic turret deployment
     if (this.selectedClass === 'artificer') {
@@ -1817,7 +2051,7 @@ export class GameEngine {
     if (berserkerStep.triggeredNow) {
       sound.playPowerup();
       this.triggerCameraShake(7);
-      this.onAchievementMetric?.({ berserker_triggers: { add: 1 } });
+      this.emitAchievementMetric({ berserker_triggers: { add: 1 } });
       this.floatingTexts.push({
         id: this.nextTextId++,
         x: this.player.x,
@@ -1899,18 +2133,16 @@ export class GameEngine {
     if (isMoving) {
       this.player.facingAngle = Math.atan2(my, mx);
       if (Math.random() < 0.25) {
-        this.particles.push({
-          x: this.player.x + (Math.random() * 8 - 4),
-          y: this.player.y + (Math.random() * 8 - 4),
-          vx: -mx * 12,
-          vy: -my * 12,
-          size: 3 + Math.random() * 2,
-          color: this.berserkerState.activeTimer > 0 ? '#ef4444' : '#1e293b',
-          alpha: 0.6,
-          life: 0.3,
-          maxLife: 0.3,
-          shape: 'smoke',
-        });
+        this.particleSystem.emit(
+          this.player.x + (Math.random() * 8 - 4),
+          this.player.y + (Math.random() * 8 - 4),
+          -mx * 12,
+          -my * 12,
+          3 + Math.random() * 2,
+          this.berserkerState.activeTimer > 0 ? '#ef4444' : '#334155',
+          0.3,
+          'smoke'
+        );
       }
     }
 
@@ -1983,6 +2215,38 @@ export class GameEngine {
     }
   }
 
+  private syncChaosWaveSurge() {
+    const arena = INFINITE_ARENAS[this.selectedArenaId] || INFINITE_ARENAS.basalt_ruins;
+    const interval = arena.chaosScalingIntervalWaves || 0;
+    if (this.selectedArenaId !== 'chaos' || interval <= 0) return;
+
+    const targetStage = Math.floor(this.currentWave / interval);
+    while (this.chaosSurgeStage < targetStage) {
+      this.chaosSurgeStage += 1;
+      const factor = rollChaosWaveHpFactor(this.chaosRng, this.chaosSurgeStage);
+      this.chaosLastRolledFactor = factor;
+      this.chaosEnemyHpMultiplier = Math.round(this.chaosEnemyHpMultiplier * factor * 1000) / 1000;
+      for (const enemy of this.enemies) {
+        if (enemy.hp > 0 && !enemy.isDying) {
+          applyChaosWaveHpScalingToEnemy(enemy, factor, this.chaosSurgeStage);
+        }
+      }
+      sound.playFusionChime();
+      this.triggerCameraShake(8);
+      this.floatingTexts.push({
+        id: this.nextTextId++,
+        x: this.player.x,
+        y: this.player.y - 54,
+        text: `SURTO CHAOS W${this.currentWave}: HP x${this.chaosEnemyHpMultiplier.toFixed(2)} (+${Math.round((factor - 1) * 100)}%)!`,
+        type: 'alert',
+        color: '#c084fc',
+        alpha: 1,
+        vy: -36,
+        life: 2.6,
+      });
+    }
+  }
+
   private updateWavesAndEvents(dt: number) {
     const activeBoss = this.getActiveBoss();
 
@@ -2016,7 +2280,7 @@ export class GameEngine {
         this.spawnChest(this.player.x + 55, this.player.y - 35, finishedEvent.rewardChestTier);
         if (finishedEvent.isHighLevel) {
           this.deathWavesSurvived += 1;
-          this.onAchievementMetric?.({ death_waves_survived: { add: 1 } });
+          this.emitAchievementMetric({ death_waves_survived: { add: 1 } });
         }
         sound.playFusionChime();
         this.floatingTexts.push({
@@ -2041,8 +2305,15 @@ export class GameEngine {
       if (this.waveTimer <= 0) {
         this.currentWave += 1;
         this.waveTimer = WAVE_DURATION_SECONDS;
+        this.syncChaosWaveSurge();
+        this.marketServiceUsesThisWave = {
+          heal_potion: 0,
+          shield_temper: 0,
+          abyssal_pact: 0,
+          purify_elixir: 0,
+        };
         this.recomputePlayerStats();
-        this.onAchievementMetric?.({
+        this.emitAchievementMetric({
           best_wave: { max: this.currentWave },
           best_survival_seconds: { max: Math.floor(this.runTime) },
         });
@@ -2105,6 +2376,9 @@ export class GameEngine {
     }
     if (this.demigodEmpowerTimer > 0) {
       mult += 0.30;
+    }
+    if (this.abyssalPactTimer > 0) {
+      mult += 0.18;
     }
     return mult;
   }
@@ -2176,6 +2450,19 @@ export class GameEngine {
       },
       isGamepad: this.isGamepadConnected,
       inventoryCount: this.inventory.length,
+      collectionsVersion: this.collectionsVersion,
+      sandboxTainted: this.isSandboxTainted,
+      marketServiceUses: { ...this.marketServiceUsesThisWave },
+      arenaId: this.selectedArenaId,
+      chaos: {
+        active: this.selectedArenaId === 'chaos',
+        seed: this.chaosSeed,
+        enemyHpMultiplier: this.chaosEnemyHpMultiplier,
+        lastRolledFactor: this.chaosLastRolledFactor,
+        surgeStage: this.chaosSurgeStage,
+        nextSurgeWave: (this.chaosSurgeStage + 1) * CHAOS_SURGE_WAVE_INTERVAL,
+        baseStatsMultiplier: INFINITE_ARENAS[this.selectedArenaId]?.doubleBaseStats ? 2 : 1,
+      },
     });
   }
 
@@ -2248,12 +2535,27 @@ export class GameEngine {
 
           this.spatialHash.queryRadius(ox, oy, orbRadius, (enemy) => {
             if (enemy.hp <= 0) return;
-            const { damage, isCrit } = calculateDamage(def.baseDamage, this.stats, spell.level);
+            // Enforce orbital per-target hit cooldown (prevents 60Hz frame-stacking DPS)
+            if ((this.satelliteHitCooldowns.get(enemy.id) || 0) > 0) return;
+            this.satelliteHitCooldowns.set(enemy.id, 0.24);
+
+            const preCrit = calculatePreCritSpellDamage(def.baseDamage, this.stats, spell.level);
+            const { damage, isCrit } = this.rollPreCritDamage(preCrit);
             this.damageEnemy(enemy, damage, isCrit, ox, oy, 80, spell.id);
 
             if (spell.id === 'solar_core') {
-              this.createExplosion(ox, oy, 40 * this.getSpellSizeMult(spell), damage * 0.7, '#f97316', '#ef4444', spell.id);
-              this.applyBurn(enemy, 3.0, damage * 0.3);
+              this.createExplosion(
+                ox,
+                oy,
+                40 * this.getSpellSizeMult(spell),
+                preCrit * 0.65,
+                '#f97316',
+                '#ef4444',
+                spell.id,
+                false,
+                enemy.id
+              );
+              this.applyBurn(enemy, 3.0, preCrit * 0.3);
               sound.playFireball();
             }
           });
@@ -2316,7 +2618,8 @@ export class GameEngine {
           const cluster = this.getDensestCluster(this.player.x, this.player.y, 600);
           const angle = Math.atan2(cluster.y - this.player.y, cluster.x - this.player.x) + (i - (count - 1) / 2) * 0.25;
           const speed = 380 * speedMult;
-          const { damage, isCrit } = calculateDamage(def.baseDamage, this.stats, spell.level);
+          const preCrit = calculatePreCritSpellDamage(def.baseDamage, this.stats, spell.level);
+          const { damage, isCrit } = this.rollPreCritDamage(preCrit);
 
           this.playerProjectiles.push({
             x: this.player.x,
@@ -2325,6 +2628,7 @@ export class GameEngine {
             vy: Math.sin(angle) * speed,
             radius: 12 * sizeMult,
             damage,
+            preCritDamage: preCrit,
             isCrit,
             pierce: 1,
             life: 2.0,
@@ -2348,7 +2652,8 @@ export class GameEngine {
             ? Math.atan2(target.y - this.player.y, target.x - this.player.x) + (i - 1) * 0.25
             : this.player.facingAngle + (i - 1) * 0.25;
           const speed = 440 * speedMult;
-          const { damage, isCrit } = calculateDamage(def.baseDamage, this.stats, spell.level);
+          const preCrit = calculatePreCritSpellDamage(def.baseDamage, this.stats, spell.level);
+          const { damage, isCrit } = this.rollPreCritDamage(preCrit);
 
           this.playerProjectiles.push({
             x: this.player.x,
@@ -2357,6 +2662,7 @@ export class GameEngine {
             vy: Math.sin(angle) * speed,
             radius: 20 * sizeMult,
             damage,
+            preCritDamage: preCrit,
             isCrit,
             pierce: 1,
             life: 2.2,
@@ -2417,14 +2723,14 @@ export class GameEngine {
           const tx = target.x + (Math.random() * 40 - 20);
           const ty = target.y + (Math.random() * 40 - 20);
           const blastR = def.baseSize * sizeMult;
-          const { damage } = calculateDamage(def.baseDamage, this.stats, spell.level);
+          const preCritDmg = calculatePreCritSpellDamage(def.baseDamage, this.stats, spell.level);
 
-          this.createExplosion(tx, ty, blastR, damage, isWar && i % 2 === 0 ? '#38bdf8' : '#ef4444', '#f97316', spell.id);
+          this.createExplosion(tx, ty, blastR, preCritDmg, isWar && i % 2 === 0 ? '#38bdf8' : '#ef4444', '#f97316', spell.id);
           sound.playFireball();
           this.spatialHash.queryRadius(tx, ty, blastR, (e) => {
             if (e.hp <= 0) return;
             if (isWar && i % 2 === 0) this.applyFreeze(e, 2.5);
-            else this.applyBurn(e, 4.0, damage * 0.35);
+            else this.applyBurn(e, 4.0, preCritDmg * 0.35);
           });
         }
         this.triggerCameraShake(8);
@@ -2435,13 +2741,13 @@ export class GameEngine {
       case 'winter_storm': {
         const isWinter = spell.id === 'winter_storm';
         const count = (isWinter ? 8 : (def.baseCount || 6) + Math.floor(spell.level / 2)) + extraCount;
-        const { damage } = calculateDamage(def.baseDamage, this.stats, spell.level);
+        const preCritDmg = calculatePreCritSpellDamage(def.baseDamage, this.stats, spell.level);
 
         for (let i = 0; i < count; i++) {
           const rx = this.player.x + (Math.random() * 600 - 300);
           const ry = this.player.y + (Math.random() * 600 - 300);
           const blastR = def.baseSize * sizeMult;
-          this.createExplosion(rx, ry, blastR, damage, '#7dd3fc', '#ffffff', spell.id);
+          this.createExplosion(rx, ry, blastR, preCritDmg, '#7dd3fc', '#ffffff', spell.id);
           this.spatialHash.queryRadius(rx, ry, blastR, (e) => {
             if (e.hp <= 0) return;
             this.applyFreeze(e, isWinter ? 3.0 : 1.8);
@@ -2461,7 +2767,7 @@ export class GameEngine {
           x: this.player.x,
           y: this.player.y,
           radius: (def.baseSize || 40) * 3 * sizeMult,
-          damage: calculateDamage(def.baseDamage, this.stats, spell.level).damage,
+          damage: calculatePreCritSpellDamage(def.baseDamage, this.stats, spell.level),
           life: (def.baseDuration || 1.8) * this.stats.durationMultiplier,
           maxLife: (def.baseDuration || 1.8) * this.stats.durationMultiplier,
           color: def.color,
@@ -2506,14 +2812,14 @@ export class GameEngine {
         const target = this.getClosestEnemy(this.player.x, this.player.y, 450);
         const spawnX = target ? target.x : this.player.x + (Math.random() * 80 - 40);
         const spawnY = target ? target.y : this.player.y + (Math.random() * 80 - 40);
-        const { damage } = calculateDamage(def.baseDamage, this.stats, spell.level);
+        const preCritDmg = calculatePreCritSpellDamage(def.baseDamage, this.stats, spell.level);
 
         this.activeZones.push({
           spellId: spell.id,
           x: spawnX,
           y: spawnY,
           radius: def.baseSize * sizeMult,
-          damage,
+          damage: preCritDmg,
           life: (def.baseDuration || 4.5) * this.stats.durationMultiplier,
           maxLife: (def.baseDuration || 4.5) * this.stats.durationMultiplier,
           color: def.color,
@@ -2539,9 +2845,9 @@ export class GameEngine {
           const tx = target ? target.x : this.player.x + (Math.random() * 400 - 200);
           const ty = target ? target.y : this.player.y + (Math.random() * 400 - 200);
           this.createLightningStrike(tx, ty - 450, tx, ty, '#facc15');
-          const { damage } = calculateDamage(def.baseDamage, this.stats, spell.level);
-          this.createExplosion(tx, ty, def.baseSize * sizeMult, damage, '#facc15', '#ffffff', spell.id);
-          if (target) this.applyShock(target, 1.2, damage * 0.3);
+          const preCritDmg = calculatePreCritSpellDamage(def.baseDamage, this.stats, spell.level);
+          this.createExplosion(tx, ty, def.baseSize * sizeMult, preCritDmg, '#facc15', '#ffffff', spell.id);
+          if (target) this.applyShock(target, 1.2, preCritDmg * 0.3);
         }
         sound.playLightning();
         this.triggerCameraShake(5);
@@ -2643,13 +2949,13 @@ export class GameEngine {
 
       case 'magic_circle': {
         const radius = def.baseSize * sizeMult;
-        const { damage } = calculateDamage(def.baseDamage, this.stats, spell.level);
+        const preCritDmg = calculatePreCritSpellDamage(def.baseDamage, this.stats, spell.level);
         this.activeZones.push({
           spellId: spell.id,
           x: this.player.x,
           y: this.player.y,
           radius,
-          damage,
+          damage: preCritDmg,
           life: (def.baseDuration || 3.5) * this.stats.durationMultiplier,
           maxLife: (def.baseDuration || 3.5) * this.stats.durationMultiplier,
           color: '#eab308',
@@ -2722,13 +3028,13 @@ export class GameEngine {
       // --- 6 NEW EXPANSION BASE SPELLS ---
       case 'gravity_well': {
         const cluster = this.getDensestCluster(this.player.x, this.player.y, 480);
-        const { damage } = calculateDamage(def.baseDamage, this.stats, spell.level);
+        const preCritDmg = calculatePreCritSpellDamage(def.baseDamage, this.stats, spell.level);
         this.activeZones.push({
           spellId: 'gravity_well',
           x: cluster.x,
           y: cluster.y,
           radius: def.baseSize * sizeMult,
-          damage,
+          damage: preCritDmg,
           life: (def.baseDuration || 3.2) * this.stats.durationMultiplier,
           maxLife: (def.baseDuration || 3.2) * this.stats.durationMultiplier,
           color: '#a855f7',
@@ -2774,13 +3080,13 @@ export class GameEngine {
 
       case 'permafrost_field': {
         const cluster = this.getDensestCluster(this.player.x, this.player.y, 440);
-        const { damage } = calculateDamage(def.baseDamage, this.stats, spell.level);
+        const preCritDmg = calculatePreCritSpellDamage(def.baseDamage, this.stats, spell.level);
         this.activeZones.push({
           spellId: 'permafrost_field',
           x: cluster.x,
           y: cluster.y,
           radius: def.baseSize * sizeMult,
-          damage,
+          damage: preCritDmg,
           life: (def.baseDuration || 4.0) * this.stats.durationMultiplier,
           maxLife: (def.baseDuration || 4.0) * this.stats.durationMultiplier,
           color: '#7dd3fc',
@@ -2836,7 +3142,7 @@ export class GameEngine {
       case 'chronos_rift': {
         const count = (def.baseCount || 2) + Math.floor(spell.level / 3) + extraCount;
         const targets = this.getClosestEnemies(this.player.x, this.player.y, 460, count);
-        const { damage } = calculateDamage(def.baseDamage, this.stats, spell.level);
+        const preCritDmg = calculatePreCritSpellDamage(def.baseDamage, this.stats, spell.level);
         for (let i = 0; i < count; i++) {
           const t = targets[i];
           const tx = t ? t.x : this.player.x + (Math.random() * 300 - 150);
@@ -2846,7 +3152,7 @@ export class GameEngine {
             x: tx,
             y: ty,
             radius: def.baseSize * sizeMult,
-            damage,
+            damage: preCritDmg,
             timer: 0.65,
             color: '#67e8f9',
             spellId: 'chronos_rift',
@@ -3116,8 +3422,19 @@ export class GameEngine {
         this.damageEnemy(enemy, p.damage, p.isCrit, p.x, p.y, 70, p.spellId);
 
         if (p.explosionRadius) {
-          this.createExplosion(p.x, p.y, p.explosionRadius, p.damage * 0.8, p.color, p.glowColor, p.spellId);
-          this.applyBurn(enemy, 3.0, p.damage * 0.3);
+          const expBase = p.preCritDamage !== undefined ? p.preCritDamage * 0.72 : p.damage * 0.68;
+          this.createExplosion(
+            p.x,
+            p.y,
+            p.explosionRadius,
+            expBase,
+            p.color,
+            p.glowColor,
+            p.spellId,
+            p.preCritDamage === undefined,
+            enemy.id
+          );
+          this.applyBurn(enemy, 3.0, expBase * 0.3);
           sound.playFireball();
         }
 
@@ -3129,7 +3446,17 @@ export class GameEngine {
         this.playerProjectiles.splice(i, 1);
       } else if (p.life <= 0) {
         if (p.explosionRadius) {
-          this.createExplosion(p.x, p.y, p.explosionRadius, p.damage * 0.8, p.color, p.glowColor, p.spellId);
+          const expBase = p.preCritDamage !== undefined ? p.preCritDamage * 0.72 : p.damage * 0.68;
+          this.createExplosion(
+            p.x,
+            p.y,
+            p.explosionRadius,
+            expBase,
+            p.color,
+            p.glowColor,
+            p.spellId,
+            p.preCritDamage === undefined
+          );
         }
         this.playerProjectiles.splice(i, 1);
       }
@@ -3173,15 +3500,13 @@ export class GameEngine {
             let diff = Math.abs(zone.angle - eAngle);
             if (diff > Math.PI) diff = Math.PI * 2 - diff;
             if (diff <= zone.coneAngle / 2) {
-              const isCrit = Math.random() < this.stats.critRate;
-              const dmg = isCrit ? zone.damage * this.stats.critDamage : zone.damage;
-              this.damageEnemy(enemy, Math.round(dmg), isCrit, zone.x, zone.y, 25, zone.spellId);
-              this.applyBurn(enemy, 3.0, dmg * 0.3);
+              const { damage: dmg, isCrit } = this.rollPreCritDamage(zone.damage);
+              this.damageEnemy(enemy, dmg, isCrit, zone.x, zone.y, 25, zone.spellId);
+              this.applyBurn(enemy, 3.0, zone.damage * 0.3);
             }
           } else {
-            const isCrit = Math.random() < this.stats.critRate;
-            const dmg = isCrit ? zone.damage * this.stats.critDamage : zone.damage;
-            this.damageEnemy(enemy, Math.round(dmg), isCrit, zone.x, zone.y, 20, zone.spellId);
+            const { damage: dmg, isCrit } = this.rollPreCritDamage(zone.damage);
+            this.damageEnemy(enemy, dmg, isCrit, zone.x, zone.y, 20, zone.spellId);
             if (zone.applyFreeze) {
               enemy.slowTimer = Math.max(enemy.slowTimer, 1.5);
               if (Math.random() < 0.25) this.applyFreeze(enemy, 1.4);
@@ -3495,13 +3820,18 @@ export class GameEngine {
     damage: number,
     color: string,
     glowColor: string,
-    spellId?: SpellId
+    spellId?: SpellId,
+    alreadyCritted: boolean = false,
+    skipEnemyId?: number
   ) {
     this.spatialHash.queryRadius(x, y, radius, (enemy) => {
-      if (enemy.hp <= 0) return;
-      const isCrit = Math.random() < this.stats.critRate;
-      const dmg = isCrit ? damage * this.stats.critDamage : damage;
-      this.damageEnemy(enemy, Math.round(dmg), isCrit, x, y, 90, spellId);
+      if (enemy.hp <= 0 || enemy.id === skipEnemyId) return;
+      if (alreadyCritted) {
+        this.damageEnemy(enemy, Math.round(damage), false, x, y, 90, spellId);
+      } else {
+        const { damage: dmg, isCrit } = this.rollPreCritDamage(damage);
+        this.damageEnemy(enemy, dmg, isCrit, x, y, 90, spellId);
+      }
     });
 
     const pCount = Math.min(16, Math.floor(radius / 3));
@@ -3524,16 +3854,42 @@ export class GameEngine {
 
   private updateEnemies(dt: number) {
     const waveProfile = getWaveDifficultyProfile(this.currentWave, BOSS_WAVE_INTERVAL);
+    const arena = INFINITE_ARENAS[this.selectedArenaId] || INFINITE_ARENAS.basalt_ruins;
     const deathBoost = this.activeDeathEvent?.spawnBoostMult || 1.0;
     const bossActive = this.enemies.some((e) => e.tier === 'boss' && e.hp > 0 && !e.isDying);
     const bossThrottle = bossActive ? waveProfile.bossMinionThrottle : 1.0;
 
     this.spawnTimer -= dt * deathBoost * bossThrottle;
-    this.eliteTimer -= dt * (bossActive ? 0.65 : 1.0);
+    this.eliteTimer -= dt * (bossActive ? 0.65 : 1.0) * arena.eliteChanceMult;
     this.surroundTimer -= dt * (bossActive ? 0.55 : 1.0);
 
+    if (arena.hazardKind !== 'none' && arena.hazardInterval > 0) {
+      this.arenaHazardTimer -= dt;
+      if (this.arenaHazardTimer <= 0) {
+        this.arenaHazardTimer = arena.hazardInterval;
+        const angle = Math.random() * Math.PI * 2;
+        const distFromPlayer = 125 + Math.random() * 140;
+        const hazardDmg = Math.max(
+          8,
+          Math.round((12 + this.currentWave * 1.9) * arena.hazardDamageScale)
+        );
+        this.hazardZones.push({
+          id: this.nextHazardId++,
+          kind: arena.hazardKind,
+          x: this.player.x + Math.cos(angle) * distFromPlayer,
+          y: this.player.y + Math.sin(angle) * distFromPlayer,
+          radius: arena.hazardKind === 'fire_patch' ? 42 : 46,
+          life: 5.5,
+          maxLife: 5.5,
+          warmupTimer: 1.05,
+          tickTimer: 0.45,
+          damage: hazardDmg,
+        });
+      }
+    }
+
     if (this.spawnTimer <= 0) {
-      this.spawnTimer = waveProfile.spawnInterval;
+      this.spawnTimer = waveProfile.spawnInterval * arena.spawnIntervalMult;
       this.spawnWave(waveProfile);
     }
 
@@ -3702,7 +4058,8 @@ export class GameEngine {
     dt: number,
     waveProfile: ReturnType<typeof getWaveDifficultyProfile>
   ) {
-    const cadence = waveProfile.attackCadenceMultiplier;
+    const arena = INFINITE_ARENAS[this.selectedArenaId] || INFINITE_ARENAS.basalt_ruins;
+    const cadence = waveProfile.attackCadenceMultiplier * arena.attackCadenceMult;
     const projSpeedMult = waveProfile.projectileSpeedMultiplier;
 
     switch (enemy.type) {
@@ -4209,6 +4566,109 @@ export class GameEngine {
         }
         break;
       }
+      // --- 6 ULTRA HARD BOSS TELEGRAPHS ---
+      case 'obsidian_monarch': {
+        if (kind === 'PRIMARY') {
+          [-0.32, 0, 0.32].forEach((off) =>
+            pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred + off, length: 480, width: 28, color: '#e63946' })
+          );
+          pushTelegraph({ type: 'RING', x: boss.x, y: boss.y, radius: 135, color: '#d9a74a' });
+        } else {
+          [0, Math.PI / 4, Math.PI / 2, (3 * Math.PI) / 4].forEach((ang) =>
+            pushTelegraph({
+              type: 'LINE',
+              x: pred.x - Math.cos(ang) * 240,
+              y: pred.y - Math.sin(ang) * 240,
+              angle: ang,
+              length: 480,
+              width: 26,
+              color: '#ff7b54',
+            })
+          );
+          pushTelegraph({ type: 'CIRCLE', x: boss.x, y: boss.y, radius: 145, color: '#e63946' });
+        }
+        break;
+      }
+      case 'void_architect': {
+        if (kind === 'PRIMARY') {
+          [-100, 0, 100].forEach((off) => {
+            pushTelegraph({ type: 'LINE', x: pred.x - 240, y: pred.y + off, angle: 0, length: 480, width: 22, color: '#7b3fe4' });
+            pushTelegraph({ type: 'LINE', x: pred.x + off, y: pred.y - 240, angle: Math.PI / 2, length: 480, width: 22, color: '#38bdf8' });
+          });
+        } else {
+          pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 145, color: '#e879f9', effectOnDetonate: 'black_hole' });
+          pushTelegraph({ type: 'CIRCLE', x: this.player.x, y: this.player.y, radius: 75, color: '#38bdf8' });
+        }
+        break;
+      }
+      case 'scarlet_seraph': {
+        if (kind === 'PRIMARY') {
+          boss.bossDashVx = Math.cos(aimToPred) * 460;
+          boss.bossDashVy = Math.sin(aimToPred) * 460;
+          pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred, length: 420, width: 34, color: '#e11d48' });
+          pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 72, color: '#fda4af' });
+        } else {
+          [-95, 95].forEach((offset) => {
+            const px = pred.x + Math.cos(aimToPlayer + Math.PI / 2) * offset;
+            const py = pred.y + Math.sin(aimToPlayer + Math.PI / 2) * offset;
+            pushTelegraph({ type: 'CIRCLE', x: px, y: py, radius: 88, color: '#e11d48', effectOnDetonate: 'blood_siphon' });
+          });
+          pushTelegraph({ type: 'RING', x: boss.x, y: boss.y, radius: 175, color: '#f59e0b' });
+        }
+        break;
+      }
+      case 'abyssal_leviathan': {
+        if (kind === 'PRIMARY') {
+          [-0.24, 0, 0.24].forEach((off) =>
+            pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred + off, length: 500, width: 30, color: '#06b6d4' })
+          );
+          pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 64, color: '#67e8f9' });
+        } else {
+          pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 125, color: '#06b6d4', effectOnDetonate: 'slow_field' });
+          pushTelegraph({ type: 'RING', x: pred.x, y: pred.y, radius: 165, color: '#ecfeff' });
+        }
+        break;
+      }
+      case 'entropy_weaver': {
+        if (kind === 'PRIMARY') {
+          [-0.45, 0, 0.45].forEach((off) =>
+            pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred + off, length: 490, width: 22, color: '#a855f7' })
+          );
+        } else {
+          pushTelegraph({ type: 'CIRCLE', x: this.player.x, y: this.player.y, radius: 118, color: '#f43f5e', effectOnDetonate: 'slow_field' });
+          pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 108, color: '#d9a74a', effectOnDetonate: 'black_hole' });
+        }
+        break;
+      }
+      case 'eclipse_sovereign': {
+        if (kind === 'PRIMARY') {
+          for (let k = 0; k < 4; k++) {
+            const ang = (Math.PI / 4) * k + (boss.bossPhase === 2 ? Math.PI / 8 : 0);
+            pushTelegraph({
+              type: 'LINE',
+              x: boss.x - Math.cos(ang) * 260,
+              y: boss.y - Math.sin(ang) * 260,
+              angle: ang,
+              length: 520,
+              width: 24,
+              color: '#facc15',
+            });
+          }
+        } else {
+          for (let k = 0; k < 4; k++) {
+            const a = ((Math.PI * 2) / 4) * k + Math.PI / 4;
+            pushTelegraph({
+              type: 'CIRCLE',
+              x: pred.x + Math.cos(a) * 95,
+              y: pred.y + Math.sin(a) * 95,
+              radius: 56,
+              color: '#ea580c',
+            });
+          }
+          pushTelegraph({ type: 'RING', x: boss.x, y: boss.y, radius: 220, color: '#c084fc' });
+        }
+        break;
+      }
     }
     void dt;
   }
@@ -4419,6 +4879,131 @@ export class GameEngine {
           coreColor: '#ffffff',
         });
       }
+    } else if (arch === 'obsidian_monarch') {
+      const count = (kind === 'SPECIAL' ? 10 : 6) + (boss.bossPhase === 2 ? 2 : 0);
+      for (let i = 0; i < count; i++) {
+        const a = aimToPred + ((i / (count - 1)) - 0.5) * 1.15;
+        const spd = 250 * speedScale;
+        this.enemyProjectiles.push({
+          x: boss.x,
+          y: boss.y,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd,
+          radius: 9,
+          damage: baseDmg,
+          life: 2.8,
+          kind: 'ember',
+          color: '#e63946',
+          coreColor: '#fff3b0',
+        });
+      }
+      boss.bossVulnerableTimer = 1.1;
+    } else if (arch === 'void_architect') {
+      const count = kind === 'SPECIAL' ? 8 : 5;
+      for (let i = 0; i < count; i++) {
+        const a = ((Math.PI * 2) / count) * i + aimToPred;
+        const spd = 195 * speedScale;
+        this.enemyProjectiles.push({
+          x: boss.x,
+          y: boss.y,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd,
+          speed: spd,
+          radius: 8,
+          damage: baseDmg,
+          life: 3.1,
+          maxLife: 3.1,
+          kind: 'void',
+          behavior: i % 2 === 0 ? 'homing' : 'accelerate',
+          color: '#7b3fe4',
+          coreColor: '#38bdf8',
+        });
+      }
+    } else if (arch === 'scarlet_seraph') {
+      boss.knockbackX = boss.bossDashVx || 0;
+      boss.knockbackY = boss.bossDashVy || 0;
+      const count = kind === 'SPECIAL' ? 9 : 5;
+      for (let i = 0; i < count; i++) {
+        const a = aimToPred + ((i / (count - 1)) - 0.5) * 0.95;
+        const spd = 240 * speedScale;
+        this.enemyProjectiles.push({
+          x: boss.x,
+          y: boss.y,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd,
+          speed: spd,
+          radius: 8,
+          damage: baseDmg,
+          life: 2.9,
+          maxLife: 2.9,
+          kind: 'blood',
+          behavior: i % 3 === 0 ? 'homing' : 'straight',
+          color: '#e11d48',
+          coreColor: '#fff1f2',
+        });
+      }
+    } else if (arch === 'abyssal_leviathan') {
+      const count = kind === 'SPECIAL' ? 12 : 6;
+      for (let i = 0; i < count; i++) {
+        const a = (kind === 'SPECIAL' ? ((Math.PI * 2) / count) * i : aimToPred + ((i / (count - 1)) - 0.5) * 0.85);
+        const spd = 275 * speedScale;
+        this.enemyProjectiles.push({
+          x: boss.x,
+          y: boss.y,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd,
+          radius: 8,
+          damage: baseDmg,
+          life: 2.7,
+          kind: 'frost',
+          color: '#06b6d4',
+          coreColor: '#ecfeff',
+        });
+      }
+    } else if (arch === 'entropy_weaver') {
+      const count = kind === 'SPECIAL' ? 7 : 4;
+      for (let i = 0; i < count; i++) {
+        const a = aimToPred + ((i / (count - 1)) - 0.5) * 0.9;
+        const spd = 240 * speedScale;
+        this.enemyProjectiles.push({
+          x: boss.x,
+          y: boss.y,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd,
+          speed: spd,
+          radius: 9,
+          damage: baseDmg,
+          life: 2.5,
+          maxLife: 2.5,
+          kind: 'scythe',
+          behavior: i % 2 === 0 ? 'boomerang' : 'accelerate',
+          color: '#a855f7',
+          coreColor: '#f43f5e',
+          sourceEnemyId: boss.id,
+        });
+      }
+    } else if (arch === 'eclipse_sovereign') {
+      const count = (kind === 'SPECIAL' ? 12 : 8) + (boss.bossPhase === 2 ? 4 : 0);
+      for (let i = 0; i < count; i++) {
+        const a = ((Math.PI * 2) / count) * i + aimToPred;
+        const spd = 215 * speedScale;
+        this.enemyProjectiles.push({
+          x: boss.x,
+          y: boss.y,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd,
+          speed: spd,
+          radius: 8,
+          damage: baseDmg,
+          life: 3.1,
+          maxLife: 3.1,
+          kind: i % 2 === 0 ? 'solar' : 'cosmic',
+          behavior: i % 3 === 0 ? 'homing' : 'straight',
+          color: i % 2 === 0 ? '#facc15' : '#c084fc',
+          coreColor: '#ffffff',
+        });
+      }
+      boss.bossVulnerableTimer = 1.0;
     }
   }
 
@@ -4457,7 +5042,7 @@ export class GameEngine {
 
     const phaseMult = (boss.bossPhase || 1) === 2 ? 0.72 : 1.0;
 
-    // 10 Mirror HTML Pantheon Bosses use Predictive Telegraph -> Cast state machine
+    // 10 Mirror HTML + 6 ULTRA HARD Pantheon Bosses use Predictive Telegraph -> Cast state machine
     const isMirrorPantheon =
       boss.bossArchetype === 'wraith' ||
       boss.bossArchetype === 'seraph' ||
@@ -4468,7 +5053,13 @@ export class GameEngine {
       boss.bossArchetype === 'tempest' ||
       boss.bossArchetype === 'bloodlord' ||
       boss.bossArchetype === 'warden' ||
-      boss.bossArchetype === 'chronos';
+      boss.bossArchetype === 'chronos' ||
+      boss.bossArchetype === 'obsidian_monarch' ||
+      boss.bossArchetype === 'void_architect' ||
+      boss.bossArchetype === 'scarlet_seraph' ||
+      boss.bossArchetype === 'abyssal_leviathan' ||
+      boss.bossArchetype === 'entropy_weaver' ||
+      boss.bossArchetype === 'eclipse_sovereign';
 
     if (isMirrorPantheon) {
       const state = boss.bossState || 'WALK';
@@ -4843,6 +5434,17 @@ export class GameEngine {
       finalDamage = Math.max(1, Math.round(finalDamage * 0.75));
     }
 
+    // Dulahan Execution Omen: +15% execution damage vs enemies at or below 35% HP (bounded before boss cap)
+    if (this.selectedClass === 'dulahan' && enemy.hp <= enemy.maxHp * 0.35) {
+      finalDamage = Math.max(1, Math.round(finalDamage * 1.15));
+    }
+
+    // Hard structural ceiling against bosses: no non-admin build can 1-shot a Boss
+    if (enemy.tier === 'boss' && !(this.adminOneHitKill && this.isAdminAuthorizedForGod)) {
+      const maxPerHit = Math.max(120, Math.round(enemy.maxHp * 0.22));
+      finalDamage = Math.min(finalDamage, maxPerHit);
+    }
+
     // Admin QA Sandbox 1-Hit Kill mode (strictly server-verified admin only)
     if (this.adminOneHitKill && this.isAdminAuthorizedForGod) {
       finalDamage = Math.max(finalDamage, enemy.hp + (enemy.shieldHp || 0) + 99999);
@@ -4858,6 +5460,9 @@ export class GameEngine {
     enemy.hp -= finalDamage;
     enemy.hitFlashTimer = 0.08;
     this.totalDamageDealt += finalDamage;
+    if (finalDamage > this.highestSingleHit) {
+      this.highestSingleHit = finalDamage;
+    }
 
     if (spellId || impactElementOverride) {
       this.emitSpellImpactEffect(enemy, spellId, isCrit, impactElementOverride);
@@ -4937,7 +5542,7 @@ export class GameEngine {
       enemy.isDying = true;
       enemy.deathTimer = 0.25;
       this.kills += 1;
-      this.onAchievementMetric?.({ total_kills: { add: 1 } });
+      this.emitAchievementMetric({ total_kills: { add: 1 } });
 
       // Kill healing items (Sanguine Fang / Primordial Heart)
       if (this.stats.killHealAmount > 0) {
@@ -4964,7 +5569,7 @@ export class GameEngine {
               ? 'skeleton_archer'
               : 'skeleton_warrior';
           this.spawnSummonAlly(kind, enemy.x, enemy.y, 26);
-          this.onAchievementMetric?.({ undead_raised: { add: 1 } });
+          this.emitAchievementMetric({ undead_raised: { add: 1 } });
         }
       }
 
@@ -5014,7 +5619,7 @@ export class GameEngine {
 
       if (enemy.tier === 'boss') {
         this.bossesSlain += 1;
-        this.onAchievementMetric?.({
+        this.emitAchievementMetric({
           bosses_slain: { add: 1 },
           ...(enemy.bossArchetype === 'ember_wyrm' ? { ember_wyrm_slain: { add: 1 } } : {}),
         });
@@ -5205,27 +5810,40 @@ export class GameEngine {
     this.gameState = 'gameover';
     document.body.dataset.state = 'gameover';
     sound.stopAmbient();
-    this.onAchievementMetric?.({
+    this.emitAchievementMetric({
       best_wave: { max: this.currentWave },
       best_survival_seconds: { max: Math.floor(this.runTime) },
     });
 
     if (this.onGameOverTrigger) {
+      const classDef = CLASSES[this.selectedClass];
       this.onGameOverTrigger({
+        mode: 'infinite',
         survivedTime: this.runTime,
         enemiesSlain: this.kills,
         bossesSlain: this.bossesSlain,
         waveReached: this.currentWave,
         levelReached: this.player.level,
         chestsOpened: this.chestsOpened,
-        activeSpells: this.activeSpells,
-        fusedSpells: this.fusedSpells,
-        artifacts: this.artifacts,
-        inventory: this.inventory,
+        activeSpells: this.activeSpells.map((s) => ({ ...s, infusions: s.infusions ? [...s.infusions] : undefined })),
+        fusedSpells: [...this.fusedSpells],
+        artifacts: [...this.artifacts],
+        inventory: [...this.inventory],
+        activePassives: this.activePassives.map((p) => ({ ...p })),
+        activeSkill: classDef?.activeSkill
+          ? {
+              id: classDef.activeSkill.id,
+              namePt: classDef.activeSkill.namePt,
+              cooldown: this.activeSkillMaxCooldown,
+            }
+          : undefined,
         totalDamage: this.totalDamageDealt,
+        avgDps: this.runTime > 0 ? Math.round(this.totalDamageDealt / this.runTime) : 0,
+        highestSingleHit: this.highestSingleHit,
         subject: this.selectedSubject,
         characterClass: this.selectedClass,
         deathWavesSurvived: this.deathWavesSurvived,
+        sandboxTainted: this.isSandboxTainted,
       });
     }
   }
@@ -5252,7 +5870,8 @@ export class GameEngine {
       const type = useArenaBias
         ? arena.favoredArchetypes[Math.floor(Math.random() * arena.favoredArchetypes.length)]
         : pool[Math.floor(Math.random() * pool.length)] || 'crawler';
-      const promoteElite = Math.random() < profile.eliteChance * 0.25 && type !== 'goliath';
+      const promoteElite =
+        Math.random() < profile.eliteChance * 0.25 * arena.eliteChanceMult && type !== 'goliath';
       this.spawnEnemyAt(x, y, type, false, false, promoteElite ? 'elite' : undefined);
     }
   }
@@ -5419,16 +6038,25 @@ export class GameEngine {
 
     if (this.enemies.length >= 250) return;
 
+    const arena = INFINITE_ARENAS[this.selectedArenaId] || INFINITE_ARENAS.basalt_ruins;
+    const chaosMult = this.selectedArenaId === 'chaos' ? this.chaosEnemyHpMultiplier : 1.0;
     const tier: EnemyTier = forcedTier || (type === 'goliath' ? 'miniboss' : type === 'elite' ? 'elite' : 'normal');
     const race: EnemyRace = ARCHETYPE_DEFAULT_RACE[type] || 'aberration';
     const powerClass: PowerClass = getDefaultPowerClassForEnemy(tier, this.currentWave);
     const raceDef = RACE_DEFINITIONS[race];
     const powerDef = POWER_CLASSES[powerClass];
-    const combinedArmor = Math.min(0.65, armorRatio + (raceDef?.bonusArmorRatio || 0));
+    const combinedArmor = Math.min(0.68, armorRatio + (raceDef?.bonusArmorRatio || 0) + profile.enemyArmorBonus);
 
-    const hp = Math.round(baseHp * profile.hpMultiplier * (tier === 'elite' ? 2.4 : 1.0) * Math.min(1.35, 0.92 + powerDef.hpFactor * 0.08));
-    const finalDmg = Math.round(damage * profile.damageMultiplier * aggMult);
-    let finalSpeed = speed * profile.speedMultiplier * aggMult;
+    const hp = Math.round(
+      baseHp *
+        profile.hpMultiplier *
+        arena.enemyHpMult *
+        chaosMult *
+        (tier === 'elite' ? 2.4 : 1.0) *
+        Math.min(1.35, 0.92 + powerDef.hpFactor * 0.08)
+    );
+    const finalDmg = Math.round(damage * profile.damageMultiplier * arena.enemyDamageMult * aggMult);
+    let finalSpeed = speed * profile.speedMultiplier * arena.enemySpeedMult * aggMult;
 
     let eliteModifiers: EliteModifier[] | undefined;
     let shieldHp = race === 'frostkin' ? Math.round(hp * 0.25) : 0;
@@ -5439,7 +6067,9 @@ export class GameEngine {
     }
 
     const collisionRadius = EnemyScaleManager.getCollisionRadius(type, tier);
-    const xpValue = isSummonedMinion ? 0 : getEnemyXpReward(type, tier, this.currentWave);
+    const xpValue = isSummonedMinion
+      ? 0
+      : Math.max(1, Math.round(getEnemyXpReward(type, tier, this.currentWave) * arena.xpMultiplier));
 
     this.enemies.push({
       id: this.nextEnemyId++,
@@ -5469,6 +6099,7 @@ export class GameEngine {
       slowTimer: 0,
       burningTimer: 0,
       shockTimer: 0,
+      chaosScaledStage: this.chaosSurgeStage,
       animController: new EnemyAnimationController(type),
     });
   }
@@ -5491,10 +6122,17 @@ export class GameEngine {
     const x = this.player.x + Math.cos(angle) * dist;
     const y = this.player.y + Math.sin(angle) * dist;
 
+    const arena = INFINITE_ARENAS[this.selectedArenaId] || INFINITE_ARENAS.basalt_ruins;
+    const chaosMult = this.selectedArenaId === 'chaos' ? this.chaosEnemyHpMultiplier : 1.0;
     const powerDef = POWER_CLASSES[def.powerClass];
     const raceDef = RACE_DEFINITIONS[def.race];
-    const waveScale = 1 + Math.max(0, this.currentWave / BOSS_WAVE_INTERVAL - 1) * 0.42;
-    const hp = Math.round(def.baseHp * waveScale * (0.88 + powerDef.hpFactor * 0.12));
+    const hp = Math.round(
+      def.baseHp *
+        profile.bossHpScale *
+        arena.bossHpMult *
+        chaosMult *
+        (0.90 + powerDef.hpFactor * 0.14)
+    );
     const collisionRadius = EnemyScaleManager.getCollisionRadius('goliath', 'boss');
 
     this.enemies.push({
@@ -5504,9 +6142,14 @@ export class GameEngine {
       radius: collisionRadius,
       hp,
       maxHp: hp,
-      armorRatio: raceDef?.bonusArmorRatio || 0,
-      speed: def.speed * profile.speedMultiplier,
-      damage: Math.round(def.damage * profile.damageMultiplier),
+      armorRatio: Math.min(0.45, (raceDef?.bonusArmorRatio || 0) + (def.ultraHard ? 0.18 : 0.05)),
+      speed: def.speed * profile.speedMultiplier * arena.enemySpeedMult,
+      damage: Math.round(
+        def.damage *
+          profile.damageMultiplier *
+          arena.bossDamageMult *
+          (def.ultraHard ? 1.18 : 1.0)
+      ),
       type: 'goliath',
       tier: 'boss',
       race: def.race,
@@ -5519,7 +6162,7 @@ export class GameEngine {
       bossState: 'WALK',
       bossStateTimer: 0,
       bossAttacksSinceSpecial: 0,
-      xpValue: getEnemyXpReward('goliath', 'boss', this.currentWave),
+      xpValue: Math.max(1, Math.round(getEnemyXpReward('goliath', 'boss', this.currentWave) * arena.xpMultiplier)),
       color: def.color,
       glowColor: def.glowColor,
       hitFlashTimer: 0,
@@ -5529,6 +6172,7 @@ export class GameEngine {
       slowTimer: 0,
       burningTimer: 0,
       shockTimer: 0,
+      chaosScaledStage: this.chaosSurgeStage,
       animController: new EnemyAnimationController(archetype),
     });
 
@@ -5605,12 +6249,14 @@ export class GameEngine {
   }
 
   private spawnShard(x: number, y: number, value: number) {
+    const arena = INFINITE_ARENAS[this.selectedArenaId] || INFINITE_ARENAS.basalt_ruins;
+    const scaledValue = Math.max(1, Math.round(value * arena.shardMultiplier));
     this.manaOrbs.push({
       id: this.nextOrbId++,
       x,
       y,
       type: 'shard',
-      value,
+      value: scaledValue,
       isShard: true,
       glow: '#c084fc',
       pulseTimer: Math.random() * 6,
@@ -5714,7 +6360,7 @@ export class GameEngine {
           const tier = orb.chestTier || 'common';
           this.chestsOpened += 1;
           if (tier === 'divine') this.divineChestsOpened += 1;
-          this.onAchievementMetric?.({
+          this.emitAchievementMetric({
             total_chests: { add: 1 },
             ...(tier === 'divine' ? { divine_chests_opened: { add: 1 } } : {}),
           });
@@ -5937,13 +6583,25 @@ export class GameEngine {
   }
 
   private renderHazardZones(ctx: CanvasRenderingContext2D) {
+    const halfW = this.canvas.width / 2 / this.cameraZoom + 260;
+    const halfH = this.canvas.height / 2 / this.cameraZoom + 260;
+    const centerX = this.camX + this.canvas.width / 2;
+    const centerY = this.camY + this.canvas.height / 2;
+    const minX = centerX - halfW;
+    const maxX = centerX + halfW;
+    const minY = centerY - halfH;
+    const maxY = centerY + halfH;
+
     for (const t of this.bossTelegraphs) {
+      if (t.x < minX - 240 || t.x > maxX + 240 || t.y < minY - 240 || t.y > maxY + 240) continue;
       this.spellRenderer.drawBossTelegraph(ctx, t);
     }
     for (const hz of this.hazardZones) {
+      if (hz.x < minX || hz.x > maxX || hz.y < minY || hz.y > maxY) continue;
       this.spellRenderer.drawHazardZone(ctx, hz, this.runTime);
     }
     for (const d of this.delayedDetonations) {
+      if (d.x < minX || d.x > maxX || d.y < minY || d.y > maxY) continue;
       const ix = Math.round(d.x);
       const iy = Math.round(d.y);
       const r = Math.round(d.radius);
@@ -5957,7 +6615,17 @@ export class GameEngine {
   }
 
   private renderZones(ctx: CanvasRenderingContext2D) {
+    const halfW = this.canvas.width / 2 / this.cameraZoom + 220;
+    const halfH = this.canvas.height / 2 / this.cameraZoom + 220;
+    const centerX = this.camX + this.canvas.width / 2;
+    const centerY = this.camY + this.canvas.height / 2;
+    const minX = centerX - halfW;
+    const maxX = centerX + halfW;
+    const minY = centerY - halfH;
+    const maxY = centerY + halfH;
+
     for (const zone of this.activeZones) {
+      if (zone.x < minX || zone.x > maxX || zone.y < minY || zone.y > maxY) continue;
       if (zone.isMagicCircle) {
         this.spellRenderer.drawMagicCircle(ctx, zone.x, zone.y, zone.radius, this.runTime);
       } else if (zone.spellId === 'void' || zone.spellId === 'gravity_well') {
@@ -6019,14 +6687,24 @@ export class GameEngine {
       py - 200
     );
 
-    const visibleEnemies: Enemy[] = [];
+    const visibleEnemies = this.visibleEnemiesBuffer;
+    visibleEnemies.length = 0;
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
       if (e.x >= minX && e.x <= maxX && e.y >= minY && e.y <= maxY) {
         visibleEnemies.push(e);
       }
     }
-    visibleEnemies.sort((a, b) => a.y - b.y);
+    // Insertion sort on pooled buffer avoids creating temporary arrays every frame
+    for (let i = 1; i < visibleEnemies.length; i++) {
+      const curr = visibleEnemies[i];
+      let j = i - 1;
+      while (j >= 0 && visibleEnemies[j].y > curr.y) {
+        visibleEnemies[j + 1] = visibleEnemies[j];
+        j--;
+      }
+      visibleEnemies[j + 1] = curr;
+    }
 
     // Draw Summoned Allies (Spirits, Undead Army, Turrets, Clones, Sentinels)
     for (const ally of this.summonedAllies) {
@@ -6121,7 +6799,17 @@ export class GameEngine {
   }
 
   private renderEnemyProjectiles(ctx: CanvasRenderingContext2D) {
+    const halfW = this.canvas.width / 2 / this.cameraZoom + 80;
+    const halfH = this.canvas.height / 2 / this.cameraZoom + 80;
+    const centerX = this.camX + this.canvas.width / 2;
+    const centerY = this.camY + this.canvas.height / 2;
+    const minX = centerX - halfW;
+    const maxX = centerX + halfW;
+    const minY = centerY - halfH;
+    const maxY = centerY + halfH;
+
     for (const ep of this.enemyProjectiles) {
+      if (ep.x < minX || ep.x > maxX || ep.y < minY || ep.y > maxY) continue;
       this.spellRenderer.drawEnemyProjectile(ctx, ep, this.runTime);
     }
   }
@@ -6183,7 +6871,17 @@ export class GameEngine {
   }
 
   private renderProjectiles(ctx: CanvasRenderingContext2D) {
+    const halfW = this.canvas.width / 2 / this.cameraZoom + 90;
+    const halfH = this.canvas.height / 2 / this.cameraZoom + 90;
+    const centerX = this.camX + this.canvas.width / 2;
+    const centerY = this.camY + this.canvas.height / 2;
+    const minX = centerX - halfW;
+    const maxX = centerX + halfW;
+    const minY = centerY - halfH;
+    const maxY = centerY + halfH;
+
     for (const p of this.playerProjectiles) {
+      if (p.x < minX || p.x > maxX || p.y < minY || p.y > maxY) continue;
       this.spellRenderer.drawProjectile(ctx, p.spellId, p.x, p.y, p.vx, p.vy, p.radius, p.color);
     }
 
@@ -6298,21 +6996,20 @@ export class GameEngine {
   }
 
   private spawnScreenFlashBurst(color: string) {
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 36; i++) {
       const a = Math.random() * Math.PI * 2;
-      const s = 100 + Math.random() * 300;
-      this.particles.push({
-        x: this.player.x,
-        y: this.player.y,
-        vx: Math.cos(a) * s,
-        vy: Math.sin(a) * s,
-        size: 5 + Math.random() * 6,
+      const s = 100 + Math.random() * 280;
+      this.particleSystem.emit(
+        this.player.x,
+        this.player.y,
+        Math.cos(a) * s,
+        Math.sin(a) * s,
+        4 + Math.random() * 4,
         color,
-        alpha: 1.0,
-        life: 0.6,
-        maxLife: 0.6,
-        shape: 'spark',
-      });
+        0.55,
+        'spark',
+        color
+      );
     }
   }
 

@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 
-import { DUNGEON_ARCHETYPE_LIST, CLASS_EVOLUTIONS } from './archetypes.ts';
+import {
+  DUNGEON_ARCHETYPE_LIST,
+  DUNGEON_ARCHETYPES,
+  CLASS_EVOLUTIONS,
+} from './archetypes.ts';
 import {
   GEAR_CATALOG,
   RELIC_CATALOG,
@@ -25,13 +29,23 @@ import { generateDungeonMap, validateDungeonMap } from './generator.ts';
 import { DungeonSimulation } from './simulation.ts';
 import { recordDungeonRunResult, createEmptyDungeonSave } from './save.ts';
 import { CoopDungeonManager } from '../../server/coopManager.ts';
+import { CLASSES } from '../subjects.ts';
 
-describe('Dungeon Expedition — Classes, Evolutions, Synergies & Map Graph', () => {
-  it('defines 5 distinct base archetypes and 10 evolutions (2 per class)', () => {
-    assert.equal(DUNGEON_ARCHETYPE_LIST.length, 5);
-    assert.equal(Object.keys(CLASS_EVOLUTIONS).length, 10);
+describe('Dungeon Expedition — 18 Real Classes, 36 Evolutions, Synergies & Map Graph', () => {
+  it('exclusively uses the 18 public CLASSES (excluding god_of_guardians) with 2 evolutions per class', () => {
+    const publicClassIds = Object.keys(CLASSES).filter((id) => id !== 'god_of_guardians');
+    assert.equal(DUNGEON_ARCHETYPE_LIST.length, 18);
+    assert.equal(DUNGEON_ARCHETYPE_LIST.length, publicClassIds.length);
+    assert.equal(Object.keys(CLASS_EVOLUTIONS).length, 36);
+    assert.equal('god_of_guardians' in DUNGEON_ARCHETYPES, false);
+
+    for (const removedId of ['warrior', 'mage', 'archer', 'assassin', 'cleric']) {
+      assert.equal(removedId in DUNGEON_ARCHETYPES, false, `Legacy class ${removedId} must not exist`);
+    }
+
     for (const arch of DUNGEON_ARCHETYPE_LIST) {
       assert.equal(arch.evolutions.length, 2);
+      assert.ok(WEAPON_CATALOG[arch.starterWeaponId], `Valid starter weapon for ${arch.id}`);
       for (const evoId of arch.evolutions) {
         assert.equal(CLASS_EVOLUTIONS[evoId].baseClass, arch.id);
       }
@@ -49,9 +63,9 @@ describe('Dungeon Expedition — Classes, Evolutions, Synergies & Map Graph', ()
     }
   });
 
-  it('activates real mechanical tag synergies when tags align', () => {
+  it('activates real mechanical tag synergies when tags align for real classes', () => {
     const tags = collectPlayerTags(
-      'assassin',
+      'riftwalker',
       null,
       WEAPON_CATALOG.wp_viper_stilettos,
       { gloves: GEAR_CATALOG.gr_crimson_gauntlets },
@@ -65,14 +79,14 @@ describe('Dungeon Expedition — Classes, Evolutions, Synergies & Map Graph', ()
   });
 });
 
-describe('Dungeon Expedition — Power Evaluator, Frozen Scaling & Ascension Sacrifice', () => {
-  it('freezes boss difficulty on room entry and scales fairly for solo vs co-op', () => {
+describe('Dungeon Expedition — Power Evaluator, Equipment/Co-op Scaling & Ascension Sacrifice', () => {
+  it('freezes boss difficulty on room entry and scales with party count and accumulated gear power', () => {
     const simSolo = new DungeonSimulation({
       runId: 'test_solo',
       sessionMode: 'solo',
       regionId: 'buried_catacombs',
       difficulty: 'normal',
-      players: [{ id: 'p1', name: 'Solo', subjectId: 'human', archetypeId: 'warrior' }],
+      players: [{ id: 'p1', name: 'Solo', subjectId: 'human', archetypeId: 'wizard' }],
       seed: 42,
     });
 
@@ -82,9 +96,9 @@ describe('Dungeon Expedition — Power Evaluator, Frozen Scaling & Ascension Sac
       regionId: 'buried_catacombs',
       difficulty: 'normal',
       players: [
-        { id: 'p1', name: 'Warrior', subjectId: 'human', archetypeId: 'warrior' },
-        { id: 'p2', name: 'Cleric', subjectId: 'elf', archetypeId: 'cleric' },
-        { id: 'p3', name: 'Archer', subjectId: 'spirit', archetypeId: 'archer' },
+        { id: 'p1', name: 'Demigod', subjectId: 'human', archetypeId: 'demigod' },
+        { id: 'p2', name: 'Bishop', subjectId: 'elf', archetypeId: 'bishop' },
+        { id: 'p3', name: 'Artificer', subjectId: 'spirit', archetypeId: 'artificer' },
       ],
       seed: 42,
     });
@@ -98,7 +112,7 @@ describe('Dungeon Expedition — Power Evaluator, Frozen Scaling & Ascension Sac
       players: simSolo.state.players,
       elapsedTime: 100,
     });
-    const coopScale = freezeEncounterDifficulty({
+    const coopScaleBase = freezeEncounterDifficulty({
       roomId: 'r_5_1',
       roomType: 'boss',
       depth: 5,
@@ -108,9 +122,24 @@ describe('Dungeon Expedition — Power Evaluator, Frozen Scaling & Ascension Sac
       elapsedTime: 100,
     });
 
-    assert.ok(coopScale.hpMultiplier > soloScale.hpMultiplier);
-    // Sub-linear co-op scaling: 3 players should not multiply HP by 3.0x
-    assert.ok(coopScale.hpMultiplier < soloScale.hpMultiplier * 2.5);
+    // Equip high-tier gear & relics on party and verify difficulty reacts to accumulated gear power
+    equipWeapon(simCoop.state.players[0], WEAPON_CATALOG.wp_abyssal_grimoire);
+    addRelic(simCoop.state.players[0], RELIC_CATALOG.rl_phoenix_cinder);
+    equipGear(simCoop.state.players[1], GEAR_CATALOG.gr_pyre_vestments);
+
+    const coopScaleGeared = freezeEncounterDifficulty({
+      roomId: 'r_5_1',
+      roomType: 'boss',
+      depth: 5,
+      regionId: 'buried_catacombs',
+      difficulty: 'normal',
+      players: simCoop.state.players,
+      elapsedTime: 100,
+    });
+
+    assert.ok(coopScaleBase.hpMultiplier > soloScale.hpMultiplier);
+    assert.ok(coopScaleBase.hpMultiplier < soloScale.hpMultiplier * 2.5);
+    assert.ok(coopScaleGeared.hpMultiplier > coopScaleBase.hpMultiplier);
   });
 
   it('requires level + tribute for Ascension and sacrifices temporary items while keeping level/permanent data', () => {
@@ -119,17 +148,15 @@ describe('Dungeon Expedition — Power Evaluator, Frozen Scaling & Ascension Sac
       sessionMode: 'solo',
       regionId: 'abyssal_forge',
       difficulty: 'normal',
-      players: [{ id: 'p1', name: 'Mage', subjectId: 'scholar', archetypeId: 'mage' }],
+      players: [{ id: 'p1', name: 'Pyro', subjectId: 'scholar', archetypeId: 'pyromancer' }],
       seed: 77,
     });
     const player = sim.state.players[0];
 
-    // Equip extra temporary weapon, gear, relic before ascension
     equipWeapon(player, WEAPON_CATALOG.wp_abyssal_grimoire);
     equipGear(player, GEAR_CATALOG.gr_pyre_vestments);
     addRelic(player, RELIC_CATALOG.rl_phoenix_cinder);
 
-    // Fails when level < 4 or tribute == 0
     assert.equal(buildAscensionComparisons(player).length, 0);
 
     player.level = 5;
@@ -143,21 +170,21 @@ describe('Dungeon Expedition — Power Evaluator, Frozen Scaling & Ascension Sac
     const powerBefore = evaluatePlayerPower(player).totalScore;
     assert.ok(powerBefore > 100);
 
-    const res = applyAscensionSacrifice(player, 'archmage');
+    const chosenEvo = DUNGEON_ARCHETYPES.pyromancer.evolutions[0];
+    const otherEvo = DUNGEON_ARCHETYPES.pyromancer.evolutions[1];
+    const res = applyAscensionSacrifice(player, chosenEvo);
     assert.equal(res.ok, true);
-    assert.equal(player.evolutionId, 'archmage');
+    assert.equal(player.evolutionId, chosenEvo);
     assert.equal(player.weapon, null);
     assert.equal(Object.keys(player.gear).length, 0);
     assert.equal(player.relics.length, 0);
     assert.equal(player.level, 5);
 
-    // Cannot ascend a second time
-    const secondTry = applyAscensionSacrifice(player, 'warlock');
+    const secondTry = applyAscensionSacrifice(player, otherEvo);
     assert.equal(secondTry.ok, false);
 
-    // Permanent save records evolution discovery
     const save = recordDungeonRunResult(createEmptyDungeonSave(), sim.state, 'p1');
-    assert.ok(save.discoveredEvolutions.includes('archmage'));
+    assert.ok(save.discoveredEvolutions.includes(chosenEvo));
   });
 
   it('generates class-tailored level-up and chest options without duplicate cards', () => {
@@ -166,7 +193,7 @@ describe('Dungeon Expedition — Power Evaluator, Frozen Scaling & Ascension Sac
       sessionMode: 'solo',
       regionId: 'fungal_forest',
       difficulty: 'normal',
-      players: [{ id: 'p1', name: 'Archer', subjectId: 'elf', archetypeId: 'archer' }],
+      players: [{ id: 'p1', name: 'Sky', subjectId: 'elf', archetypeId: 'sky' }],
       seed: 99,
     });
     const p = sim.state.players[0];
@@ -178,7 +205,7 @@ describe('Dungeon Expedition — Power Evaluator, Frozen Scaling & Ascension Sac
     assert.equal(chestOpts.length, 3);
     const wpOpt = chestOpts.find((c) => c.kind === 'weapon');
     if (wpOpt?.weapon) {
-      assert.ok(wpOpt.weapon.compatibleClasses.includes('archer'));
+      assert.ok(wpOpt.weapon.compatibleClasses.includes('sky'));
     }
   });
 });
@@ -191,19 +218,17 @@ describe('Dungeon Expedition — Combat, Co-op Revive, Individual Chests & Real 
       regionId: 'buried_catacombs',
       difficulty: 'normal',
       players: [
-        { id: 'p1', name: 'Pal', subjectId: 'human', archetypeId: 'warrior' },
-        { id: 'p2', name: 'Cleric', subjectId: 'seraph_vessel', archetypeId: 'cleric' },
+        { id: 'p1', name: 'Demigod', subjectId: 'human', archetypeId: 'demigod' },
+        { id: 'p2', name: 'Bishop', subjectId: 'seraph_vessel', archetypeId: 'bishop' },
       ],
       seed: 11,
     });
 
-    // Enter combat room r_1_0
     const entered = sim.enterRoom('r_1_0');
     assert.equal(entered, true);
     assert.ok(sim.state.enemies.length >= 4);
     assert.equal(sim.state.roomCleared, false);
 
-    // Down p1 and verify p2 standing near revives p1
     const p1 = sim.state.players[0];
     const p2 = sim.state.players[1];
     p1.downed = true;
@@ -216,7 +241,6 @@ describe('Dungeon Expedition — Combat, Co-op Revive, Individual Chests & Real 
     assert.equal(p1.dead, false);
     assert.ok(p2.revivesDone >= 1);
 
-    // Clear enemies and verify reward chest grants independent choices to both p1 and p2
     sim.state.enemies = [];
     sim.step(0.05);
     assert.equal(sim.state.roomCleared, true);
@@ -289,9 +313,9 @@ describe('Dungeon Expedition — Combat, Co-op Revive, Individual Chests & Real 
       host.ws.send(
         JSON.stringify({
           type: 'create_room',
-          name: 'HostHero',
+          name: 'HostWizard',
           subjectId: 'human',
-          archetypeId: 'warrior',
+          archetypeId: 'wizard',
           regionId: 'buried_catacombs',
           difficulty: 'normal',
         })
@@ -305,9 +329,9 @@ describe('Dungeon Expedition — Combat, Co-op Revive, Individual Chests & Real 
         JSON.stringify({
           type: 'join_room',
           roomCode,
-          name: 'GuestMage',
+          name: 'GuestLich',
           subjectId: 'elf',
-          archetypeId: 'mage',
+          archetypeId: 'lich',
         })
       );
 
@@ -329,7 +353,6 @@ describe('Dungeon Expedition — Combat, Co-op Revive, Individual Chests & Real 
       const snap = snapMsg.snapshot as { players: Array<{ name: string }> };
       assert.equal(snap.players.length, 2);
 
-      // Reconnect test using reconnectToken
       guest.ws.close();
       await new Promise((r) => setTimeout(r, 40));
       const guestRejoined = await connectClient();
@@ -351,3 +374,75 @@ describe('Dungeon Expedition — Combat, Co-op Revive, Individual Chests & Real 
     }
   });
 });
+
+describe('Dungeon Expedition — Exclusive Sprites, Bestiary Pool Integration & Simulation Velocity', () => {
+  it('assigns valid spriteKeys including all 6 exclusive Dungeon sprites and mixed bestiary archetypes', async () => {
+    const { DUNGEON_ENEMIES, FACTION_POOLS } = await import('./bestiary.ts');
+
+    const allTemplates = Object.values(DUNGEON_ENEMIES);
+    assert.ok(allTemplates.length >= 25);
+    for (const tpl of allTemplates) {
+      assert.ok(tpl.spriteKey && tpl.spriteKey.length > 0, `Template ${tpl.id} must define spriteKey`);
+    }
+
+    const assignedKeys = new Set(allTemplates.map((t) => t.spriteKey));
+    for (const exclusive of [
+      'ossuary_sentinel',
+      'malakor_buried_king',
+      'slag_automaton',
+      'vulkar_forge_architect',
+      'mycelial_stalker',
+      'sporath_mycelia_mother',
+    ]) {
+      assert.ok(assignedKeys.has(exclusive), `Missing exclusive Dungeon spriteKey ${exclusive}`);
+    }
+
+    // Verify FACTION_POOLS reference valid DUNGEON_ENEMIES templates across all 3 regions
+    for (const regionId of ['buried_catacombs', 'abyssal_forge', 'fungal_forest'] as const) {
+      const pool = FACTION_POOLS[regionId];
+      assert.ok(DUNGEON_ENEMIES[pool.boss], `Valid boss template for ${regionId}`);
+      assert.ok(DUNGEON_ENEMIES[pool.miniboss], `Valid miniboss template for ${regionId}`);
+      assert.ok(pool.standard.length >= 7, `Rich standard encounter variety for ${regionId}`);
+      for (const tid of pool.standard) {
+        assert.ok(DUNGEON_ENEMIES[tid], `Missing template ${tid} in ${regionId}`);
+      }
+    }
+  });
+
+  it('spawns enemies with spriteKey, tracks vx/vy movement, and provides Portuguese class names for every archetype', () => {
+    for (const arch of DUNGEON_ARCHETYPE_LIST) {
+      assert.ok(arch.namePt && arch.namePt.trim().length > 0);
+      assert.notEqual(arch.namePt, 'Viajante');
+      assert.notEqual(arch.namePt, 'Herói');
+    }
+
+    const sim = new DungeonSimulation({
+      runId: 'test_sprites_vel',
+      sessionMode: 'solo',
+      regionId: 'abyssal_forge',
+      difficulty: 'normal',
+      players: [
+        {
+          id: 'p1',
+          name: DUNGEON_ARCHETYPES.chronomancer.namePt,
+          subjectId: 'human',
+          archetypeId: 'chronomancer',
+        },
+      ],
+      seed: 105,
+    });
+
+    assert.equal(sim.state.players[0].name, DUNGEON_ARCHETYPES.chronomancer.namePt);
+    assert.equal(sim.enterRoom('r_1_0'), true);
+    assert.ok(sim.state.enemies.length >= 4);
+    assert.ok(sim.state.enemies.every((e) => typeof e.spriteKey === 'string' && e.spriteKey.length > 0));
+
+    sim.step(0.1);
+    sim.step(0.1);
+    assert.ok(
+      sim.state.enemies.some((e) => Math.abs(e.vx) > 0 || Math.abs(e.vy) > 0),
+      'At least one moving enemy should update vx/vy for sprite orientation'
+    );
+  });
+});
+

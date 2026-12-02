@@ -1,11 +1,12 @@
 import React from 'react';
-import { Volume2, VolumeX, ShieldCheck, LogIn, LogOut } from 'lucide-react';
+import { Volume2, VolumeX, ShieldCheck, LogIn, LogOut, Trophy, AlertTriangle } from 'lucide-react';
 import { sound } from '../game/audio';
 import { SubjectId, ClassId } from '../game/types';
 import { SUBJECTS, CLASSES } from '../game/subjects';
 import { PixelCharacterPortrait } from './PixelCharacterPortrait';
 import { Compass } from 'lucide-react';
 import { INFINITE_ARENA_LIST, InfiniteArenaId } from '../game/arenas';
+import type { ServerStatusDto } from '../firebase';
 import {
   AbyssalCrestEmblem,
   OrnamentalDivider,
@@ -36,10 +37,12 @@ interface TitleScreenProps {
   onSignOut: () => void;
   onStart: () => void;
   onOpenDungeonSetup: () => void;
+  onOpenLeaderboard: () => void;
   onOpenEncyclopedia: () => void;
   onOpenCharacterSelect: () => void;
   onOpenAchievements: () => void;
   onOpenSettings?: () => void;
+  serverStatus?: ServerStatusDto | null;
 }
 
 export const TitleScreen: React.FC<TitleScreenProps> = ({
@@ -59,10 +62,12 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onSignOut,
   onStart,
   onOpenDungeonSetup,
+  onOpenLeaderboard,
   onOpenEncyclopedia,
   onOpenCharacterSelect,
   onOpenAchievements,
   onOpenSettings,
+  serverStatus,
 }) => {
   const [isMuted, setIsMuted] = React.useState(sound.getMuted());
   const chosenSubject = SUBJECTS[selectedSubject];
@@ -101,7 +106,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     : '● DESPERTO';
 
   return (
-    <div className="relative z-10 w-full h-full flex flex-col justify-between px-4 py-3 sm:px-8 sm:py-6 select-none overflow-y-auto bloodmoon-vignette">
+    <div className="relative z-10 w-full h-full flex flex-col justify-between px-3 py-3 sm:px-8 sm:py-6 select-none overflow-y-auto touch-pan-y overscroll-contain bloodmoon-vignette">
       {/* Top Bar: Minimal Engraved Mark + Auth / Audio Clasps */}
       <header className="relative z-10 w-full max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-3">
@@ -192,6 +197,24 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         </div>
       </header>
 
+      {serverStatus?.updating && (
+        <div
+          role="status"
+          className="relative z-10 w-full max-w-6xl mx-auto mt-2 px-4 py-2.5 bg-[#36160d]/95 border-2 border-[#f3d078] flex items-center gap-3 shrink-0"
+          style={{ boxShadow: '0 4px 0 #050403' }}
+        >
+          <AlertTriangle className="w-5 h-5 text-[#f3d078] shrink-0" />
+          <div className="min-w-0 flex-1">
+            <span className="font-pixel-title text-[9px] text-[#f3d078] uppercase mr-2">
+              SERVIDOR EM ATUALIZAÇÃO:
+            </span>
+            <span className="font-pixel text-lg text-[#fff5e4]">
+              {serverStatus.message}
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* Main Asymmetrical Composition over Live Pixel Dungeon Viewport */}
       <main className="relative z-10 w-full max-w-6xl mx-auto my-auto flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-5 lg:gap-12 py-3 sm:py-4">
         {/* Left Column: Bespoke Crest Title Lockup + Primary Seal + Index Folios */}
@@ -238,31 +261,54 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </SealPrimaryButton>
 
             {/* Survival Arena Selector */}
-            <div className="grid grid-cols-3 gap-1.5">
-              {INFINITE_ARENA_LIST.map((arena) => {
-                const active = arena.id === selectedArenaId;
+            <div className="space-y-1.5">
+              <div className="grid grid-cols-2 gap-1.5">
+                {INFINITE_ARENA_LIST.map((arena) => {
+                  const active = arena.id === selectedArenaId;
+                  const isChaos = arena.id === 'chaos';
+                  return (
+                    <button
+                      key={arena.id}
+                      type="button"
+                      data-testid={`arena-option-${arena.id}`}
+                      onClick={() => {
+                        triggerUiTick('select');
+                        onSelectArena(arena.id);
+                      }}
+                      title={arena.descriptionPt}
+                      className={`px-2 py-1.5 border-2 text-left cursor-pointer transition-colors ${
+                        active
+                          ? isChaos
+                            ? 'bg-[#281238] border-[#c084fc] text-[#f3e8ff]'
+                            : 'bg-[#2b1a10] border-[#f3d078] text-[#f3d078]'
+                          : isChaos
+                          ? 'bg-[#170c21] border-[#5b21b6] text-[#d8b4fe] hover:border-[#c084fc] hover:text-[#f3e8ff]'
+                          : 'bg-[#120d0a] border-[#3d2e24] text-[#9e8f7a] hover:border-[#8c6626] hover:text-[#e8dcc8]'
+                      }`}
+                    >
+                      <div className="font-pixel-title text-[8px] truncate">{arena.namePt}</div>
+                      <div className="font-pixel text-xs leading-tight mt-0.5">
+                        {arena.subtitlePt}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+              {(() => {
+                const activeArena = INFINITE_ARENA_LIST.find((a) => a.id === selectedArenaId);
+                if (!activeArena) return null;
                 return (
-                  <button
-                    key={arena.id}
-                    type="button"
-                    onClick={() => {
-                      triggerUiTick('select');
-                      onSelectArena(arena.id);
-                    }}
-                    title={arena.descriptionPt}
-                    className={`px-2 py-1.5 border-2 text-left cursor-pointer transition-colors ${
-                      active
-                        ? 'bg-[#2b1a10] border-[#f3d078] text-[#f3d078]'
-                        : 'bg-[#120d0a] border-[#3d2e24] text-[#9e8f7a] hover:border-[#8c6626] hover:text-[#e8dcc8]'
+                  <div
+                    className={`px-2.5 py-1 border text-xs font-pixel leading-tight ${
+                      activeArena.id === 'chaos'
+                        ? 'bg-[#1b0d26]/90 border-[#7e22ce] text-[#e9d5ff]'
+                        : 'bg-[#120d0a]/90 border-[#362920] text-[#c4b59e]'
                     }`}
                   >
-                    <div className="font-pixel-title text-[7px] truncate">{arena.namePt}</div>
-                    <div className="font-pixel text-sm leading-none mt-0.5 truncate">
-                      {arena.subtitlePt}
-                    </div>
-                  </button>
+                    {activeArena.descriptionPt}
+                  </div>
                 );
-              })}
+              })()}
             </div>
 
             <div className="pt-1 flex flex-col gap-2">
@@ -273,31 +319,53 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   triggerUiTick('select');
                   onOpenDungeonSetup();
                 }}
-                className="group w-full px-4 py-3 folio-nav-plate border-[#c89d54] flex items-center justify-between gap-2 cursor-pointer"
+                className="group w-full px-3 sm:px-4 py-3 folio-nav-plate border-[#c89d54] flex items-center justify-between gap-2 cursor-pointer"
               >
-                <span className="font-pixel-title text-[10px] sm:text-[11px] text-[#f3d078] flex items-center gap-2.5 shrink-0">
-                  <Compass className="w-4 h-4 text-[#f3d078]" />
-                  <span>MASMORRA &amp; CO-OP</span>
+                <span className="font-pixel-title text-[10px] sm:text-[11px] text-[#f3d078] flex items-center gap-2 sm:gap-2.5 min-w-0 truncate">
+                  <Compass className="w-4 h-4 text-[#f3d078] shrink-0" />
+                  <span className="truncate">MASMORRA SOLO</span>
                 </span>
                 <span className="font-pixel-title text-[8px] sm:text-[9px] text-[#7ac78f] shrink-0 flex items-center gap-1.5">
-                  <span>SOLO / 2-4P ({dungeonCompletedCount})</span>
+                  <span>
+                    {`EXPEDIÇÃO SOLO (${dungeonCompletedCount})`}
+                  </span>
                   <span className="text-[#c89d54] group-hover:translate-x-0.5 transition-transform">▸</span>
                 </span>
               </button>
+
+              <button
+                type="button"
+                data-testid="open-global-ranking"
+                onClick={() => {
+                  triggerUiTick('select');
+                  onOpenLeaderboard();
+                }}
+                className="group w-full px-3 sm:px-4 py-3 folio-nav-plate flex items-center justify-between gap-2 cursor-pointer"
+              >
+                <span className="font-pixel-title text-[10px] sm:text-[11px] text-[#e8dcc8] group-hover:text-[#f3d078] flex items-center gap-2 sm:gap-2.5 min-w-0 truncate">
+                  <Trophy className="w-4 h-4 text-[#f3d078] shrink-0" />
+                  <span className="truncate">RANKING GLOBAL</span>
+                </span>
+                <span className="font-pixel-title text-[8px] sm:text-[9px] text-[#f3d078] shrink-0 flex items-center gap-1.5">
+                  <span>CONTAS REGISTRADAS</span>
+                  <span className="text-[#c89d54] group-hover:translate-x-0.5 transition-transform">▸</span>
+                </span>
+              </button>
+
               <button
                 onClick={() => {
                   triggerUiTick('select');
                   onOpenCharacterSelect();
                 }}
-                className="group w-full px-4 py-3 folio-nav-plate flex items-center justify-between gap-2 cursor-pointer"
+                className="group w-full px-3 sm:px-4 py-3 folio-nav-plate flex items-center justify-between gap-2 cursor-pointer"
               >
-                <span className="font-pixel-title text-[10px] sm:text-[11px] text-[#e8dcc8] group-hover:text-[#f3d078] flex items-center gap-2.5 shrink-0">
-                  <PixelSwordIcon className="w-4 h-4" />
+                <span className="font-pixel-title text-[10px] sm:text-[11px] text-[#e8dcc8] group-hover:text-[#f3d078] flex items-center gap-2 sm:gap-2.5 shrink-0">
+                  <PixelSwordIcon className="w-4 h-4 shrink-0" />
                   <span>VESSEL &amp; CLASS</span>
                 </span>
-                <span className="font-pixel-title text-[8px] sm:text-[9px] text-[#f3d078] truncate flex items-center gap-1.5">
+                <span className="font-pixel-title text-[8px] sm:text-[9px] text-[#f3d078] min-w-0 truncate flex items-center gap-1.5">
                   <span className="truncate">{chosenClass?.name.toUpperCase()}</span>
-                  <span className="text-[#c89d54] group-hover:translate-x-0.5 transition-transform">▸</span>
+                  <span className="text-[#c89d54] group-hover:translate-x-0.5 transition-transform shrink-0">▸</span>
                 </span>
               </button>
 
@@ -306,11 +374,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   triggerUiTick('select');
                   onOpenAchievements();
                 }}
-                className="group w-full px-4 py-3 folio-nav-plate flex items-center justify-between gap-2 cursor-pointer"
+                className="group w-full px-3 sm:px-4 py-3 folio-nav-plate flex items-center justify-between gap-2 cursor-pointer"
               >
-                <span className="font-pixel-title text-[10px] sm:text-[11px] text-[#e8dcc8] group-hover:text-[#f3d078] flex items-center gap-2.5 shrink-0">
-                  <PixelTrophyIcon className="w-4 h-4" unlocked={achievementsUnlockedCount > 0} />
-                  <span>CONQUISTAS</span>
+                <span className="font-pixel-title text-[10px] sm:text-[11px] text-[#e8dcc8] group-hover:text-[#f3d078] flex items-center gap-2 sm:gap-2.5 min-w-0 truncate">
+                  <PixelTrophyIcon className="w-4 h-4 shrink-0" unlocked={achievementsUnlockedCount > 0} />
+                  <span className="truncate">CONQUISTAS</span>
                 </span>
                 <span className="font-pixel-title text-[8px] sm:text-[9px] text-[#c084fc] shrink-0 flex items-center gap-1.5">
                   <span>
@@ -326,11 +394,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   triggerUiTick('select');
                   onOpenEncyclopedia();
                 }}
-                className="group w-full px-4 py-3 folio-nav-plate flex items-center justify-between gap-2 cursor-pointer"
+                className="group w-full px-3 sm:px-4 py-3 folio-nav-plate flex items-center justify-between gap-2 cursor-pointer"
               >
-                <span className="font-pixel-title text-[10px] sm:text-[11px] text-[#e8dcc8] group-hover:text-[#f3d078] flex items-center gap-2.5 shrink-0">
-                  <PixelGrimoireIcon className="w-4 h-4" />
-                  <span>ARCANE GRIMOIRE</span>
+                <span className="font-pixel-title text-[10px] sm:text-[11px] text-[#e8dcc8] group-hover:text-[#f3d078] flex items-center gap-2 sm:gap-2.5 min-w-0 truncate">
+                  <PixelGrimoireIcon className="w-4 h-4 shrink-0" />
+                  <span className="truncate">ARCANE GRIMOIRE</span>
                 </span>
                 <span className="font-pixel-title text-[8px] sm:text-[9px] text-[#7ac78f] shrink-0 flex items-center gap-1.5">
                   <span>CODEX &amp; BAÚS</span>
@@ -344,11 +412,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     triggerUiTick('select');
                     onOpenSettings();
                   }}
-                  className="group w-full px-4 py-3 folio-nav-plate flex items-center justify-between gap-2 cursor-pointer"
+                  className="group w-full px-3 sm:px-4 py-3 folio-nav-plate flex items-center justify-between gap-2 cursor-pointer"
                 >
-                  <span className="font-pixel-title text-[10px] sm:text-[11px] text-[#e8dcc8] group-hover:text-[#f3d078] flex items-center gap-2.5 shrink-0">
-                    <PixelGearIcon className="w-4 h-4" />
-                    <span>TOME OF OPTIONS</span>
+                  <span className="font-pixel-title text-[10px] sm:text-[11px] text-[#e8dcc8] group-hover:text-[#f3d078] flex items-center gap-2 sm:gap-2.5 min-w-0 truncate">
+                    <PixelGearIcon className="w-4 h-4 shrink-0" />
+                    <span className="truncate">TOME OF OPTIONS</span>
                   </span>
                   <span className="font-pixel-title text-[8px] sm:text-[9px] text-[#c4b59e] shrink-0 flex items-center gap-1.5">
                     <span>ÁUDIO &amp; HUD</span>

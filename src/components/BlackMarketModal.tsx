@@ -1,6 +1,14 @@
 import React, { useState } from 'react';
 import { InventoryItem } from '../game/types';
-import { getUpgradeCost } from '../game/loot';
+import {
+  BLACK_MARKET_SERVICES,
+  type BlackMarketServiceId,
+  getBlackMarketServiceCost,
+  getItemMaxStacks,
+  getItemStackCount,
+  getRecycleValue,
+  getUpgradeCost,
+} from '../game/loot';
 import {
   GrimoireFolio,
   PixelChestIcon,
@@ -14,21 +22,34 @@ import {
 interface BlackMarketModalProps {
   inventory: InventoryItem[];
   abyssalShards: number;
+  currentWave?: number;
+  serviceUses?: Partial<Record<BlackMarketServiceId, number>>;
   onUpgradeItem: (uid: string) => { success: boolean; shardsSpent: number; reason?: string };
   onRecycleItem: (uid: string) => { success: boolean; shardsGained: number; reason?: string };
-  onBuyService: (service: 'heal_potion' | 'shield_temper') => { success: boolean; reason?: string };
+  onBuyService: (service: BlackMarketServiceId) => { success: boolean; reason?: string };
   onClose: () => void;
 }
+
+const SERVICE_ORDER: BlackMarketServiceId[] = [
+  'heal_potion',
+  'shield_temper',
+  'abyssal_pact',
+  'purify_elixir',
+];
 
 export const BlackMarketModal: React.FC<BlackMarketModalProps> = ({
   inventory,
   abyssalShards,
+  currentWave = 1,
+  serviceUses = {},
   onUpgradeItem,
   onRecycleItem,
   onBuyService,
   onClose,
 }) => {
-  const [feedback, setFeedback] = useState<string>('Negocie Fragmentos Abissais para melhorar ou reciclar itens de baús.');
+  const [feedback, setFeedback] = useState<string>(
+    `Mercado Negro (Onda ${currentWave}): preços escalam com a onda e serviços têm limite por onda.`
+  );
 
   const handleUpgrade = (item: InventoryItem) => {
     const res = onUpgradeItem(item.uid);
@@ -50,24 +71,21 @@ export const BlackMarketModal: React.FC<BlackMarketModalProps> = ({
     }
   };
 
-  const handleService = (service: 'heal_potion' | 'shield_temper') => {
+  const handleService = (service: BlackMarketServiceId) => {
+    const def = BLACK_MARKET_SERVICES[service];
     const res = onBuyService(service);
     if (res.success) {
       triggerUiTick('toggle');
-      setFeedback(
-        service === 'heal_potion'
-          ? 'Elixir Sanguíneo aplicado (+35% HP)!'
-          : 'Têmpera Arcana aplicada (+80 Escudo)!'
-      );
+      setFeedback(`${def.namePt} ativado!`);
     } else {
-      setFeedback(`Falha: ${res.reason || 'Fragmentos insuficientes.'}`);
+      setFeedback(`Falha: ${res.reason || 'Indisponível nesta onda.'}`);
     }
   };
 
   return (
     <GrimoireFolio
       title="Mercador do Mercado Negro"
-      subtitle="Apenas recicla e aprimora itens encontrados em baús · Nenhum equipamento é vendido aqui"
+      subtitle={`Onda ${currentWave} · Apenas recicla e aprimora itens encontrados em baús`}
       icon={<PixelChestIcon className="w-6 h-6" color="#c084fc" />}
       headerRight={
         <div className="px-3 py-1.5 bg-[#191121] border-2 border-[#7c4d99] flex items-center gap-1.5">
@@ -86,45 +104,53 @@ export const BlackMarketModal: React.FC<BlackMarketModalProps> = ({
         {feedback}
       </div>
 
-      {/* Temporary Field Services */}
+      {/* Wave-Scaled Tactical Field Services */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-4 shrink-0">
-        <button
-          onClick={() => handleService('heal_potion')}
-          disabled={abyssalShards < 18}
-          className={`soul-pact-plate p-3 flex items-center justify-between cursor-pointer transition-colors ${
-            abyssalShards >= 18
-              ? '!border-[#4e9a67]'
-              : 'opacity-50 cursor-not-allowed'
-          }`}
-        >
-          <div className="flex items-center gap-2.5 text-left">
-            <PixelSpellGlyph kind="heart" color="#c43c35" className="w-5 h-5" />
-            <div>
-              <div className="font-pixel-ui text-xs font-bold text-[#e8dcc8]">Elixir de Sangue</div>
-              <div className="font-pixel text-base text-[#9e8f7a]">Restaura +35% HP</div>
-            </div>
-          </div>
-          <span className="font-pixel-ui text-xs font-bold text-[#c084fc]">18 Frag</span>
-        </button>
+        {SERVICE_ORDER.map((srvId) => {
+          const def = BLACK_MARKET_SERVICES[srvId];
+          const used = serviceUses[srvId] || 0;
+          const capReached = used >= def.maxUsesPerWave;
+          const cost = getBlackMarketServiceCost(srvId, currentWave, used);
+          const canBuy = !capReached && abyssalShards >= cost;
+          const iconKind =
+            srvId === 'shield_temper'
+              ? 'shield'
+              : srvId === 'abyssal_pact'
+              ? 'fire'
+              : srvId === 'purify_elixir'
+              ? 'clock'
+              : 'heart';
 
-        <button
-          onClick={() => handleService('shield_temper')}
-          disabled={abyssalShards < 20}
-          className={`soul-pact-plate p-3 flex items-center justify-between cursor-pointer transition-colors ${
-            abyssalShards >= 20
-              ? '!border-[#6b9ac4]'
-              : 'opacity-50 cursor-not-allowed'
-          }`}
-        >
-          <div className="flex items-center gap-2.5 text-left">
-            <PixelSpellGlyph kind="shield" color="#7dd3fc" className="w-5 h-5" />
-            <div>
-              <div className="font-pixel-ui text-xs font-bold text-[#e8dcc8]">Têmpera de Barreira</div>
-              <div className="font-pixel text-base text-[#9e8f7a]">Concede +80 Escudo</div>
-            </div>
-          </div>
-          <span className="font-pixel-ui text-xs font-bold text-[#c084fc]">20 Frag</span>
-        </button>
+          return (
+            <button
+              key={srvId}
+              onClick={() => handleService(srvId)}
+              disabled={!canBuy}
+              className={`soul-pact-plate p-3 flex items-center justify-between gap-2 transition-colors ${
+                canBuy ? 'cursor-pointer' : 'opacity-50 cursor-not-allowed'
+              }`}
+              style={{ borderColor: canBuy ? def.color : undefined }}
+            >
+              <div className="flex items-center gap-2.5 text-left min-w-0">
+                <PixelSpellGlyph kind={iconKind} color={def.color} className="w-5 h-5 shrink-0" />
+                <div className="min-w-0">
+                  <div className="font-pixel-ui text-xs font-bold text-[#e8dcc8] truncate">
+                    {def.namePt}{' '}
+                    <span className="text-[10px] text-[#9e8f7a]">
+                      ({used}/{def.maxUsesPerWave})
+                    </span>
+                  </div>
+                  <div className="font-pixel text-base text-[#9e8f7a] leading-tight">
+                    {def.descriptionPt}
+                  </div>
+                </div>
+              </div>
+              <span className="font-pixel-ui text-xs font-bold text-[#c084fc] shrink-0">
+                {capReached ? 'LIMITE' : `${cost} Frag`}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Chest Inventory Trade List */}
@@ -135,9 +161,12 @@ export const BlackMarketModal: React.FC<BlackMarketModalProps> = ({
           </div>
         ) : (
           inventory.map((item) => {
-            const upgradeCost = getUpgradeCost(item);
+            const upgradeCost = getUpgradeCost(item, currentWave);
             const isMaxed = item.level >= item.maxLevel;
-            const recycleVal = Math.round(item.recycleValue * (1 + (item.level - 1) * 0.45));
+            const recycleVal = getRecycleValue(item);
+            const stackCount = getItemStackCount(inventory, item.id);
+            const maxStacks = item.maxStacks ?? getItemMaxStacks(item.id);
+            const isStackCapped = stackCount >= maxStacks;
             const rarityColor =
               item.rarity === 'divine'
                 ? '#fff5e4'
@@ -162,6 +191,15 @@ export const BlackMarketModal: React.FC<BlackMarketModalProps> = ({
                     </span>
                     <span className="px-1.5 py-0.5 bg-[#0b0806] border border-[#4d3b2d] font-pixel-ui text-[10px] font-bold text-[#f3d078]">
                       +{item.level}/{item.maxLevel}
+                    </span>
+                    <span
+                      className={`px-1.5 py-0.5 border font-pixel-ui text-[10px] font-bold ${
+                        isStackCapped
+                          ? 'bg-[#3d110e] border-[#ef4444] text-[#fca5a5]'
+                          : 'bg-[#0b0806] border-[#4d3b2d] text-[#c4b59e]'
+                      }`}
+                    >
+                      Stack {stackCount}/{maxStacks}{isStackCapped ? ' MAX' : ''}
                     </span>
                     <span className="font-pixel text-sm uppercase text-[#9e8f7a]">
                       Baú {item.originChestTier}

@@ -186,6 +186,24 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </div>
             </div>
 
+            {snapshot.chaos?.active && (
+              <div
+                data-testid="chaos-hud-badge"
+                className="px-2.5 py-1 border-2 border-[#c084fc] bg-[#1e0b2e]/95 font-pixel-title text-[7px] sm:text-[8px] text-[#f3e8ff] flex flex-wrap items-center justify-center gap-1.5"
+              >
+                <span className="text-[#c084fc]">CHAOS</span>
+                <span>· CLASSE/RAÇA ×{snapshot.chaos.baseStatsMultiplier}</span>
+                <span>· HP INIMIGO ×{snapshot.chaos.enemyHpMultiplier.toFixed(2)}</span>
+                <span className="text-[#d8b4fe]">· PRÓX W{snapshot.chaos.nextSurgeWave}</span>
+              </div>
+            )}
+
+            {snapshot.sandboxTainted && (
+              <div className="px-2 py-0.5 border border-[#f3d078] bg-[#241911]/95 font-pixel-title text-[7px] text-[#f3d078]">
+                SANDBOX QA · SEM RANKING
+              </div>
+            )}
+
             {deathEvent?.active && (
               <div
                 className={`px-3 py-1 border-[3px] font-pixel-title text-[8px] sm:text-[9px] flex items-center gap-2 ${

@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { BASE_SPELLS, FUSION_RECIPES, PASSIVE_MAGIC_LIST, PASSIVE_MAGICS, SPELL_INFUSIONS } from '../game/spells';
 import { ARTIFACTS, DIVINE_RELICS, SUPPORT_ARTIFACTS } from '../game/artifacts';
 import { ENEMY_TYPE_CODEX, RACE_DEFINITIONS, RANK_LABELS_PT } from '../game/bestiary';
+import { BOSS_DEFINITIONS, BOSS_ORDER_BY_TIER } from '../game/waves';
+import { getItemMaxStacks } from '../game/loot';
 import { SpellId, ActiveSpell, ActivePassiveMagic, EnemyRace } from '../game/types';
 import { gamepad } from '../game/gamepad';
 import {
@@ -678,23 +680,23 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
                     key={art.id}
                     className="instrument-bar p-3"
                   >
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="font-pixel-ui text-xs sm:text-sm font-bold text-[#e8dcc8]">
-                        {art.namePt}
-                      </span>
-                      <span className="font-pixel-ui text-[10px] uppercase text-[#c89d54]">
-                        {art.rarity}
-                      </span>
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <span className="font-pixel-ui text-xs sm:text-sm font-bold text-[#e8dcc8]">
+                          {art.namePt}
+                        </span>
+                        <span className="font-pixel-ui text-[10px] uppercase text-[#c89d54]">
+                          {art.rarity} · Máx {getItemMaxStacks(art.id)}x
+                        </span>
+                      </div>
+                      <p className="font-pixel text-base text-[#c4b59e] leading-tight">
+                        {art.descriptionPt}
+                      </p>
                     </div>
-                    <p className="font-pixel text-base text-[#c4b59e] leading-tight">
-                      {art.descriptionPt}
-                    </p>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          )}
 
         {/* TAB 5: GUIDE */}
         {tab === 'lore' && (
@@ -710,11 +712,45 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
 
             <div className="instrument-bar p-3.5 border-l-4 border-l-[#4e9a67]">
               <h4 className="font-pixel-ui text-sm font-bold text-[#7ac78f] mb-1.5">
-                16 Chefes, 10 Raças &amp; Eventos da Morte
+                {BOSS_ORDER_BY_TIER.length} Chefes (Incl. 6 ULTRA HARD), 10 Raças &amp; Eventos da Morte
               </h4>
               <p className="text-[#c4b59e]">
-                São 16 Chefes organizados por Rank e Classe de Poder (Tier I a X), incluindo encontros Duplos a partir da Onda 22, e 10 Raças distintas (Aberração, Vazio, Constructo, Infernal, Morto-Vivo, Aracnídeo, Glacial, Celestial Caído, Vampírico e Cósmico) com fraquezas e imunidades elementais. Eventos da Morte nunca coincidem com ondas de Chefe.
+                São {BOSS_ORDER_BY_TIER.length} Chefes organizados por Rank e Classe de Poder (Tier I a X), incluindo 6 Soberanos ULTRA HARD nas ondas 15, 20, 22, 25, 27 e 30+, encontros Duplos a partir da Onda 22 e 10 Raças distintas. Eventos da Morte nunca coincidem com ondas de Chefe.
               </p>
+            </div>
+
+            <div className="p-3.5 bg-[#120d0a] border-2 border-[#4d3b2d]">
+              <h4 className="font-pixel-ui text-sm font-bold text-[#f3d078] mb-2.5">
+                Panteão dos {BOSS_ORDER_BY_TIER.length} Chefes do Abismo
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {BOSS_ORDER_BY_TIER.map((bossId) => {
+                  const boss = BOSS_DEFINITIONS[bossId];
+                  const raceName = RACE_DEFINITIONS[boss.race]?.namePt || boss.race;
+                  return (
+                    <div
+                      key={bossId}
+                      className="deed-tablet p-2.5"
+                      style={{
+                        borderLeftWidth: '4px',
+                        borderLeftColor: boss.ultraHard ? '#ef4444' : boss.glowColor,
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-0.5">
+                        <span className="font-pixel-ui text-xs font-bold text-[#f3d078] truncate">
+                          {boss.titlePt}
+                        </span>
+                        <span className="font-pixel-ui text-[9px] text-[#fca5a5] shrink-0">
+                          {boss.ultraHard ? `ULTRA HARD · W${boss.minWave}+` : boss.tierRoman}
+                        </span>
+                      </div>
+                      <div className="font-pixel text-sm text-[#c89d54]">
+                        {raceName} · {boss.primaryNamePt} / {boss.specialNamePt}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="instrument-bar p-3.5 border-l-4 border-l-[#b83630]">

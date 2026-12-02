@@ -43,17 +43,17 @@ test('calculateDamage handles base attack, level scaling, and amplification', ()
   const stats = createInitialStats();
   // Force 0% crit rate for deterministic baseline test
   stats.critRate = 0;
-  const res1 = calculateDamage(100, stats, 1);
+  const res1 = calculateDamage(100, stats, 1, () => 0.5);
   assert.equal(res1.isCrit, false);
   assert.ok(res1.damage >= 90 && res1.damage <= 115);
 
   stats.attackAmplify = 0.50; // +50% amp
-  const resAmp = calculateDamage(100, stats, 1);
+  const resAmp = calculateDamage(100, stats, 1, () => 0.5);
   assert.ok(resAmp.damage > res1.damage);
 
-  // Test crit damage scaling
-  stats.critRate = 1.0; // 100% crit
-  const resCrit = calculateDamage(100, stats, 1);
+  // Test crit damage scaling (critRate capped at maxCritRate 0.85; deterministic roll 0.1 < 0.85)
+  stats.critRate = 1.0;
+  const resCrit = calculateDamage(100, stats, 1, () => 0.1);
   assert.equal(resCrit.isCrit, true);
   assert.ok(resCrit.damage >= 280, 'Crit damage should double baseline amplified damage');
 });
@@ -445,9 +445,9 @@ test('Expansion: 16 Bosses catalog, Power Class progression, Dual-Boss wave 22+,
     getWaveDifficultyProfile,
   } = await import('./waves');
 
-  // Verify all 16 bosses exist without artificial 10-boss limit
-  assert.equal(Object.keys(BOSS_DEFINITIONS).length, 16);
-  assert.equal(BOSS_ORDER_BY_TIER.length, 16);
+  // Verify all 22 bosses (16 standard + 6 ULTRA HARD) exist without artificial cap
+  assert.equal(Object.keys(BOSS_DEFINITIONS).length, 22);
+  assert.equal(BOSS_ORDER_BY_TIER.length, 22);
 
   for (const key of BOSS_ORDER_BY_TIER) {
     const def = BOSS_DEFINITIONS[key];
@@ -603,19 +603,19 @@ test('Magic Survival Basic Passive Magics scale core stats and integrate into le
     { id: 'arcane_ward', level: 2 },
   ]);
 
-  assert.ok(stats.attackAmplify >= 0.36 - 0.001);
-  assert.equal(stats.maxHp, Math.round(baseHp * 1.30));
-  assert.ok(stats.hpRegen >= 2.0);
-  assert.ok(stats.cooldownReduction >= 0.12 - 0.001);
-  assert.ok(stats.sizeMultiplier >= 1.20 - 0.001);
-  assert.equal(stats.moveSpeed, Math.round(baseSpeed * 1.12));
-  assert.ok(stats.critRate >= 0.15 - 0.001);
-  assert.ok(stats.critDamage >= 2.30 - 0.001);
-  assert.ok(stats.durationMultiplier >= 1.24 - 0.001);
-  assert.equal(stats.itemPickupRange, Math.round(basePickup * 1.50));
-  assert.ok(stats.manaGainMultiplier >= 1.24 - 0.001);
-  assert.ok(stats.armor >= 6);
-  assert.ok(stats.maxShield >= 40);
+  assert.ok(stats.attackAmplify >= 0.30 - 0.001);
+  assert.equal(stats.maxHp, baseHp + Math.round(220 * 0.12 * 2));
+  assert.ok(stats.hpRegen >= 1.6 - 0.001);
+  assert.ok(stats.cooldownReduction >= 0.10 - 0.001);
+  assert.ok(stats.sizeMultiplier >= 1.18 - 0.001);
+  assert.equal(stats.moveSpeed, baseSpeed + Math.round(155 * 0.05 * 2));
+  assert.ok(stats.critRate >= 0.14 - 0.001);
+  assert.ok(stats.critDamage >= 2.24 - 0.001);
+  assert.ok(stats.durationMultiplier >= 1.20 - 0.001);
+  assert.equal(stats.itemPickupRange, Math.round(basePickup * 1.44));
+  assert.ok(stats.manaGainMultiplier >= 1.22 - 0.001);
+  assert.ok(stats.armor >= 5);
+  assert.ok(stats.maxShield >= 36);
 
   // Level-up pool includes Magic Survival passive magics and stops offering maxed ones
   const spells: ActiveSpell[] = [{ id: 'fireball', level: 2, lastCastTime: 0, cooldownTimer: 0 }];
@@ -734,4 +734,372 @@ test('Admin policy authorizes strictly verified allowlisted admin email for QA S
   assert.equal(allowed.authorized, true);
   assert.equal(allowed.email, 'tuliofelix1234@gmail.com');
 });
+
+test('Damage Calculation: 7 isolated scenarios prevent double-crit & runaway >200k DPS exploits', async () => {
+  const { calculateDamageBreakdown, STAT_CAPS, applyStatSoftCapsAndLimits } = await import('./rules');
+
+  const neutralStats = () => {
+    const s = createInitialStats();
+    s.attack = 100;
+    s.attackAmplify = 0;
+    return s;
+  };
+
+  // 1. Baseline non-crit (100 base dmg, 100 attack, 0% amplify, lv1)
+  const s1 = neutralStats();
+  s1.critRate = 0;
+  const d1 = calculateDamageBreakdown({ baseDamage: 100, stats: s1, spellLevel: 1, forceCrit: false });
+  assert.equal(d1.isCrit, false);
+  assert.equal(d1.finalDamage, 100);
+
+  // 2. Single Crit pass (must NEVER multiply critDamage twice)
+  const s2 = neutralStats();
+  s2.critDamage = 2.0;
+  const d2 = calculateDamageBreakdown({ baseDamage: 100, stats: s2, spellLevel: 1, forceCrit: true });
+  assert.equal(d2.isCrit, true);
+  assert.equal(d2.critMultiplier, 2.0);
+  assert.equal(d2.finalDamage, 200);
+
+  // 3. Attack Power + Spell Level scaling (attack=150, lv4 => 1.5 * 1.54 = 2.31x => 231)
+  const s3 = neutralStats();
+  s3.attack = 150;
+  const d3 = calculateDamageBreakdown({ baseDamage: 100, stats: s3, spellLevel: 4, forceCrit: false });
+  assert.equal(d3.finalDamage, 231);
+
+  // 4. Diminishing returns & hard caps on stacked AttackAmplify + CritDamage
+  const s4 = neutralStats();
+  s4.attackAmplify = 10.0; // Attempt extreme stack
+  s4.critDamage = 12.0;    // Attempt extreme crit stack
+  const capped = applyStatSoftCapsAndLimits(s4);
+  assert.ok(capped.attackAmplify <= STAT_CAPS.maxAttackAmplify);
+  assert.ok(capped.critDamage <= STAT_CAPS.maxCritDamage);
+  const d4 = calculateDamageBreakdown({ baseDamage: 100, stats: s4, spellLevel: 5, forceCrit: true });
+  assert.ok(d4.finalDamage < 2000, `Expected bounded hit damage, got ${d4.finalDamage}`);
+
+  // 5. Elite/Boss multiplier applies only when target is Elite/Boss
+  const s5 = neutralStats();
+  s5.eliteDamageBonus = 0.40;
+  const d5Normal = calculateDamageBreakdown({ baseDamage: 100, stats: s5, isEliteOrBoss: false, forceCrit: false });
+  const d5Boss = calculateDamageBreakdown({ baseDamage: 100, stats: s5, isEliteOrBoss: true, forceCrit: false });
+  assert.equal(d5Normal.finalDamage, 100);
+  assert.equal(d5Boss.finalDamage, 140);
+
+  // 6. Enemy Armor Mitigation reduces incoming hit damage and clamps cleanly <= 75%
+  const d6Armored = calculateDamageBreakdown({
+    baseDamage: 100,
+    stats: neutralStats(),
+    enemyArmorRatio: 0.30,
+    forceCrit: false,
+  });
+  const d6OverCapArmor = calculateDamageBreakdown({
+    baseDamage: 100,
+    stats: neutralStats(),
+    enemyArmorRatio: 0.99,
+    forceCrit: false,
+  });
+  assert.equal(d6Armored.finalDamage, 70);
+  assert.equal(d6OverCapArmor.finalDamage, 25);
+
+  // 7. Elemental Race Affinity (weakness 1.25x vs resistance 0.78x) combined with effectiveMult
+  const d7Weak = calculateDamageBreakdown({
+    baseDamage: 100,
+    stats: neutralStats(),
+    effectiveMult: 1.5,
+    raceMult: 1.25,
+    forceCrit: false,
+  });
+  const d7Resist = calculateDamageBreakdown({
+    baseDamage: 100,
+    stats: neutralStats(),
+    effectiveMult: 1.5,
+    raceMult: 0.78,
+    forceCrit: false,
+  });
+  assert.equal(d7Weak.finalDamage, 188);
+  assert.equal(d7Resist.finalDamage, 117);
+});
+
+test('Item Stack Limits: Bloodmoss regen exploit & repeated items strictly clamped in loot + stats', async () => {
+  const {
+    ALL_LOOT_ITEMS,
+    enforceInventoryStackCaps,
+    getItemMaxStacks,
+    rollChestPayload,
+  } = await import('./loot');
+  const { applyStatSoftCapsAndLimits, STAT_CAPS } = await import('./rules');
+
+  const bloodmossDef = ALL_LOOT_ITEMS.bloodmoss_vial;
+  assert.ok(bloodmossDef);
+  assert.ok(bloodmossDef.maxStacks <= 2);
+
+  // Simulate 4 duplicated level-5 bloodmoss vials (the exact Wave 28 immortality exploit!)
+  const forgedDupes = Array.from({ length: 4 }, (_, i) => ({
+    uid: `forged_${i}`,
+    id: 'bloodmoss_vial',
+    name: bloodmossDef.name,
+    namePt: bloodmossDef.namePt,
+    description: bloodmossDef.description,
+    descriptionPt: bloodmossDef.descriptionPt,
+    rarity: bloodmossDef.rarity,
+    kind: bloodmossDef.kind,
+    category: bloodmossDef.category,
+    icon: bloodmossDef.icon,
+    level: 5,
+    maxLevel: 5,
+    maxStacks: 2,
+    origin: 'chest' as const,
+    originChestTier: 'rare' as const,
+    acquiredAtTime: 10 + i,
+    recycleValue: 15,
+  }));
+
+  const clamped = enforceInventoryStackCaps(forgedDupes);
+  assert.equal(clamped.length, getItemMaxStacks('bloodmoss_vial'));
+
+  const stats = createInitialStats();
+  for (const item of clamped) {
+    ALL_LOOT_ITEMS[item.id].apply(stats, item.level);
+  }
+  const finalStats = applyStatSoftCapsAndLimits(stats);
+  assert.ok(finalStats.hpRegen <= STAT_CAPS.maxHpRegen, `HP regen must stay capped <= ${STAT_CAPS.maxHpRegen}`);
+
+  // Once stack cap reached, chest loot must NOT offer another bloodmoss_vial
+  const payload = rollChestPayload('rare', clamped, 200, () => 0.75);
+  assert.equal(payload.items.some((it) => it.id === 'bloodmoss_vial'), false);
+});
+
+test('6 New ULTRA HARD Bosses schedule cleanly on late waves and Black Market scales with wave', async () => {
+  const { BOSS_DEFINITIONS, ULTRA_HARD_BOSS_IDS, selectBossEncounterForWave } = await import('./waves');
+  const { BLACK_MARKET_SERVICES, getBlackMarketServiceCost, getUpgradeCost, rollChestPayload } = await import('./loot');
+
+  assert.equal(ULTRA_HARD_BOSS_IDS.length, 6);
+  for (const id of ULTRA_HARD_BOSS_IDS) {
+    assert.equal(BOSS_DEFINITIONS[id].ultraHard, true);
+    assert.ok((BOSS_DEFINITIONS[id].minWave || 0) >= 15);
+  }
+
+  assert.equal(selectBossEncounterForWave(15).primary, 'obsidian_monarch');
+  assert.equal(selectBossEncounterForWave(20).primary, 'void_architect');
+  assert.equal(selectBossEncounterForWave(22).primary, 'scarlet_seraph');
+  assert.equal(selectBossEncounterForWave(25).primary, 'abyssal_leviathan');
+  assert.equal(selectBossEncounterForWave(27).primary, 'entropy_weaver');
+  assert.equal(selectBossEncounterForWave(30).primary, 'eclipse_sovereign');
+
+  // Black Market wave scaling & per-wave caps
+  assert.equal(Object.keys(BLACK_MARKET_SERVICES).length, 4);
+  const w1Heal = getBlackMarketServiceCost('heal_potion', 1, 0);
+  const w20Heal = getBlackMarketServiceCost('heal_potion', 20, 0);
+  const w20Repeat = getBlackMarketServiceCost('heal_potion', 20, 1);
+  assert.ok(w20Heal > w1Heal);
+  assert.ok(w20Repeat > w20Heal);
+
+  const sampleItem = rollChestPayload('common', [], 5, () => 0.5).items[0];
+  assert.ok(getUpgradeCost(sampleItem, 25) > getUpgradeCost(sampleItem, 1));
+});
+
+test('Dulahan headless knight class configures phantom_blades, Decapitation Omen, and balanced stats', async () => {
+  const { CLASSES, SUBJECTS } = await import('./subjects');
+  const { createInitialStats } = await import('./rules');
+
+  const dulahan = CLASSES.dulahan;
+  assert.ok(dulahan, 'Dulahan class must exist');
+  assert.equal(dulahan.startingSpell, 'phantom_blades');
+  assert.equal(dulahan.activeSkill?.id, 'decapitation_omen');
+  assert.equal(dulahan.isAdminExclusive, undefined);
+
+  const dStats = createInitialStats('human', 'dulahan');
+  const wizStats = createInitialStats('human', 'wizard');
+  assert.ok(dStats.maxHp > wizStats.maxHp);
+  assert.ok(dStats.attack > wizStats.attack - 10);
+  assert.ok(dStats.critRate > wizStats.critRate);
+  assert.ok(dStats.critDamage > wizStats.critDamage);
+
+  // Ensure all 12 SUBJECTS bonuses remain intact
+  assert.equal(Object.keys(SUBJECTS).length, 12);
+});
+
+test('Race Progression separates 6 Starter Races from 6 Superior Races and evaluates milestone unlocks cleanly', async () => {
+  const {
+    STARTER_RACE_IDS,
+    SUPERIOR_RACE_IDS,
+    EMPTY_RACE_PROGRESS,
+    evaluateRaceUnlock,
+    getUnlockedRaceIds,
+    mergeRaceProgressMax,
+    sanitizeRaceProgressSnapshot,
+  } = await import('./raceProgression');
+
+  assert.equal(STARTER_RACE_IDS.length, 6);
+  assert.equal(SUPERIOR_RACE_IDS.length, 6);
+
+  // Baseline starts with only the 6 starter races unlocked
+  const starterUnlocked = getUnlockedRaceIds(EMPTY_RACE_PROGRESS);
+  assert.equal(starterUnlocked.length, 6);
+  for (const id of STARTER_RACE_IDS) {
+    assert.equal(evaluateRaceUnlock(id, EMPTY_RACE_PROGRESS).unlocked, true);
+  }
+  for (const id of SUPERIOR_RACE_IDS) {
+    assert.equal(evaluateRaceUnlock(id, EMPTY_RACE_PROGRESS).unlocked, false);
+  }
+
+  // Vampire unlocks strictly when all 3 criteria are satisfied (wave 10, 1200 kills, 3 bosses)
+  const partialVampire = mergeRaceProgressMax(EMPTY_RACE_PROGRESS, {
+    bestWave: 10,
+    totalKills: 1200,
+    bossesSlain: 2,
+  });
+  assert.equal(evaluateRaceUnlock('vampire', partialVampire).unlocked, false);
+
+  const fullVampire = mergeRaceProgressMax(partialVampire, { bossesSlain: 3 });
+  assert.equal(evaluateRaceUnlock('vampire', fullVampire).unlocked, true);
+  assert.equal(evaluateRaceUnlock('void_wraith', fullVampire).unlocked, false);
+
+  // Sanitization clamps negatives and extreme absurd inputs
+  const clamped = sanitizeRaceProgressSnapshot({
+    bestWave: -5,
+    totalKills: 999_999_999_999,
+    achievementsUnlocked: 5000,
+  });
+  assert.equal(clamped.bestWave, 0);
+  assert.equal(clamped.totalKills, 100_000_000);
+  assert.equal(clamped.achievementsUnlocked, 200);
+});
+
+test('Class Progression locks advanced/Dulahan classes for normal users and grants unrestricted Admin bypass', async () => {
+  const { CLASSES } = await import('./subjects');
+  const {
+    STARTER_CLASS_IDS,
+    UNLOCKABLE_CLASS_IDS,
+    ADMIN_EXCLUSIVE_CLASS_IDS,
+    EMPTY_RACE_PROGRESS,
+    evaluateClassUnlock,
+    getUnlockedClassIds,
+    getUnlockedRaceIds,
+    mergeRaceProgressMax,
+  } = await import('./raceProgression');
+
+  // Every ClassId in CLASSES is accounted for across the 3 tiers (10 + 8 + 1 = 19)
+  const totalTierCount =
+    STARTER_CLASS_IDS.length + UNLOCKABLE_CLASS_IDS.length + ADMIN_EXCLUSIVE_CLASS_IDS.length;
+  assert.equal(totalTierCount, Object.keys(CLASSES).length);
+  assert.equal(STARTER_CLASS_IDS.length, 10);
+  assert.equal(UNLOCKABLE_CLASS_IDS.length, 8);
+
+  // Regular fresh user starts with only the 10 starter classes (Dulahan, Sky, God locked)
+  const starterUnlocked = getUnlockedClassIds(EMPTY_RACE_PROGRESS, false);
+  assert.equal(starterUnlocked.length, 10);
+  assert.equal(evaluateClassUnlock('wizard', EMPTY_RACE_PROGRESS, false).unlocked, true);
+  assert.equal(evaluateClassUnlock('dulahan', EMPTY_RACE_PROGRESS, false).unlocked, false);
+  assert.equal(evaluateClassUnlock('god_of_guardians', EMPTY_RACE_PROGRESS, false).unlocked, false);
+
+  // Achieving Dulahan milestones (wave 18, 8 bosses, 2 death waves) unlocks Dulahan for non-admin
+  const dulahanProgress = mergeRaceProgressMax(EMPTY_RACE_PROGRESS, {
+    bestWave: 18,
+    bossesSlain: 8,
+    deathWavesSurvived: 2,
+  });
+  assert.equal(evaluateClassUnlock('dulahan', dulahanProgress, false).unlocked, true);
+  assert.equal(evaluateClassUnlock('god_of_guardians', dulahanProgress, false).unlocked, false);
+
+  // Verified Admin receives unrestricted access to ALL 19 classes and ALL 12 races individually
+  const adminClasses = getUnlockedClassIds(EMPTY_RACE_PROGRESS, true);
+  const adminRaces = getUnlockedRaceIds(EMPTY_RACE_PROGRESS, true);
+  assert.equal(adminClasses.length, 19);
+  assert.equal(adminRaces.length, 12);
+  assert.equal(evaluateClassUnlock('dulahan', EMPTY_RACE_PROGRESS, true).unlocked, true);
+  assert.equal(evaluateClassUnlock('dulahan', EMPTY_RACE_PROGRESS, true).unlockedByProgress, false);
+  assert.equal(evaluateClassUnlock('god_of_guardians', EMPTY_RACE_PROGRESS, true).unlocked, true);
+});
+
+test('Arenas Rebalance: Basalt Ruins stays 1.0 baseline while Foundry & Grove scale difficulty cleanly', async () => {
+  const { INFINITE_ARENAS, INFINITE_ARENA_LIST } = await import('./arenas');
+
+  assert.equal(INFINITE_ARENA_LIST.length, 4);
+
+  const basalt = INFINITE_ARENAS.basalt_ruins;
+  assert.equal(basalt.xpMultiplier, 1.0);
+  assert.equal(basalt.shardMultiplier, 1.0);
+  assert.equal(basalt.enemyHpMult, 1.0);
+  assert.equal(basalt.enemyDamageMult, 1.0);
+  assert.equal(basalt.bossHpMult, 1.0);
+  assert.equal(basalt.hazardKind, 'none');
+
+  for (const arenaId of ['molten_foundry', 'fungal_grove'] as const) {
+    const arena = INFINITE_ARENAS[arenaId];
+    assert.ok(arena.xpMultiplier >= 1.05);
+    assert.ok(arena.shardMultiplier >= 1.05);
+    assert.ok(arena.enemyHpMult > 1.1);
+    assert.ok(arena.enemyDamageMult > 1.1);
+    assert.ok(arena.spawnIntervalMult < 1.0);
+    assert.ok(arena.attackCadenceMult < 1.0);
+    assert.ok(arena.eliteChanceMult > 1.1);
+    assert.ok(arena.bossHpMult > 1.15);
+    assert.notEqual(arena.hazardKind, 'none');
+  }
+
+  const chaos = INFINITE_ARENAS.chaos;
+  assert.equal(chaos.doubleBaseStats, true);
+  assert.equal(chaos.chaosScalingIntervalWaves, 5);
+  assert.ok(chaos.xpMultiplier >= 1.2);
+});
+
+test('CHAOS Arena: doubles ONLY Race+Class base deltas without doubling passives and scales enemy HP deterministically', async () => {
+  const { applyPassiveMagics } = await import('./rules');
+  const {
+    CHAOS_SURGE_MAX_FACTOR,
+    CHAOS_SURGE_MIN_FACTOR,
+    applyChaosWaveHpScalingToEnemy,
+    createMulberry32,
+    rollChaosWaveHpFactor,
+  } = await import('./chaos');
+
+  const normalStats = createInitialStats('demon', 'pyromancer');
+  const chaosStats = createInitialStats('demon', 'pyromancer', {
+    doubleBaseContributions: true,
+  });
+
+  // Base neutral stats: attack=100, attackAmplify=0, maxHp=220, critRate=0.05, critDamage=2.0
+  // Demon (+0.20 amp, +0.06 crit, +0.25 critDmg) + Pyromancer (+0.15 amp)
+  // Normal amp = 0.35, Chaos amp = 0.70 (doubled deltas only, neutral 100 attack untouched)
+  assert.ok(Math.abs(normalStats.attackAmplify - 0.35) < 0.001);
+  assert.ok(Math.abs(chaosStats.attackAmplify - 0.70) < 0.001);
+  assert.equal(normalStats.attack, 100);
+  assert.equal(chaosStats.attack, 100);
+
+  // Scholar (+10 attack, +1.0 hpRegen) + Wizard: only the +10 attack delta doubles (100 + 20 = 120)
+  const scholarNormal = createInitialStats('scholar', 'wizard');
+  const scholarChaos = createInitialStats('scholar', 'wizard', {
+    doubleBaseContributions: true,
+  });
+  assert.equal(scholarChaos.attack - 100, (scholarNormal.attack - 100) * 2);
+  assert.ok(Math.abs((scholarChaos.hpRegen - 0.5) - (scholarNormal.hpRegen - 0.5) * 2) < 0.01);
+
+  // Applying passives afterwards adds flat normal increments without being doubled
+  const ampBeforePassive = chaosStats.attackAmplify;
+  applyPassiveMagics(chaosStats, [{ id: 'intelligence', level: 2 }]);
+  assert.ok(Math.abs(chaosStats.attackAmplify - (ampBeforePassive + 0.20)) < 0.001);
+
+  // Mulberry32 PRNG determinism & factor bounds
+  const rngA = createMulberry32(987654321);
+  const rngB = createMulberry32(987654321);
+  for (let stage = 1; stage <= 6; stage++) {
+    const fA = rollChaosWaveHpFactor(rngA, stage);
+    const fB = rollChaosWaveHpFactor(rngB, stage);
+    assert.equal(fA, fB);
+    assert.ok(fA >= CHAOS_SURGE_MIN_FACTOR && fA <= CHAOS_SURGE_MAX_FACTOR);
+  }
+
+  // Idempotent per-stage scaling preserves HP ratio
+  const enemy = { hp: 500, maxHp: 1000, chaosScaledStage: 0 };
+  const applied = applyChaosWaveHpScalingToEnemy(enemy, 1.3, 1);
+  assert.equal(applied, true);
+  assert.equal(enemy.maxHp, 1300);
+  assert.equal(enemy.hp, 650);
+  assert.equal(enemy.chaosScaledStage, 1);
+
+  const duplicateApplied = applyChaosWaveHpScalingToEnemy(enemy, 1.3, 1);
+  assert.equal(duplicateApplied, false);
+  assert.equal(enemy.maxHp, 1300);
+});
+
 

@@ -101,12 +101,26 @@ export function evaluateGroupPower(players: DungeonPlayerState[]): {
 
   const mean = reports.reduce((acc, r) => acc + r.totalScore, 0) / reports.length;
   const topCarry = reports[0].totalScore;
-  const hasCleric = pool.some((p) => p.archetypeId === 'cleric' || p.evolutionId === 'paladin');
-  const hasFrontline = pool.some((p) => p.archetypeId === 'warrior');
-  const hasSupportSynergy = pool.length > 1 && hasCleric && hasFrontline;
+  const hasSupport = pool.some(
+    (p) =>
+      p.archetypeId === 'bishop' ||
+      p.archetypeId === 'angel' ||
+      p.archetypeId === 'shaman' ||
+      p.archetypeId === 'sky' ||
+      p.evolutionId === 'high_bishop' ||
+      p.evolutionId === 'archangel'
+  );
+  const hasFrontline = pool.some(
+    (p) =>
+      p.archetypeId === 'demigod' ||
+      p.archetypeId === 'magma_mage' ||
+      p.archetypeId === 'artificer' ||
+      p.archetypeId === 'pyromancer'
+  );
+  const hasSupportSynergy = pool.length > 1 && hasSupport && hasFrontline;
 
   const teamComboBonus = hasSupportSynergy ? 1.06 : pool.length > 1 ? 1.02 : 1.0;
-  // Weighted: 68% average build + 32% strongest carry, scaled gently by player count
+  // Weighted: 68% average build + 32% strongest carry (includes gear/relic/weapon scores)
   const weightedBase = mean * 0.68 + topCarry * 0.32;
   const groupPowerScore = Math.round(weightedBase * teamComboBonus);
 
@@ -135,17 +149,17 @@ export function freezeEncounterDifficulty(params: {
   const regMult = REGION_PRESET[params.regionId];
   const group = evaluateGroupPower(params.players);
 
-  // Baseline expected power around start of run is ~220; rises toward ~600+ at boss
-  const powerDelta = Math.max(-0.2, Math.min(1.15, (group.groupPowerScore - 220) / 380));
-  const depthFactor = 1 + params.depth * 0.11;
+  // Baseline expected power around start of run is ~220; rises toward ~680+ with gear/relics
+  const powerDelta = Math.max(-0.2, Math.min(1.25, (group.groupPowerScore - 220) / 360));
+  const depthFactor = 1 + params.depth * 0.12;
 
-  // Sub-linear multiplayer scaling: 1p=1.0, 2p=1.55, 3p=2.05, 4p=2.48 HP
+  // Sub-linear multiplayer scaling: 1p=1.0, 2p=1.55, 3p=2.08, 4p=2.56 HP
   const partyHpFactor =
-    group.activeCount <= 1 ? 1.0 : 1.0 + (group.activeCount - 1) * 0.52;
+    group.activeCount <= 1 ? 1.0 : 1.0 + (group.activeCount - 1) * 0.54;
   const partyCountFactor =
     group.activeCount <= 1 ? 1.0 : 1.0 + (group.activeCount - 1) * 0.36;
   const partyDamageFactor =
-    group.activeCount <= 1 ? 1.0 : 1.0 + (group.activeCount - 1) * 0.08;
+    group.activeCount <= 1 ? 1.0 : 1.0 + (group.activeCount - 1) * 0.09;
 
   const roomTypeBonus =
     params.roomType === 'boss'

@@ -139,34 +139,34 @@ export const GrimoireFolio: React.FC<GrimoireFolioProps> = ({
   const isCrimson = variant === 'crimson';
   return (
     <div
-      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center p-2.5 sm:p-5 bg-[#070504]/90 select-none`}
+      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center p-1.5 sm:p-5 bg-[#070504]/90 select-none`}
     >
       <div
         role="dialog"
         aria-modal="true"
         className={`relative w-full ${maxWidthClass} ${
           isCrimson ? 'grimoire-folio-crimson' : 'grimoire-folio'
-        } p-4 sm:p-6 flex flex-col max-h-[93vh]`}
+        } p-3 sm:p-6 flex flex-col max-h-[94dvh] min-h-0 overflow-hidden`}
       >
         <PixelCornerBrackets tone={variant} />
 
         {/* Engraved Folio Spine Header */}
-        <div className="flex items-start justify-between gap-3 pb-3 mb-3.5 shrink-0 border-b-2 border-[#33271e]">
-          <div className="flex items-start gap-3 min-w-0">
+        <div className="flex items-start justify-between gap-2 sm:gap-3 pb-2 sm:pb-3 mb-2 sm:mb-3.5 shrink-0 border-b-2 border-[#33271e]">
+          <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
             {icon && (
-              <div className="w-11 h-11 bg-[#0b0806] border-2 border-[#8c6626] flex items-center justify-center shrink-0 mt-0.5 grimoire-chamfer-sm">
+              <div className="w-9 h-9 sm:w-11 sm:h-11 bg-[#0b0806] border-2 border-[#8c6626] flex items-center justify-center shrink-0 mt-0.5 grimoire-chamfer-sm">
                 {icon}
               </div>
             )}
             <div className="min-w-0">
               <h2
-                className="font-pixel-display text-xs sm:text-sm text-[#f3d078] leading-snug"
+                className="font-pixel-display text-[11px] sm:text-sm text-[#f3d078] leading-snug break-words"
                 style={{ textShadow: '2px 2px 0 #1f0807' }}
               >
                 {title}
               </h2>
               {subtitle && (
-                <div className="font-pixel text-lg sm:text-xl text-[#c7b8a0] leading-tight mt-1">
+                <div className="font-pixel text-sm sm:text-xl text-[#c7b8a0] leading-tight mt-0.5 sm:mt-1 break-words">
                   {subtitle}
                 </div>
               )}
@@ -225,7 +225,7 @@ export function GrimoireTabNav<T extends string>({
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className={`flex flex-wrap items-end gap-1.5 sm:gap-2 border-b-2 border-[#6b502a] pb-0 mb-4 shrink-0 ${className}`}
+      className={`flex flex-wrap items-end gap-1 sm:gap-2 border-b-2 border-[#6b502a] pb-0 mb-3 sm:mb-4 shrink-0 max-w-full ${className}`}
     >
       {items.map((item) => {
         const active = item.id === activeId;
@@ -238,9 +238,9 @@ export function GrimoireTabNav<T extends string>({
               if (!active) triggerUiTick('tab');
               onSelect(item.id);
             }}
-            className={`relative px-3 py-2 border-t-2 border-x-2 font-pixel-ui text-[11px] sm:text-xs flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+            className={`relative max-w-full min-w-0 px-2.5 sm:px-3 py-1.5 sm:py-2 border-t-2 border-x-2 font-pixel-ui text-[10px] sm:text-xs flex items-center gap-1.5 cursor-pointer transition-colors ${
               active
-                ? 'bg-[#2a1711] border-[#c89d54] text-[#f3d078] -mb-[2px] pb-2.5'
+                ? 'bg-[#2a1711] border-[#c89d54] text-[#f3d078] -mb-[2px] pb-2 sm:pb-2.5'
                 : 'bg-[#120d0a] border-[#3d2e24] text-[#9e8f7a] hover:text-[#e8dcc8] hover:border-[#8c6626]'
             }`}
             style={
@@ -252,11 +252,11 @@ export function GrimoireTabNav<T extends string>({
             {active && (
               <span aria-hidden="true" className="w-1.5 h-1.5 bg-[#f3d078] shrink-0" />
             )}
-            {item.icon}
-            <span>{item.label}</span>
+            {item.icon && <span className="shrink-0">{item.icon}</span>}
+            <span className="truncate">{item.label}</span>
             {item.badge !== undefined && (
               <span
-                className={`px-1.5 py-0 text-[10px] tabular-nums border ${
+                className={`px-1.5 py-0 text-[10px] tabular-nums border shrink-0 ${
                   active
                     ? 'bg-[#4f1412] border-[#c89d54] text-[#fff5e4]'
                     : 'bg-[#0b0806] border-[#33271e] text-[#c7b8a0]'

@@ -21,6 +21,7 @@ export interface LootItemDefinition {
   category: SupportCategory;
   icon: string;
   maxLevel: number;
+  maxStacks: number;
   recycleValue: number;
   apply: (stats: PlayerStats, level?: number) => void;
 }
@@ -41,12 +42,12 @@ export const CHEST_SPAWN_CONFIG = {
   minIntervalSeconds: 42, // Minimum cooldown between non-milestone chests
   maxSimultaneousAmbientChests: 2, // Max simultaneous non-milestone chests on ground
   hardCapActiveChests: 3, // Hard cap for random/chunk spawns on map
-  normalDropChance: 0.0008, // Drastically reduced from 0.008 (0.08%)
-  minibossDropChance: 0.18, // Reduced from 0.45 (18%)
-  eliteBaseDropChance: 0.28, // Reduced from 1.00 (28% -> up to 40% late waves)
+  normalDropChance: 0.0008, // 0.08%
+  minibossDropChance: 0.18, // 18%
+  eliteBaseDropChance: 0.28, // 28% -> up to 40% late waves
   eliteMaxDropChance: 0.40,
-  chunkDropChance: 0.0045, // Reduced from 0.023 (0.45% per chunk orb)
-  bossChestCount: 1, // Reduced from 2 to 1 primary chest per boss kill
+  chunkDropChance: 0.0045, // 0.45% per chunk orb
+  bossChestCount: 1, // 1 primary chest per boss kill
 };
 
 /**
@@ -135,8 +136,8 @@ export const CHEST_DROP_CONFIG: Record<ChestTier, ChestDropTierConfig> = {
     label: 'Iron Chest',
     labelPt: 'Baú Comum',
     relicChance: 0.015, // 1.5%
-    bonusShardsMin: 4,
-    bonusShardsMax: 8,
+    bonusShardsMin: 5,
+    bonusShardsMax: 10,
     rareSupportWeight: 0.25,
     epicSupportWeight: 0.0,
     choiceCount: 2,
@@ -147,8 +148,8 @@ export const CHEST_DROP_CONFIG: Record<ChestTier, ChestDropTierConfig> = {
     label: 'Sapphire Chest',
     labelPt: 'Baú Raro',
     relicChance: 0.04, // 4%
-    bonusShardsMin: 10,
-    bonusShardsMax: 18,
+    bonusShardsMin: 12,
+    bonusShardsMax: 20,
     rareSupportWeight: 0.65,
     epicSupportWeight: 0.18,
     choiceCount: 3,
@@ -159,8 +160,8 @@ export const CHEST_DROP_CONFIG: Record<ChestTier, ChestDropTierConfig> = {
     label: 'Abyssal Epic Chest',
     labelPt: 'Baú Épico',
     relicChance: 0.085, // 8.5%
-    bonusShardsMin: 20,
-    bonusShardsMax: 35,
+    bonusShardsMin: 22,
+    bonusShardsMax: 36,
     rareSupportWeight: 0.40,
     epicSupportWeight: 0.60,
     choiceCount: 3,
@@ -171,8 +172,8 @@ export const CHEST_DROP_CONFIG: Record<ChestTier, ChestDropTierConfig> = {
     label: 'Divine Reward Chest',
     labelPt: 'Baú Divino',
     relicChance: 0, // Always yields Divine Artifact selection
-    bonusShardsMin: 40,
-    bonusShardsMax: 65,
+    bonusShardsMin: 42,
+    bonusShardsMax: 68,
     rareSupportWeight: 0,
     epicSupportWeight: 0,
     choiceCount: 3,
@@ -189,13 +190,14 @@ export const SUPPORT_ITEMS: LootItemDefinition[] = [
     id: 'whetstone_edge',
     name: 'Abyssal Whetstone',
     namePt: 'Pedra de Amolar Abissal',
-    description: '+12 Attack Power (+4 per upgrade).',
-    descriptionPt: '+12 de Poder de Ataque (+4 por melhoria).',
+    description: '+12 Attack Power (+4 per upgrade). Max 2 stacks.',
+    descriptionPt: '+12 de Poder de Ataque (+4 por melhoria). Máx. 2 acumulações.',
     rarity: 'common',
     kind: 'support',
     category: 'offensive',
     icon: 'sword',
     maxLevel: 5,
+    maxStacks: 2,
     recycleValue: 10,
     apply: (s, lvl = 1) => {
       s.attack += 12 + (lvl - 1) * 4;
@@ -205,49 +207,52 @@ export const SUPPORT_ITEMS: LootItemDefinition[] = [
     id: 'executioners_lens',
     name: "Executioner's Lens",
     namePt: 'Lente do Carrasco',
-    description: '+6% Crit Rate and +20% Crit Damage.',
-    descriptionPt: '+6% Chance Crítica e +20% Dano Crítico.',
+    description: '+6% Crit Rate and +18% Crit Damage (+6% per upgrade). Unique stack (1).',
+    descriptionPt: '+6% Chance Crítica e +18% Dano Crítico (+6% por melhoria). Único (1/1).',
     rarity: 'rare',
     kind: 'support',
     category: 'offensive',
     icon: 'crosshair',
     maxLevel: 5,
+    maxStacks: 1,
     recycleValue: 18,
     apply: (s, lvl = 1) => {
       s.critRate = Math.min(0.85, s.critRate + 0.06 + (lvl - 1) * 0.015);
-      s.critDamage += 0.20 + (lvl - 1) * 0.08;
+      s.critDamage += 0.18 + (lvl - 1) * 0.06;
     },
   },
   {
     id: 'rune_magnifying_glass',
     name: 'Rune Amplifier',
     namePt: 'Amplificador Rúnico',
-    description: '+14% Spell Size & Blast Radius.',
-    descriptionPt: '+14% Tamanho e Área de Magias.',
+    description: '+12% Spell Size & Blast Radius (+4% per upgrade). Max 2 stacks.',
+    descriptionPt: '+12% Tamanho e Área de Magias (+4% por melhoria). Máx. 2 acumulações.',
     rarity: 'rare',
     kind: 'support',
     category: 'offensive',
     icon: 'maximize',
     maxLevel: 5,
+    maxStacks: 2,
     recycleValue: 16,
     apply: (s, lvl = 1) => {
-      s.sizeMultiplier += 0.14 + (lvl - 1) * 0.04;
+      s.sizeMultiplier += 0.12 + (lvl - 1) * 0.04;
     },
   },
   {
     id: 'ember_catalyst',
     name: 'Ember Catalyst',
     namePt: 'Catalisador de Brasa',
-    description: '+12% Attack Amplification (+4% per upgrade).',
-    descriptionPt: '+12% Amplificação de Dano (+4% por melhoria).',
+    description: '+11% Attack Amplification (+3.5% per upgrade). Unique stack (1).',
+    descriptionPt: '+11% Amplificação de Dano (+3.5% por melhoria). Único (1/1).',
     rarity: 'epic',
     kind: 'support',
     category: 'offensive',
     icon: 'flame',
     maxLevel: 5,
+    maxStacks: 1,
     recycleValue: 26,
     apply: (s, lvl = 1) => {
-      s.attackAmplify += 0.12 + (lvl - 1) * 0.04;
+      s.attackAmplify += 0.11 + (lvl - 1) * 0.035;
     },
   },
 
@@ -256,36 +261,38 @@ export const SUPPORT_ITEMS: LootItemDefinition[] = [
     id: 'ironclad_pauldrons',
     name: 'Ironclad Pauldrons',
     namePt: 'Ombreiras de Ferro',
-    description: '+5 Flat Armor and +5% Damage Reduction.',
-    descriptionPt: '+5 de Armadura e +5% Redução de Dano.',
+    description: '+5 Flat Armor and +5% Damage Reduction. Max 2 stacks.',
+    descriptionPt: '+5 de Armadura e +5% Redução de Dano. Máx. 2 acumulações.',
     rarity: 'common',
     kind: 'support',
     category: 'defensive',
     icon: 'shield',
     maxLevel: 5,
+    maxStacks: 2,
     recycleValue: 10,
     apply: (s, lvl = 1) => {
       s.armor += 5 + (lvl - 1) * 2;
-      s.damageTakenReduction = Math.min(0.75, s.damageTakenReduction + 0.05 + (lvl - 1) * 0.015);
+      s.damageTakenReduction = Math.min(0.62, s.damageTakenReduction + 0.05 + (lvl - 1) * 0.015);
     },
   },
   {
     id: 'wardens_aegis',
     name: "Warden's Wardstone",
     namePt: 'Pedra Protetora do Guardião',
-    description: 'Grants +45 Rechargeable Barrier Shield and +25 Max HP.',
-    descriptionPt: 'Concede +45 de Escudo Protetor e +25 HP Máximo.',
+    description: 'Grants +42 Rechargeable Shield and +25 Max HP. Max 2 stacks.',
+    descriptionPt: 'Concede +42 de Escudo Protetor e +25 HP Máximo. Máx. 2 acumulações.',
     rarity: 'rare',
     kind: 'support',
     category: 'defensive',
     icon: 'shield-alert',
     maxLevel: 5,
+    maxStacks: 2,
     recycleValue: 18,
     apply: (s, lvl = 1) => {
-      const bonusShield = 45 + (lvl - 1) * 15;
+      const bonusShield = 42 + (lvl - 1) * 14;
       s.maxShield += bonusShield;
       s.shield = Math.min(s.maxShield, s.shield + bonusShield);
-      s.maxHp += 25;
+      s.maxHp += 25 + (lvl - 1) * 8;
       s.hp = Math.min(s.maxHp, s.hp + 25);
     },
   },
@@ -293,34 +300,36 @@ export const SUPPORT_ITEMS: LootItemDefinition[] = [
     id: 'bloodmoss_vial',
     name: 'Bloodmoss Vial',
     namePt: 'Frasco de Musgo Sanguíneo',
-    description: '+1.2 HP Regen/sec and +15 Life Orb Healing.',
-    descriptionPt: '+1.2 Regen de HP/seg e +15 Cura em Orbes de Vida.',
+    description: '+0.75 HP Regen/sec (+0.30/lvl) and +12 Life Orb Healing. Max 2 stacks.',
+    descriptionPt: '+0.75 Regen HP/seg (+0.30/nv) e +12 Cura em Orbes. Máx. 2 acumulações.',
     rarity: 'common',
     kind: 'support',
     category: 'defensive',
     icon: 'heart',
     maxLevel: 5,
+    maxStacks: 2,
     recycleValue: 12,
     apply: (s, lvl = 1) => {
-      s.hpRegen += 1.2 + (lvl - 1) * 0.4;
-      s.lifeOrbRecovery += 15 + (lvl - 1) * 5;
+      s.hpRegen += 0.75 + (lvl - 1) * 0.30;
+      s.lifeOrbRecovery += 12 + (lvl - 1) * 4;
     },
   },
   {
     id: 'phantom_cloak',
     name: 'Veil of Shadows',
     namePt: 'Véu das Sombras',
-    description: '+7% Evasion Rate and +8% Damage Reduction.',
-    descriptionPt: '+7% Esquiva e +8% Redução de Dano.',
+    description: '+6% Evasion Rate and +7% Damage Reduction. Unique stack (1).',
+    descriptionPt: '+6% Esquiva e +7% Redução de Dano. Único (1/1).',
     rarity: 'epic',
     kind: 'support',
     category: 'defensive',
     icon: 'wind',
     maxLevel: 5,
+    maxStacks: 1,
     recycleValue: 24,
     apply: (s, lvl = 1) => {
-      s.evasionRate = Math.min(0.5, s.evasionRate + 0.07 + (lvl - 1) * 0.015);
-      s.damageTakenReduction = Math.min(0.75, s.damageTakenReduction + 0.08);
+      s.evasionRate = Math.min(0.42, s.evasionRate + 0.06 + (lvl - 1) * 0.015);
+      s.damageTakenReduction = Math.min(0.62, s.damageTakenReduction + 0.07);
     },
   },
 
@@ -329,30 +338,32 @@ export const SUPPORT_ITEMS: LootItemDefinition[] = [
     id: 'swiftstride_greaves',
     name: 'Swiftstride Greaves',
     namePt: 'Grevas da Agilidade',
-    description: '+14 Movement Speed and +4% Evasion.',
-    descriptionPt: '+14 Velocidade de Movimento e +4% Esquiva.',
+    description: '+14 Movement Speed and +4% Evasion. Max 2 stacks.',
+    descriptionPt: '+14 Velocidade de Movimento e +4% Esquiva. Máx. 2 acumulações.',
     rarity: 'common',
     kind: 'support',
     category: 'utility',
     icon: 'footprints',
     maxLevel: 5,
+    maxStacks: 2,
     recycleValue: 10,
     apply: (s, lvl = 1) => {
       s.moveSpeed += 14 + (lvl - 1) * 4;
-      s.evasionRate = Math.min(0.5, s.evasionRate + 0.04);
+      s.evasionRate = Math.min(0.42, s.evasionRate + 0.04);
     },
   },
   {
     id: 'scholar_astrolabe',
     name: "Scholar's Astrolabe",
     namePt: 'Astrolábio do Erudito',
-    description: '+12% Mana Gain and +30px Item Pickup Range.',
-    descriptionPt: '+12% Ganho de Mana e +30px Raio de Coleta.',
+    description: '+12% Mana Gain and +30px Item Pickup Range. Max 2 stacks.',
+    descriptionPt: '+12% Ganho de Mana e +30px Raio de Coleta. Máx. 2 acumulações.',
     rarity: 'common',
     kind: 'support',
     category: 'utility',
     icon: 'orbit',
     maxLevel: 5,
+    maxStacks: 2,
     recycleValue: 11,
     apply: (s, lvl = 1) => {
       s.manaGainMultiplier += 0.12 + (lvl - 1) * 0.04;
@@ -363,16 +374,17 @@ export const SUPPORT_ITEMS: LootItemDefinition[] = [
     id: 'quickening_pendulum',
     name: 'Quickening Pendulum',
     namePt: 'Pêndulo Acelerador',
-    description: '+6% Cooldown Reduction and +10% Spell Duration.',
-    descriptionPt: '+6% Redução de Recarga e +10% Duração.',
+    description: '+6% Cooldown Reduction and +10% Spell Duration. Unique stack (1).',
+    descriptionPt: '+6% Redução de Recarga e +10% Duração. Único (1/1).',
     rarity: 'rare',
     kind: 'support',
     category: 'utility',
     icon: 'clock',
     maxLevel: 5,
+    maxStacks: 1,
     recycleValue: 18,
     apply: (s, lvl = 1) => {
-      s.cooldownReduction = Math.min(0.70, s.cooldownReduction + 0.06 + (lvl - 1) * 0.015);
+      s.cooldownReduction = Math.min(0.65, s.cooldownReduction + 0.06 + (lvl - 1) * 0.015);
       s.durationMultiplier += 0.10;
     },
   },
@@ -382,32 +394,34 @@ export const SUPPORT_ITEMS: LootItemDefinition[] = [
     id: 'spirit_censer',
     name: 'Spirit Censer',
     namePt: 'Incensário Espiritual',
-    description: '+22% Spirit, Undead & Construct Damage.',
-    descriptionPt: '+22% Dano de Espíritos, Mortos-Vivos e Constructos.',
+    description: '+20% Spirit, Undead & Construct Damage. Max 2 stacks.',
+    descriptionPt: '+20% Dano de Espíritos, Mortos-Vivos e Constructos. Máx. 2 acumulações.',
     rarity: 'rare',
     kind: 'support',
     category: 'summoning',
     icon: 'ghost',
     maxLevel: 5,
+    maxStacks: 2,
     recycleValue: 18,
     apply: (s, lvl = 1) => {
-      s.summonDamageMult += 0.22 + (lvl - 1) * 0.08;
+      s.summonDamageMult += 0.20 + (lvl - 1) * 0.07;
     },
   },
   {
     id: 'soul_commander_ring',
     name: 'Soul Commander Ring',
     namePt: 'Anel do Comandante de Almas',
-    description: '+1 Max Summon / Undead Capacity and +20% Summon Duration.',
-    descriptionPt: '+1 Limite de Invocações/Mortos-Vivos e +20% Duração.',
+    description: '+1 Max Summon Capacity and +20% Summon Duration. Unique stack (1).',
+    descriptionPt: '+1 Limite de Invocações/Mortos-Vivos e +20% Duração. Único (1/1).',
     rarity: 'epic',
     kind: 'support',
     category: 'summoning',
     icon: 'crown',
     maxLevel: 5,
+    maxStacks: 1,
     recycleValue: 26,
     apply: (s, lvl = 1) => {
-      s.bonusSummonCap += 1 + Math.floor((lvl - 1) / 2);
+      s.bonusSummonCap += 1 + Math.floor((lvl - 1) / 3);
       s.summonDurationMult += 0.20 + (lvl - 1) * 0.06;
     },
   },
@@ -415,13 +429,14 @@ export const SUPPORT_ITEMS: LootItemDefinition[] = [
     id: 'necrotic_phial',
     name: 'Necrotic Phial',
     namePt: 'Frasco Necrótico',
-    description: '+15% Summon Damage and +15% Spell Duration.',
-    descriptionPt: '+15% Dano de Invocações e +15% Duração.',
+    description: '+15% Summon Damage and +15% Spell Duration. Max 2 stacks.',
+    descriptionPt: '+15% Dano de Invocações e +15% Duração. Máx. 2 acumulações.',
     rarity: 'common',
     kind: 'support',
     category: 'summoning',
     icon: 'sparkles',
     maxLevel: 5,
+    maxStacks: 2,
     recycleValue: 12,
     apply: (s, lvl = 1) => {
       s.summonDamageMult += 0.15 + (lvl - 1) * 0.05;
@@ -429,23 +444,23 @@ export const SUPPORT_ITEMS: LootItemDefinition[] = [
     },
   },
 
-  // SPECIAL EFFECTS (Including Berserker's Instinct!)
+  // SPECIAL EFFECTS
   {
     id: 'berserkers_instinct',
     name: "Berserker's Instinct",
     namePt: 'Instinto do Berserker',
     description:
-      'Below 30% HP: +15% Damage & +15% Speed for 8s (60s CD; recover above 50% HP to re-arm). No invulnerability.',
+      'Below 30% HP: +15% Damage & +15% Speed for 8s (60s CD; recover above 50% HP to re-arm). Unique (1).',
     descriptionPt:
-      'Abaixo de 30% HP: +15% Dano e +15% Velocidade por 8s (60s recarga; recupere >50% HP para rearmar). Sem invulnerabilidade.',
+      'Abaixo de 30% HP: +15% Dano e +15% Velocidade por 8s (60s recarga; >50% HP para rearmar). Único (1/1).',
     rarity: 'epic',
     kind: 'support',
     category: 'special',
     icon: 'flame',
     maxLevel: 5,
+    maxStacks: 1,
     recycleValue: 32,
     apply: (s, lvl = 1) => {
-      // Passive base grit + upgrades slightly strengthen emergency attack
       s.attack += 5 + (lvl - 1) * 4;
     },
   },
@@ -453,58 +468,61 @@ export const SUPPORT_ITEMS: LootItemDefinition[] = [
     id: 'giantslayer_seal',
     name: 'Giantslayer Seal',
     namePt: 'Selo Caça-Titãs',
-    description: '+20% Bonus Damage against Elites, Minibosses & Bosses.',
-    descriptionPt: '+20% de Dano contra Elites, Minichefes e Chefes.',
+    description: '+18% Bonus Damage against Elites, Minibosses & Bosses. Max 2 stacks.',
+    descriptionPt: '+18% Dano contra Elites, Minichefes e Chefes. Máx. 2 acumulações.',
     rarity: 'rare',
     kind: 'support',
     category: 'special',
     icon: 'skull',
     maxLevel: 5,
+    maxStacks: 2,
     recycleValue: 20,
     apply: (s, lvl = 1) => {
-      s.eliteDamageBonus += 0.20 + (lvl - 1) * 0.07;
+      s.eliteDamageBonus += 0.18 + (lvl - 1) * 0.06;
     },
   },
   {
     id: 'sanguine_tooth',
     name: 'Sanguine Fang',
     namePt: 'Presa Sanguínea',
-    description: 'Restores +1 HP per 5 kills (+0.4 per upgrade) & +8 Attack.',
-    descriptionPt: 'Restaura HP ao abater inimigos e concede +8 Ataque.',
+    description: 'Restores +0.20 HP per kill (+0.08/lvl) & +8 Attack. Max 2 stacks.',
+    descriptionPt: 'Restaura +0.20 HP por abate (+0.08/nv) e +8 Ataque. Máx. 2 acumulações.',
     rarity: 'rare',
     kind: 'support',
     category: 'special',
     icon: 'heart',
     maxLevel: 5,
+    maxStacks: 2,
     recycleValue: 18,
     apply: (s, lvl = 1) => {
-      s.killHealAmount += 0.25 + (lvl - 1) * 0.1;
-      s.attack += 8;
+      s.killHealAmount += 0.20 + (lvl - 1) * 0.08;
+      s.attack += 8 + (lvl - 1) * 3;
     },
   },
 ];
 
 // -----------------------------------------------------------------------------
-// RARE RELICS (Rare chest drops ~1.5% / ~4% / ~8.5%)
+// RARE RELICS (Unique stack = 1)
 // -----------------------------------------------------------------------------
 export const RELIC_ITEMS: LootItemDefinition[] = [
   {
     id: 'philosophers_stone',
     name: "Philosopher's Stone",
     namePt: 'Pedra Filosofal',
-    description: '+15% Max HP, +1.5 HP Regen/s, +15% Mana Gain.',
-    descriptionPt: '+15% HP Máximo, +1.5 Regen HP/seg, +15% Ganho de Mana.',
+    description: '+40 Max HP (+12/lvl), +1.0 HP Regen/s (+0.30/lvl), +15% Mana Gain. Unique Relic (1).',
+    descriptionPt: '+40 HP Máximo (+12/nv), +1.0 Regen HP/seg (+0.30/nv), +15% Mana. Relíquia Única (1/1).',
     rarity: 'rare',
     kind: 'relic',
     category: 'defensive',
     icon: 'heart',
     maxLevel: 5,
+    maxStacks: 1,
     recycleValue: 35,
     apply: (s, lvl = 1) => {
-      const mult = 1 + 0.15 + (lvl - 1) * 0.04;
-      s.maxHp = Math.round(s.maxHp * mult);
-      s.hp = Math.min(s.maxHp, s.hp + 45);
-      s.hpRegen += 1.5 + (lvl - 1) * 0.5;
+      const hpAdd = 40 + (lvl - 1) * 12;
+      s.maxHp += hpAdd;
+      s.hp = Math.min(s.maxHp, s.hp + hpAdd);
+      s.hpRegen += 1.0 + (lvl - 1) * 0.30;
       s.manaGainMultiplier += 0.15;
     },
   },
@@ -512,104 +530,110 @@ export const RELIC_ITEMS: LootItemDefinition[] = [
     id: 'titans_might',
     name: "Titan's Might",
     namePt: 'Força do Titã',
-    description: '+50 Attack Power and +12% Attack Amplify.',
-    descriptionPt: '+50 Poder de Ataque e +12% Amplificação.',
+    description: '+42 Attack Power (+12/lvl) and +11% Attack Amplify. Unique Relic (1).',
+    descriptionPt: '+42 Poder de Ataque (+12/nv) e +11% Amplificação. Relíquia Única (1/1).',
     rarity: 'epic',
     kind: 'relic',
     category: 'offensive',
     icon: 'zap',
     maxLevel: 5,
+    maxStacks: 1,
     recycleValue: 45,
     apply: (s, lvl = 1) => {
-      s.attack += 50 + (lvl - 1) * 15;
-      s.attackAmplify += 0.12 + (lvl - 1) * 0.04;
+      s.attack += 42 + (lvl - 1) * 12;
+      s.attackAmplify += 0.11 + (lvl - 1) * 0.035;
     },
   },
   {
     id: 'chronos_hourglass',
     name: 'Chronos Hourglass',
     namePt: 'Ampulheta de Chronos',
-    description: '+15% Cooldown Reduction, +20% Magic Duration.',
-    descriptionPt: '+15% Redução de Recarga, +20% Duração das Magias.',
+    description: '+13% Cooldown Reduction, +18% Magic Duration. Unique Relic (1).',
+    descriptionPt: '+13% Redução de Recarga, +18% Duração das Magias. Relíquia Única (1/1).',
     rarity: 'epic',
     kind: 'relic',
     category: 'utility',
     icon: 'hourglass',
     maxLevel: 5,
+    maxStacks: 1,
     recycleValue: 45,
     apply: (s, lvl = 1) => {
-      s.cooldownReduction = Math.min(0.70, s.cooldownReduction + 0.15 + (lvl - 1) * 0.02);
-      s.durationMultiplier += 0.20 + (lvl - 1) * 0.05;
+      s.cooldownReduction = Math.min(0.65, s.cooldownReduction + 0.13 + (lvl - 1) * 0.02);
+      s.durationMultiplier += 0.18 + (lvl - 1) * 0.04;
     },
   },
   {
     id: 'uranus_prism',
     name: 'Uranus Prism',
     namePt: 'Prisma de Urano',
-    description: '+25% All Magics Size and Blast Radius.',
-    descriptionPt: '+25% Tamanho e Área de Todas as Magias.',
+    description: '+22% All Magics Size and Blast Radius. Unique Relic (1).',
+    descriptionPt: '+22% Tamanho e Área de Todas as Magias. Relíquia Única (1/1).',
     rarity: 'rare',
     kind: 'relic',
     category: 'offensive',
     icon: 'maximize',
     maxLevel: 5,
+    maxStacks: 1,
     recycleValue: 35,
     apply: (s, lvl = 1) => {
-      s.sizeMultiplier += 0.25 + (lvl - 1) * 0.06;
+      s.sizeMultiplier += 0.22 + (lvl - 1) * 0.05;
     },
   },
   {
     id: 'assassins_eye',
     name: "Assassin's Eye",
     namePt: 'Olho do Assassino',
-    description: '+15% Critical Rate and +60% Critical Damage.',
-    descriptionPt: '+15% Chance Crítica e +60% Dano Crítico.',
+    description: '+13% Critical Rate and +42% Critical Damage. Unique Relic (1).',
+    descriptionPt: '+13% Chance Crítica e +42% Dano Crítico. Relíquia Única (1/1).',
     rarity: 'epic',
     kind: 'relic',
     category: 'offensive',
     icon: 'crosshair',
     maxLevel: 5,
+    maxStacks: 1,
     recycleValue: 45,
     apply: (s, lvl = 1) => {
-      s.critRate = Math.min(0.90, s.critRate + 0.15 + (lvl - 1) * 0.02);
-      s.critDamage += 0.60 + (lvl - 1) * 0.15;
+      s.critRate = Math.min(0.85, s.critRate + 0.13 + (lvl - 1) * 0.02);
+      s.critDamage += 0.42 + (lvl - 1) * 0.10;
     },
   },
   {
     id: 'aegis_of_immortals',
     name: 'Aegis of Immortals',
     namePt: 'Égide dos Imortais',
-    description: '+18% Damage Reduction, +100 Barrier Shield, +8% Evasion.',
-    descriptionPt: '+18% Redução de Dano, +100 Escudo, +8% Esquiva.',
+    description: '+15% Damage Reduction, +90 Barrier Shield, +7% Evasion. Unique Relic (1).',
+    descriptionPt: '+15% Redução de Dano, +90 Escudo, +7% Esquiva. Relíquia Única (1/1).',
     rarity: 'legendary',
     kind: 'relic',
     category: 'defensive',
     icon: 'shield',
     maxLevel: 5,
+    maxStacks: 1,
     recycleValue: 60,
     apply: (s, lvl = 1) => {
-      s.damageTakenReduction = Math.min(0.75, s.damageTakenReduction + 0.18);
-      const bonus = 100 + (lvl - 1) * 25;
+      s.damageTakenReduction = Math.min(0.62, s.damageTakenReduction + 0.15);
+      const bonus = 90 + (lvl - 1) * 22;
       s.maxShield += bonus;
       s.shield = Math.min(s.maxShield, s.shield + bonus);
-      s.evasionRate = Math.min(0.50, s.evasionRate + 0.08);
+      s.evasionRate = Math.min(0.42, s.evasionRate + 0.07);
     },
   },
   {
     id: 'infinity_stone',
     name: 'Arcane Infinity Stone',
     namePt: 'Pedra do Infinito Arcano',
-    description: '+25% Attack Amplification, +10% CDR, +1 Summon Cap.',
-    descriptionPt: '+25% Amplificação, +10% Recarga, +1 Invocação.',
+    description: '+20% Attack Amplification, +9% CDR, +1 Summon Cap. Unique Relic (1).',
+    descriptionPt: '+20% Amplificação, +9% Recarga, +1 Invocação. Relíquia Única (1/1).',
     rarity: 'legendary',
     kind: 'relic',
     category: 'special',
     icon: 'sparkles',
     maxLevel: 5,
+    maxStacks: 1,
     recycleValue: 65,
     apply: (s, lvl = 1) => {
-      s.attackAmplify += 0.25 + (lvl - 1) * 0.06;
-      s.cooldownReduction = Math.min(0.70, s.cooldownReduction + 0.10);
+      s.attackAmplify += 0.20 + (lvl - 1) * 0.05;
+      s.cooldownReduction = Math.min(0.65, s.cooldownReduction + 0.09);
       s.bonusSummonCap += 1;
     },
   },
@@ -617,117 +641,123 @@ export const RELIC_ITEMS: LootItemDefinition[] = [
     id: 'void_magnet',
     name: 'Void Singularity Core',
     namePt: 'Núcleo de Singularidade',
-    description: '+100% Item Pickup Range, +25% Mana Gain.',
-    descriptionPt: '+100% Raio de Coleta, +25% Ganho de Mana.',
+    description: '+95px Item Pickup Range, +22% Mana Gain. Unique Relic (1).',
+    descriptionPt: '+95px Raio de Coleta, +22% Ganho de Mana. Relíquia Única (1/1).',
     rarity: 'rare',
     kind: 'relic',
     category: 'utility',
     icon: 'magnet',
     maxLevel: 5,
+    maxStacks: 1,
     recycleValue: 35,
     apply: (s, lvl = 1) => {
-      s.itemPickupRange += 95 + (lvl - 1) * 25;
-      s.manaGainMultiplier += 0.25 + (lvl - 1) * 0.05;
+      s.itemPickupRange += 95 + (lvl - 1) * 22;
+      s.manaGainMultiplier += 0.22 + (lvl - 1) * 0.05;
     },
   },
 ];
 
 // -----------------------------------------------------------------------------
-// DIVINE ARTIFACTS (Strictly Exclusive to Divine Chests!)
+// DIVINE ARTIFACTS (Strictly Exclusive to Divine Chests & Unique stack = 1!)
 // -----------------------------------------------------------------------------
 export const DIVINE_ARTIFACTS: LootItemDefinition[] = [
   {
     id: 'divine_crown_of_sol',
     name: 'Crown of Eternal Sol',
     namePt: 'Coroa do Sol Eterno',
-    description: 'DIVINE: +40% Attack Amplify, +25% Crit Rate, +30% Elite/Boss Damage.',
-    descriptionPt: 'DIVINO: +40% Amplificação de Ataque, +25% Crítico, +30% Dano vs Chefes.',
+    description: 'DIVINE: +30% Attack Amplify, +18% Crit Rate, +24% Elite/Boss Damage. Unique (1).',
+    descriptionPt: 'DIVINO: +30% Amplificação, +18% Crítico, +24% Dano vs Chefes. Único (1/1).',
     rarity: 'divine',
     kind: 'divine_artifact',
     category: 'offensive',
     icon: 'crown',
     maxLevel: 5,
+    maxStacks: 1,
     recycleValue: 120,
     apply: (s, lvl = 1) => {
-      s.attackAmplify += 0.40 + (lvl - 1) * 0.10;
-      s.critRate = Math.min(0.95, s.critRate + 0.25);
-      s.eliteDamageBonus += 0.30 + (lvl - 1) * 0.08;
+      s.attackAmplify += 0.30 + (lvl - 1) * 0.07;
+      s.critRate = Math.min(0.85, s.critRate + 0.18);
+      s.eliteDamageBonus += 0.24 + (lvl - 1) * 0.06;
     },
   },
   {
     id: 'divine_seraphic_bastion',
     name: 'Seraphic Bastion',
     namePt: 'Bastião Seráfico',
-    description: 'DIVINE: +220 Barrier Shield, +160 Max HP, +4.0 Regen/s, +15 Armor.',
-    descriptionPt: 'DIVINO: +220 de Escudo, +160 HP Máximo, +4.0 Regen/s, +15 Armadura.',
+    description: 'DIVINE: +180 Barrier Shield, +130 Max HP, +2.0 Regen/s, +12 Armor. Unique (1).',
+    descriptionPt: 'DIVINO: +180 Escudo, +130 HP Máximo, +2.0 Regen/s, +12 Armadura. Único (1/1).',
     rarity: 'divine',
     kind: 'divine_artifact',
     category: 'defensive',
     icon: 'shield',
     maxLevel: 5,
+    maxStacks: 1,
     recycleValue: 120,
     apply: (s, lvl = 1) => {
-      const sh = 220 + (lvl - 1) * 40;
+      const sh = 180 + (lvl - 1) * 35;
       s.maxShield += sh;
       s.shield = Math.min(s.maxShield, s.shield + sh);
-      s.maxHp += 160;
-      s.hp = Math.min(s.maxHp, s.hp + 160);
-      s.hpRegen += 4.0 + (lvl - 1) * 1.0;
-      s.armor += 15;
+      s.maxHp += 130 + (lvl - 1) * 20;
+      s.hp = Math.min(s.maxHp, s.hp + 130);
+      s.hpRegen += 2.0 + (lvl - 1) * 0.5;
+      s.armor += 12;
     },
   },
   {
     id: 'divine_dominion_grimoire',
     name: 'Codex of the Spirit King',
     namePt: 'Códice do Rei dos Espíritos',
-    description: 'DIVINE: +2 Max Summon Capacity, +60% Summon Damage, +35% Duration.',
-    descriptionPt: 'DIVINO: +2 Invocações Máximas, +60% Dano de Invocação, +35% Duração.',
+    description: 'DIVINE: +2 Max Summon Capacity, +50% Summon Damage, +30% Duration. Unique (1).',
+    descriptionPt: 'DIVINO: +2 Invocações Máximas, +50% Dano de Invocação, +30% Duração. Único (1/1).',
     rarity: 'divine',
     kind: 'divine_artifact',
     category: 'summoning',
     icon: 'ghost',
     maxLevel: 5,
+    maxStacks: 1,
     recycleValue: 120,
     apply: (s, lvl = 1) => {
       s.bonusSummonCap += 2;
-      s.summonDamageMult += 0.60 + (lvl - 1) * 0.15;
-      s.summonDurationMult += 0.35;
+      s.summonDamageMult += 0.50 + (lvl - 1) * 0.12;
+      s.summonDurationMult += 0.30;
     },
   },
   {
     id: 'divine_astral_hourglass',
     name: 'Astral Chronometer',
     namePt: 'Cronômetro Astral',
-    description: 'DIVINE: +22% Cooldown Reduction, +30% Move Speed, +35% Spell Size.',
-    descriptionPt: 'DIVINO: +22% Redução de Recarga, +30% Velocidade, +35% Área.',
+    description: 'DIVINE: +18% Cooldown Reduction, +26 Move Speed, +30% Spell Size. Unique (1).',
+    descriptionPt: 'DIVINO: +18% Redução de Recarga, +26 Velocidade, +30% Área. Único (1/1).',
     rarity: 'divine',
     kind: 'divine_artifact',
     category: 'utility',
     icon: 'clock',
     maxLevel: 5,
+    maxStacks: 1,
     recycleValue: 120,
     apply: (s, lvl = 1) => {
-      s.cooldownReduction = Math.min(0.70, s.cooldownReduction + 0.22);
-      s.moveSpeed += 30 + (lvl - 1) * 6;
-      s.sizeMultiplier += 0.35;
+      s.cooldownReduction = Math.min(0.65, s.cooldownReduction + 0.18);
+      s.moveSpeed += 26 + (lvl - 1) * 5;
+      s.sizeMultiplier += 0.30;
     },
   },
   {
     id: 'divine_crimson_heart',
     name: 'Heart of the Primordial',
     namePt: 'Coração Primordial',
-    description: 'DIVINE: +80 Attack, +80% Crit Damage, +1.5 HP Heal on every kill.',
-    descriptionPt: 'DIVINO: +80 Ataque, +80% Dano Crítico, +1.5 Cura por Abate.',
+    description: 'DIVINE: +65 Attack, +45% Crit Damage, +0.9 HP Heal per kill. Unique (1).',
+    descriptionPt: 'DIVINO: +65 Ataque, +45% Dano Crítico, +0.9 Cura por Abate. Único (1/1).',
     rarity: 'divine',
     kind: 'divine_artifact',
     category: 'special',
     icon: 'flame',
     maxLevel: 5,
+    maxStacks: 1,
     recycleValue: 120,
     apply: (s, lvl = 1) => {
-      s.attack += 80 + (lvl - 1) * 20;
-      s.critDamage += 0.80;
-      s.killHealAmount += 1.5;
+      s.attack += 65 + (lvl - 1) * 16;
+      s.critDamage += 0.45 + (lvl - 1) * 0.08;
+      s.killHealAmount += 0.9;
     },
   },
 ];
@@ -735,6 +765,45 @@ export const DIVINE_ARTIFACTS: LootItemDefinition[] = [
 export const ALL_LOOT_ITEMS: Record<string, LootItemDefinition> = Object.fromEntries(
   [...SUPPORT_ITEMS, ...RELIC_ITEMS, ...DIVINE_ARTIFACTS].map((item) => [item.id, item])
 );
+
+export function getItemMaxStacks(itemId: string): number {
+  return ALL_LOOT_ITEMS[itemId]?.maxStacks ?? 1;
+}
+
+export function getItemStackCount(inventory: InventoryItem[], itemId: string): number {
+  let count = 0;
+  for (const item of inventory) {
+    if (item.id === itemId) count += 1;
+  }
+  return count;
+}
+
+export function canAcquireItem(inventory: InventoryItem[], itemId: string): boolean {
+  return getItemStackCount(inventory, itemId) < getItemMaxStacks(itemId);
+}
+
+/**
+ * Hard guard executed by the stat calculator & inventory mutators:
+ * ensures even manually modified inventories never exceed per-item stack limits.
+ */
+export function enforceInventoryStackCaps(inventory: InventoryItem[]): InventoryItem[] {
+  const counts = new Map<string, number>();
+  const kept: InventoryItem[] = [];
+  for (const item of inventory) {
+    if (item.origin !== 'chest') continue;
+    const cap = getItemMaxStacks(item.id);
+    const cur = counts.get(item.id) || 0;
+    if (cur < cap) {
+      counts.set(item.id, cur + 1);
+      kept.push({
+        ...item,
+        level: Math.max(1, Math.min(item.maxLevel, item.level)),
+        maxStacks: cap,
+      });
+    }
+  }
+  return kept;
+}
 
 let nextInventoryUid = 1;
 
@@ -756,6 +825,7 @@ export function createInventoryItem(
     icon: def.icon,
     level: 1,
     maxLevel: def.maxLevel,
+    maxStacks: def.maxStacks,
     origin: 'chest',
     originChestTier: chestTier,
     acquiredAtTime,
@@ -764,12 +834,11 @@ export function createInventoryItem(
 }
 
 /**
- * Generates chest loot strictly respecting chest-tier exclusivity rules AND offering 2–3 distinct choices:
- * - Common chests present 2 distinct choices; Rare, Epic, and Divine chests present 3 distinct choices.
- * - Player chooses exactly 1 item per chest (`requiresChoice: true` whenever >= 2 choices).
- * - Excludes maxed-level owned items and already-owned unique effects (e.g., berserkers_instinct).
+ * Generates chest loot strictly respecting chest-tier exclusivity AND per-item stack caps:
+ * - Excludes items already at their per-item maxStacks cap.
  * - Guarantees ZERO duplicate item IDs inside the same chest.
  * - Divine Artifacts NEVER drop from Common, Rare, or Epic chests.
+ * - If all eligible items in the pool are already at their stack cap, awards extra Abyssal Shards cleanly.
  */
 export function rollChestPayload(
   chestTier: ChestTier,
@@ -783,23 +852,13 @@ export function rollChestPayload(
     cfg.bonusShardsMin +
     Math.floor(rng() * (cfg.bonusShardsMax - cfg.bonusShardsMin + 1));
 
-  const ownedMaxedIds = new Set(
-    ownedItems.filter((it) => it.level >= it.maxLevel).map((it) => it.id)
-  );
   const ownedAnyIds = new Set(ownedItems.map((it) => it.id));
 
   if (chestTier === 'divine') {
-    const unowned = DIVINE_ARTIFACTS.filter((d) => !ownedAnyIds.has(d.id));
-    const nonMaxed = DIVINE_ARTIFACTS.filter((d) => !ownedMaxedIds.has(d.id));
-    const primaryPool =
-      unowned.length >= cfg.divineChoiceCount
-        ? unowned
-        : nonMaxed.length >= cfg.divineChoiceCount
-        ? nonMaxed
-        : DIVINE_ARTIFACTS;
+    const eligibleDivine = DIVINE_ARTIFACTS.filter((d) => canAcquireItem(ownedItems, d.id));
     const picked: LootItemDefinition[] = [];
     const usedIds = new Set<string>();
-    const shuffled = [...primaryPool].sort(() => rng() - 0.5);
+    const shuffled = [...eligibleDivine].sort(() => rng() - 0.5);
     for (const def of shuffled) {
       if (picked.length >= cfg.divineChoiceCount) break;
       if (!usedIds.has(def.id)) {
@@ -807,20 +866,10 @@ export function rollChestPayload(
         picked.push(def);
       }
     }
-    // Top-up if primaryPool was smaller than choiceCount
-    if (picked.length < cfg.divineChoiceCount) {
-      for (const def of [...DIVINE_ARTIFACTS].sort(() => rng() - 0.5)) {
-        if (picked.length >= cfg.divineChoiceCount) break;
-        if (!usedIds.has(def.id)) {
-          usedIds.add(def.id);
-          picked.push(def);
-        }
-      }
-    }
     return {
       chestTier,
       items: picked.map((def) => createInventoryItem(def, 'divine', runTime)),
-      bonusShards,
+      bonusShards: picked.length === 0 ? bonusShards + 55 : bonusShards,
       requiresChoice: picked.length > 1,
       sourceLabel,
     };
@@ -832,8 +881,7 @@ export function rollChestPayload(
 
   const isEligible = (def: LootItemDefinition): boolean => {
     if (usedIds.has(def.id)) return false;
-    if (ownedMaxedIds.has(def.id)) return false;
-    if (def.id === 'berserkers_instinct' && ownedAnyIds.has(def.id)) return false;
+    if (!canAcquireItem(ownedItems, def.id)) return false;
     return true;
   };
 
@@ -841,10 +889,9 @@ export function rollChestPayload(
     const roll = rng();
     let chosen: LootItemDefinition | undefined;
 
-    // Preserve authentic Relic probability (~1.5% / ~4% / ~8.5%) without ever allowing Divine items
     if (roll < cfg.relicChance) {
-      const unownedRelics = RELIC_ITEMS.filter((r) => isEligible(r) && !ownedAnyIds.has(r.id));
       const eligibleRelics = RELIC_ITEMS.filter(isEligible);
+      const unownedRelics = eligibleRelics.filter((r) => !ownedAnyIds.has(r.id));
       const relicPool = unownedRelics.length > 0 ? unownedRelics : eligibleRelics;
       if (relicPool.length > 0) {
         chosen = relicPool[Math.floor(rng() * relicPool.length)];
@@ -874,12 +921,16 @@ export function rollChestPayload(
           ? rarityMatched
           : anyUnowned.length > 0
           ? anyUnowned
-          : eligibleSupport.length > 0
-          ? eligibleSupport
-          : SUPPORT_ITEMS.filter((it) => !usedIds.has(it.id));
+          : eligibleSupport;
 
       if (pool.length > 0) {
         chosen = pool[Math.floor(rng() * pool.length)];
+      } else {
+        // Fallback to any eligible relic if all support items hit stack limits
+        const fallbackRelics = RELIC_ITEMS.filter(isEligible);
+        if (fallbackRelics.length > 0) {
+          chosen = fallbackRelics[Math.floor(rng() * fallbackRelics.length)];
+        }
       }
     }
 
@@ -892,14 +943,14 @@ export function rollChestPayload(
   return {
     chestTier,
     items: pickedDefs.map((def) => createInventoryItem(def, chestTier, runTime)),
-    bonusShards,
+    bonusShards: pickedDefs.length === 0 ? bonusShards + 35 : bonusShards,
     requiresChoice: pickedDefs.length > 1,
     sourceLabel,
   };
 }
 
 /**
- * Pure state machine for Berserker's Instinct (Stage 1 Rework):
+ * Pure state machine for Berserker's Instinct:
  * - Triggers below 30% max HP if owned, armed, and off cooldown
  * - Grants +15% Damage and +15% Speed for 8s (ZERO invulnerability)
  * - Enters 60s cooldown and disarms until player recovers above 50% max HP
@@ -922,12 +973,10 @@ export function stepBerserkerInstinct(
 
   const hpRatio = currentHp / maxHp;
 
-  // Rearm ONLY once HP recovers above 50%
   if (!state.armed && hpRatio > BERSERKER_INSTINCT_CONFIG.rearmHpRatio) {
     state.armed = true;
   }
 
-  // Trigger ONLY if armed, cooldown finished, and HP < 30% (and alive)
   if (
     state.armed &&
     state.cooldownTimer <= 0 &&
@@ -945,20 +994,88 @@ export function stepBerserkerInstinct(
 }
 
 // -----------------------------------------------------------------------------
-// BLACK MARKET MERCHANT OPERATIONS (Strictly Chest-Only Origin Enforcement)
+// BLACK MARKET MERCHANT OPERATIONS (Rebalanced Economy & Wave-Scaled Costs)
 // -----------------------------------------------------------------------------
-export function getUpgradeCost(item: InventoryItem): number {
+export type BlackMarketServiceId = 'heal_potion' | 'shield_temper' | 'abyssal_pact' | 'purify_elixir';
+
+export interface BlackMarketServiceDef {
+  id: BlackMarketServiceId;
+  namePt: string;
+  descriptionPt: string;
+  baseCost: number;
+  waveIncrement: number;
+  maxUsesPerWave: number;
+  color: string;
+}
+
+export const BLACK_MARKET_SERVICES: Record<BlackMarketServiceId, BlackMarketServiceDef> = {
+  heal_potion: {
+    id: 'heal_potion',
+    namePt: 'Poção de Sangue Carmesim',
+    descriptionPt: 'Restaura 32% do HP Máximo imediatamente.',
+    baseCost: 22,
+    waveIncrement: 2.0,
+    maxUsesPerWave: 2,
+    color: '#22c55e',
+  },
+  shield_temper: {
+    id: 'shield_temper',
+    namePt: 'Têmpera Rúnica',
+    descriptionPt: 'Forja +75 de Escudo Protetor na barreira.',
+    baseCost: 26,
+    waveIncrement: 2.2,
+    maxUsesPerWave: 2,
+    color: '#38bdf8',
+  },
+  abyssal_pact: {
+    id: 'abyssal_pact',
+    namePt: 'Pacto Abissal de Sangue',
+    descriptionPt: 'Sacrifica 10% do HP atual por +18% de Dano por 25s.',
+    baseCost: 30,
+    waveIncrement: 2.5,
+    maxUsesPerWave: 1,
+    color: '#f43f5e',
+  },
+  purify_elixir: {
+    id: 'purify_elixir',
+    namePt: 'Elixir Temporal',
+    descriptionPt: 'Reduz recarga da Habilidade Ativa em 50% e cura +18% HP.',
+    baseCost: 28,
+    waveIncrement: 2.4,
+    maxUsesPerWave: 1,
+    color: '#a855f7',
+  },
+};
+
+export function getBlackMarketServiceCost(
+  serviceId: BlackMarketServiceId,
+  currentWave: number = 1,
+  usesThisWave: number = 0
+): number {
+  const def = BLACK_MARKET_SERVICES[serviceId];
+  const waveScale = Math.max(0, currentWave - 1) * def.waveIncrement;
+  const repeatMult = 1 + Math.max(0, usesThisWave) * 0.35;
+  return Math.round((def.baseCost + waveScale) * repeatMult);
+}
+
+export function getUpgradeCost(item: InventoryItem, currentWave: number = 1): number {
   const rarityBase =
     item.rarity === 'divine'
-      ? 55
+      ? 82
       : item.rarity === 'legendary'
-      ? 40
+      ? 58
       : item.rarity === 'epic'
-      ? 28
+      ? 40
       : item.rarity === 'rare'
-      ? 18
-      : 12;
-  return rarityBase * item.level;
+      ? 26
+      : 16;
+  const levelMult = 1 + (item.level - 1) * 0.62 + Math.pow(Math.max(0, item.level - 1), 2) * 0.12;
+  const waveScale = 1 + Math.min(0.85, Math.max(0, currentWave - 1) * 0.03);
+  return Math.round(rarityBase * levelMult * waveScale);
+}
+
+export function getRecycleValue(item: InventoryItem): number {
+  return Math.round(item.recycleValue * (1 + (item.level - 1) * 0.50));
 }
 
 export function blackMarketRecycleItem(
@@ -967,13 +1084,13 @@ export function blackMarketRecycleItem(
 ): { success: boolean; shardsGained: number; inventory: InventoryItem[]; reason?: string } {
   const idx = inventory.findIndex((i) => i.uid === uid);
   if (idx < 0) {
-    return { success: false, shardsGained: 0, inventory, reason: 'Item not found.' };
+    return { success: false, shardsGained: 0, inventory, reason: 'Item não encontrado.' };
   }
   const item = inventory[idx];
   if (item.origin !== 'chest') {
-    return { success: false, shardsGained: 0, inventory, reason: 'Only chest-origin items can be traded.' };
+    return { success: false, shardsGained: 0, inventory, reason: 'Apenas itens obtidos em baús podem ser reciclados.' };
   }
-  const shardsGained = Math.round(item.recycleValue * (1 + (item.level - 1) * 0.45));
+  const shardsGained = getRecycleValue(item);
   const nextInventory = [...inventory.slice(0, idx), ...inventory.slice(idx + 1)];
   return { success: true, shardsGained, inventory: nextInventory };
 }
@@ -981,7 +1098,8 @@ export function blackMarketRecycleItem(
 export function blackMarketUpgradeItem(
   inventory: InventoryItem[],
   uid: string,
-  currentShards: number
+  currentShards: number,
+  currentWave: number = 1
 ): {
   success: boolean;
   shardsSpent: number;
@@ -991,23 +1109,29 @@ export function blackMarketUpgradeItem(
 } {
   const idx = inventory.findIndex((i) => i.uid === uid);
   if (idx < 0) {
-    return { success: false, shardsSpent: 0, inventory, reason: 'Item not found.' };
+    return { success: false, shardsSpent: 0, inventory, reason: 'Item não encontrado.' };
   }
   const item = inventory[idx];
   if (item.origin !== 'chest') {
-    return { success: false, shardsSpent: 0, inventory, reason: 'Only chest-acquired gear can be upgraded.' };
+    return { success: false, shardsSpent: 0, inventory, reason: 'Apenas equipamentos de baú podem ser aprimorados.' };
   }
   if (item.level >= item.maxLevel) {
-    return { success: false, shardsSpent: 0, inventory, reason: 'Item is already at max level.' };
+    return { success: false, shardsSpent: 0, inventory, reason: 'Item já está no nível máximo.' };
   }
-  const cost = getUpgradeCost(item);
+  const stackLimit = getItemMaxStacks(item.id);
+  const ownedCount = getItemStackCount(inventory, item.id);
+  if (ownedCount > stackLimit) {
+    return { success: false, shardsSpent: 0, inventory, reason: 'Limite de stack excedido para este item.' };
+  }
+  const cost = getUpgradeCost(item, currentWave);
   if (currentShards < cost) {
-    return { success: false, shardsSpent: 0, inventory, reason: 'Not enough Abyssal Shards.' };
+    return { success: false, shardsSpent: 0, inventory, reason: 'Fragmentos Abissais insuficientes.' };
   }
 
   const upgraded: InventoryItem = {
     ...item,
     level: item.level + 1,
+    maxStacks: stackLimit,
   };
   const nextInventory = [...inventory];
   nextInventory[idx] = upgraded;

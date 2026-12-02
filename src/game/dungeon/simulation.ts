@@ -485,12 +485,19 @@ export class DungeonSimulation {
         continue;
       }
 
-      // Passive HP regen & shield trickle for Paladins/High Priests/Clerics
+      // Passive HP regen & shield trickle for barrier/support classes
       if (p.stats.hpRegen > 0 && p.stats.hp < p.stats.maxHp) {
         p.stats.hp = Math.min(p.stats.maxHp, p.stats.hp + p.stats.hpRegen * dt);
       }
       if (p.stats.maxShield > 0 && p.stats.shield < p.stats.maxShield) {
-        const shieldRate = p.evolutionId === 'paladin' || p.evolutionId === 'high_priest' ? 5.5 : 2.2;
+        const highBarrier =
+          p.archetypeId === 'bishop' ||
+          p.archetypeId === 'angel' ||
+          p.archetypeId === 'sky' ||
+          p.evolutionId === 'high_bishop' ||
+          p.evolutionId === 'archangel' ||
+          p.evolutionId === 'sky_emperor';
+        const shieldRate = highBarrier ? 5.5 : 2.2;
         p.stats.shield = Math.min(p.stats.maxShield, p.stats.shield + shieldRate * dt);
       }
 
@@ -628,12 +635,12 @@ export class DungeonSimulation {
     const power = p.stats.attackPower * 2.35;
     const areaR = 145 * p.stats.areaMultiplier;
 
-    if (p.archetypeId === 'warrior') {
+    if (arch.attackPattern === 'melee_cleave') {
       p.stats.shield = Math.min(p.stats.maxShield, p.stats.shield + 45);
       for (const e of [...this.state.enemies]) {
         const d = Math.hypot(e.x - p.x, e.y - p.y);
         if (d <= areaR) {
-          this.applyHitToEnemy(p, e, power, true, ['heavy', 'bleed', 'counter']);
+          this.applyHitToEnemy(p, e, power, true, ['heavy', 'bleed', 'fire']);
           e.frostTimer = Math.max(e.frostTimer, 1.4);
         }
       }
@@ -642,8 +649,8 @@ export class DungeonSimulation {
       return true;
     }
 
-    if (p.archetypeId === 'mage') {
-      const rings = p.evolutionId === 'archmage' ? 2 : 1;
+    if (arch.attackPattern === 'arcane_bolt') {
+      const rings = p.evolutionId ? 2 : 1;
       for (let r = 0; r < rings; r++) {
         for (const e of [...this.state.enemies]) {
           if (Math.hypot(e.x - p.x, e.y - p.y) <= areaR * 1.15) {
@@ -656,8 +663,8 @@ export class DungeonSimulation {
       return true;
     }
 
-    if (p.archetypeId === 'archer') {
-      const volley = p.evolutionId === 'ranger' ? 10 : 7;
+    if (arch.attackPattern === 'pierce_arrow') {
+      const volley = p.evolutionId ? 10 : 7;
       for (let i = 0; i < volley; i++) {
         const angle = p.facingAngle + (i - (volley - 1) / 2) * 0.14;
         this.state.projectiles.push({
@@ -684,11 +691,13 @@ export class DungeonSimulation {
       return true;
     }
 
-    if (p.archetypeId === 'assassin') {
+    if (arch.attackPattern === 'shadow_twin') {
       p.invulnTimer = Math.max(p.invulnTimer, 0.9);
-      p.x = Math.max(WALL_PAD, Math.min(ROOM_W - WALL_PAD, p.x + Math.cos(p.facingAngle) * 120));
-      p.y = Math.max(WALL_PAD, Math.min(ROOM_H - WALL_PAD, p.y + Math.sin(p.facingAngle) * 120));
-      const blades = 8;
+      if (p.archetypeId === 'riftwalker') {
+        p.x = Math.max(WALL_PAD, Math.min(ROOM_W - WALL_PAD, p.x + Math.cos(p.facingAngle) * 120));
+        p.y = Math.max(WALL_PAD, Math.min(ROOM_H - WALL_PAD, p.y + Math.sin(p.facingAngle) * 120));
+      }
+      const blades = p.evolutionId ? 10 : 8;
       for (let i = 0; i < blades; i++) {
         const ang = (i / blades) * Math.PI * 2;
         this.state.projectiles.push({
@@ -714,9 +723,10 @@ export class DungeonSimulation {
       return true;
     }
 
-    // Cleric & Evolutions: Sanctuary Aura that heals allies & damages enemies
+    // Holy Smite / Support & Celestial classes (shaman, astronomer, bishop, angel, sky)
     this.spawnFriendlyHazard('sanctuary_aura', p.x, p.y, areaR, 4.2 * p.stats.durationMultiplier, power * 0.38, skillDef.color, p.id);
     this.applyHeal(p, Math.round(p.stats.maxHp * 0.22 * p.stats.healPower));
+    p.stats.shield = Math.min(p.stats.maxShield, p.stats.shield + 45);
     this.pushFloatText(p.x, p.y - 24, skillDef.namePt.toUpperCase(), skillDef.color);
     return true;
   }
@@ -1193,6 +1203,9 @@ export class DungeonSimulation {
         continue;
       }
 
+      const prevX = e.x;
+      const prevY = e.y;
+
       e.actionCooldown -= dt;
       const slowFactor = e.frostTimer > 0 ? 0.58 : 1.0;
 
@@ -1281,6 +1294,8 @@ export class DungeonSimulation {
 
       e.x = Math.max(WALL_PAD, Math.min(ROOM_W - WALL_PAD, e.x));
       e.y = Math.max(WALL_PAD, Math.min(ROOM_H - WALL_PAD, e.y));
+      e.vx = (e.x - prevX) / dt;
+      e.vy = (e.y - prevY) / dt;
 
       // Contact damage
       if (bestDist <= e.radius + target.radius) {

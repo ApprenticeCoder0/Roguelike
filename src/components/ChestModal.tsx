@@ -1,6 +1,6 @@
 import React from 'react';
 import { ChestOpenPayload, InventoryItem } from '../game/types';
-import { CHEST_DROP_CONFIG } from '../game/loot';
+import { CHEST_DROP_CONFIG, getItemMaxStacks, getItemStackCount } from '../game/loot';
 import {
   GrimoireFolio,
   PixelChestIcon,
@@ -12,10 +12,11 @@ import {
 
 interface ChestModalProps {
   payload: ChestOpenPayload;
+  inventory?: InventoryItem[];
   onClaim: (chosenItem: InventoryItem, bonusShards: number) => void;
 }
 
-export const ChestModal: React.FC<ChestModalProps> = ({ payload, onClaim }) => {
+export const ChestModal: React.FC<ChestModalProps> = ({ payload, inventory = [], onClaim }) => {
   const tierCfg = CHEST_DROP_CONFIG[payload.chestTier];
   const hasMultipleChoices = payload.items.length > 1;
   const isDivine = payload.chestTier === 'divine';
@@ -92,6 +93,8 @@ export const ChestModal: React.FC<ChestModalProps> = ({ payload, onClaim }) => {
           >
             {payload.items.map((item) => {
               const accent = getItemCardBorder(item);
+              const ownedCount = getItemStackCount(inventory, item.id);
+              const maxStacks = item.maxStacks ?? getItemMaxStacks(item.id);
               return (
                 <button
                   key={item.uid}
@@ -119,7 +122,7 @@ export const ChestModal: React.FC<ChestModalProps> = ({ payload, onClaim }) => {
                         {getItemBadgeLabel(item)}
                       </span>
                       <span className="font-pixel text-sm text-[#c89d54] uppercase">
-                        {item.category || 'suporte'}
+                        Stack {ownedCount}/{maxStacks}
                       </span>
                     </div>
                     <h3 className="font-pixel-ui text-sm font-bold text-[#fff5e4] mb-0.5">
@@ -142,9 +145,14 @@ export const ChestModal: React.FC<ChestModalProps> = ({ payload, onClaim }) => {
           singleItem && (
             <div className="space-y-4">
               <div className="instrument-bar p-4 text-left">
-                <h3 className="font-pixel-ui text-sm font-bold text-[#f3d078] mb-2">
-                  {singleItem.namePt}
-                </h3>
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <h3 className="font-pixel-ui text-sm font-bold text-[#f3d078]">
+                    {singleItem.namePt}
+                  </h3>
+                  <span className="font-pixel text-sm text-[#c89d54]">
+                    Stack {getItemStackCount(inventory, singleItem.id)}/{singleItem.maxStacks ?? getItemMaxStacks(singleItem.id)}
+                  </span>
+                </div>
                 <p className="font-pixel text-xl text-[#e8dcc8] leading-snug mb-1">
                   {singleItem.descriptionPt}
                 </p>

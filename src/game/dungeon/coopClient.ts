@@ -1,5 +1,6 @@
 import { DungeonSimulation } from './simulation';
 import { renderDungeonSnapshot } from './renderer';
+import { DUNGEON_ARCHETYPES } from './archetypes';
 import type {
   ClassEvolutionId,
   CoopLobbyRoomState,
@@ -16,6 +17,7 @@ export interface CoopClientCallbacks {
   onSnapshot?: (snapshot: DungeonRunSnapshot, localPlayerId: string) => void;
   onError?: (message: string) => void;
   onNotice?: (message: string, ok: boolean) => void;
+  onServerStatus?: (updating: boolean, message: string) => void;
 }
 
 export class CoopSocketClient {
@@ -60,6 +62,11 @@ export class CoopSocketClient {
             this.callbacks.onError?.(String(msg.message || 'Erro de conexão.'));
           } else if (msg.type === 'notice') {
             this.callbacks.onNotice?.(String(msg.message || ''), Boolean(msg.ok));
+          } else if (msg.type === 'server_status') {
+            this.callbacks.onServerStatus?.(
+              Boolean(msg.updating),
+              String(msg.message || '')
+            );
           }
         } catch {
           // ignore malformed frames
@@ -243,7 +250,10 @@ export class DungeonCanvasController {
       players: [
         {
           id: 'solo_player',
-          name: params.playerName || 'Herói',
+          name:
+            params.playerName?.trim() ||
+            DUNGEON_ARCHETYPES[params.archetypeId]?.namePt ||
+            'Arcanista',
           subjectId: params.subjectId,
           archetypeId: params.archetypeId,
         },

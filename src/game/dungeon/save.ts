@@ -1,6 +1,16 @@
 import { ClassEvolutionId, DungeonPermanentSave, DungeonRegionId, DungeonRunSnapshot } from './types';
 
-const STORAGE_KEY = 'dark_abyss_dungeon_save_v1';
+const STORAGE_KEY_BASE = 'dark_abyss_dungeon_save_v1';
+let currentDungeonSaveScope = 'guest';
+
+export function setDungeonSaveStorageScope(uid: string | null | undefined): void {
+  const clean = typeof uid === 'string' ? uid.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) : '';
+  currentDungeonSaveScope = clean ? `uid_${clean}` : 'guest';
+}
+
+function getScopedDungeonStorageKey(): string {
+  return `${STORAGE_KEY_BASE}_${currentDungeonSaveScope}`;
+}
 
 export function createEmptyDungeonSave(): DungeonPermanentSave {
   return {
@@ -21,7 +31,7 @@ export function loadDungeonSave(): DungeonPermanentSave {
     if (typeof window === 'undefined' || !window.localStorage) {
       return createEmptyDungeonSave();
     }
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(getScopedDungeonStorageKey());
     if (!raw) return createEmptyDungeonSave();
     const parsed = JSON.parse(raw) as Partial<DungeonPermanentSave>;
     return {
@@ -40,7 +50,7 @@ export function loadDungeonSave(): DungeonPermanentSave {
 export function saveDungeonProgress(save: DungeonPermanentSave): void {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return;
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(save));
+    window.localStorage.setItem(getScopedDungeonStorageKey(), JSON.stringify(save));
   } catch {
     // non-fatal storage error
   }

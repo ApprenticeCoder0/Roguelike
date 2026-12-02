@@ -1,21 +1,47 @@
-import type { SubjectId } from '../types';
+import type { ClassId, SubjectId } from '../types';
 
 export type GameMode = 'infinite' | 'dungeon';
 export type DungeonSessionMode = 'solo' | 'coop';
 
-export type DungeonArchetypeId = 'warrior' | 'mage' | 'archer' | 'assassin' | 'cleric';
+export type DungeonArchetypeId = Exclude<ClassId, 'god_of_guardians'>;
 
 export type ClassEvolutionId =
-  | 'paladin'
-  | 'berserker'
-  | 'archmage'
-  | 'warlock'
-  | 'ranger'
-  | 'sharpshooter'
-  | 'shadow_dancer'
-  | 'executioner'
-  | 'high_priest'
-  | 'inquisitor';
+  | 'archwizard'
+  | 'arcane_sovereign'
+  | 'inferno_lord'
+  | 'solar_pyromancer'
+  | 'storm_archon'
+  | 'volt_herald'
+  | 'totemic_elder'
+  | 'tempest_druid'
+  | 'dread_necromancer'
+  | 'bone_sovereign'
+  | 'void_sorcerer'
+  | 'chaos_weaver'
+  | 'celestial_astronomer'
+  | 'star_oracle'
+  | 'high_bishop'
+  | 'seraphic_warden'
+  | 'spirit_commander'
+  | 'planar_summoner'
+  | 'volcanic_titan'
+  | 'obsidian_smith'
+  | 'primordial_elementalist'
+  | 'avatar_of_elements'
+  | 'time_lord'
+  | 'paradox_chrono'
+  | 'archangel'
+  | 'radiant_valkyrie'
+  | 'transcendent_demigod'
+  | 'crimson_avatar'
+  | 'grand_artificer'
+  | 'clockwork_sentinel'
+  | 'dimension_stalker'
+  | 'abyssal_walker'
+  | 'sky_emperor'
+  | 'celestial_wind'
+  | 'headless_reaper'
+  | 'omen_paladin';
 
 export type WeaponCategory =
   | 'sword'
@@ -295,6 +321,7 @@ export type DungeonMonsterRole =
 export interface DungeonEnemyState {
   id: number;
   defId: string;
+  spriteKey: string;
   namePt: string;
   faction: DungeonRegionId;
   role: DungeonMonsterRole;

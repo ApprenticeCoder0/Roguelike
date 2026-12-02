@@ -46,6 +46,43 @@
         }
       },
       "required": ["uid", "role", "grantedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "PII-free Global Ranking entry strictly for verified registered player accounts.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tag": {
+          "type": "string",
+          "maxLength": 12
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "monstersSlain": {
+          "type": "number"
+        },
+        "totalDamageDealt": {
+          "type": "number"
+        },
+        "bestWave": {
+          "type": "number"
+        },
+        "matchesCount": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "tag", "displayName", "monstersSlain", "totalDamageDealt", "bestWave", "matchesCount", "updatedAt"]
     }
   },
   "firestore": {
@@ -56,6 +93,10 @@
     "/admins/{userId}": {
       "schema": { "$ref": "#/entities/AdminRole" },
       "description": "Immutable client-side admin registry; read-only to the matching verified user or bootstrap admin."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Publicly readable PII-free Global Ranking entry writable only by matching non-anonymous verified users."
     }
   }
 }

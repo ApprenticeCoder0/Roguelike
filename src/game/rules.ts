@@ -62,32 +62,143 @@ export function getEnemyXpReward(
   return 1;
 }
 
+export const STAT_CAPS = {
+  maxHpRegen: 8.5,
+  attackAmplifySoftStart: 0.90,
+  maxAttackAmplify: 2.15,
+  maxCritRate: 0.85,
+  critDamageSoftStart: 2.65,
+  maxCritDamage: 3.25,
+  maxDamageTakenReduction: 0.62,
+  maxEvasionRate: 0.42,
+  maxCooldownReduction: 0.65,
+  maxEliteDamageBonus: 0.85,
+  maxSizeMultiplier: 2.4,
+  maxDurationMultiplier: 2.2,
+  maxKillHealAmount: 2.0,
+} as const;
+
+export function applyStatSoftCapsAndLimits(stats: PlayerStats): PlayerStats {
+  const amp = Math.max(0, stats.attackAmplify);
+  const softStart = STAT_CAPS.attackAmplifySoftStart;
+  const curvedAmp =
+    amp <= softStart
+      ? amp
+      : softStart + (amp - softStart) / (1 + (amp - softStart) * 0.85);
+
+  const cd = Math.max(1.0, stats.critDamage);
+  const cdSoft = STAT_CAPS.critDamageSoftStart;
+  const curvedCritDmg =
+    cd <= cdSoft ? cd : cdSoft + (cd - cdSoft) / (1 + (cd - cdSoft) * 0.9);
+
+  return {
+    ...stats,
+    hpRegen: Math.max(0, Math.min(STAT_CAPS.maxHpRegen, Number(stats.hpRegen.toFixed(2)))),
+    attackAmplify: Math.min(STAT_CAPS.maxAttackAmplify, curvedAmp),
+    critRate: Math.max(0, Math.min(STAT_CAPS.maxCritRate, stats.critRate)),
+    critDamage: Math.min(STAT_CAPS.maxCritDamage, curvedCritDmg),
+    damageTakenReduction: Math.max(0, Math.min(STAT_CAPS.maxDamageTakenReduction, stats.damageTakenReduction)),
+    evasionRate: Math.max(0, Math.min(STAT_CAPS.maxEvasionRate, stats.evasionRate)),
+    cooldownReduction: Math.max(0, Math.min(STAT_CAPS.maxCooldownReduction, stats.cooldownReduction)),
+    eliteDamageBonus: Math.max(0, Math.min(STAT_CAPS.maxEliteDamageBonus, stats.eliteDamageBonus)),
+    sizeMultiplier: Math.max(0.5, Math.min(STAT_CAPS.maxSizeMultiplier, stats.sizeMultiplier)),
+    durationMultiplier: Math.max(0.5, Math.min(STAT_CAPS.maxDurationMultiplier, stats.durationMultiplier)),
+    killHealAmount: Math.max(0, Math.min(STAT_CAPS.maxKillHealAmount, stats.killHealAmount)),
+  };
+}
+
 export function computeCooldown(baseCooldown: number, stats: PlayerStats, spellLevel: number): number {
-  const levelBonus = Math.max(0, (spellLevel - 1) * 0.03);
-  const totalReduction = Math.min(0.70, stats.cooldownReduction + levelBonus);
-  return Math.max(0.15, baseCooldown * (1 - totalReduction));
+  const levelBonus = Math.max(0, (spellLevel - 1) * 0.025);
+  const totalReduction = Math.min(STAT_CAPS.maxCooldownReduction, stats.cooldownReduction + levelBonus);
+  return Math.max(0.18, baseCooldown * (1 - totalReduction));
+}
+
+export function calculatePreCritSpellDamage(
+  baseDamage: number,
+  stats: PlayerStats,
+  spellLevel: number = 1
+): number {
+  const capped = applyStatSoftCapsAndLimits(stats);
+  const attackRatio = Math.max(0.1, capped.attack / 100);
+  const amplifyRatio = 1 + capped.attackAmplify;
+  const levelMult = 1 + Math.max(0, spellLevel - 1) * 0.18;
+  return baseDamage * attackRatio * amplifyRatio * levelMult;
+}
+
+export function resolveCritRoll(
+  stats: PlayerStats,
+  forceCrit?: boolean,
+  rng: () => number = Math.random
+): { isCrit: boolean; critMult: number } {
+  const capped = applyStatSoftCapsAndLimits(stats);
+  const isCrit = forceCrit !== undefined ? forceCrit : rng() < capped.critRate;
+  return {
+    isCrit,
+    critMult: isCrit ? capped.critDamage : 1.0,
+  };
 }
 
 export function calculateDamage(
   baseDamage: number,
   stats: PlayerStats,
-  spellLevel: number = 1
+  spellLevel: number = 1,
+  rng: () => number = Math.random
 ): { damage: number; isCrit: boolean } {
-  const attackRatio = stats.attack / 100;
-  const amplifyRatio = 1 + stats.attackAmplify;
-  const levelMult = 1 + (spellLevel - 1) * 0.18;
-
-  let totalDamage = baseDamage * attackRatio * amplifyRatio * levelMult;
-
-  const isCrit = Math.random() < stats.critRate;
-  if (isCrit) {
-    totalDamage *= stats.critDamage;
-  }
-
-  const variance = 0.95 + Math.random() * 0.1;
+  const preCrit = calculatePreCritSpellDamage(baseDamage, stats, spellLevel);
+  const { isCrit, critMult } = resolveCritRoll(stats, undefined, rng);
+  const variance = 0.95 + rng() * 0.1;
   return {
-    damage: Math.max(1, Math.round(totalDamage * variance)),
+    damage: Math.max(1, Math.round(preCrit * critMult * variance)),
     isCrit,
+  };
+}
+
+export interface DamageBreakdown {
+  preCritDamage: number;
+  isCrit: boolean;
+  critMultiplier: number;
+  effectiveMult: number;
+  eliteMult: number;
+  finalDamage: number;
+}
+
+/**
+ * Pure diagnostic & combat damage calculator ensuring Crit is NEVER applied more than once per hit.
+ */
+export function calculateDamageBreakdown(params: {
+  baseDamage: number;
+  stats: PlayerStats;
+  spellLevel?: number;
+  effectiveMult?: number;
+  isEliteOrBoss?: boolean;
+  enemyArmorRatio?: number;
+  raceMult?: number;
+  forceCrit?: boolean;
+  variance?: number;
+}): DamageBreakdown {
+  const capped = applyStatSoftCapsAndLimits(params.stats);
+  const preCritDamage = calculatePreCritSpellDamage(
+    params.baseDamage,
+    capped,
+    params.spellLevel ?? 1
+  );
+  const { isCrit, critMult } = resolveCritRoll(capped, params.forceCrit);
+  const effectiveMult = Math.max(0.1, params.effectiveMult ?? 1.0);
+  const eliteMult = params.isEliteOrBoss ? 1 + capped.eliteDamageBonus : 1.0;
+  const armorMult = 1 - Math.max(0, Math.min(0.75, params.enemyArmorRatio ?? 0));
+  const raceMult = params.raceMult ?? 1.0;
+  const variance = params.variance ?? 1.0;
+
+  const rawFinal =
+    preCritDamage * critMult * effectiveMult * eliteMult * armorMult * raceMult * variance;
+
+  return {
+    preCritDamage: Math.round(preCritDamage),
+    isCrit,
+    critMultiplier: critMult,
+    effectiveMult,
+    eliteMult,
+    finalDamage: Math.max(1, Math.round(rawFinal)),
   };
 }
 
@@ -102,35 +213,35 @@ export function applyPassiveMagics(
 
     switch (p.id) {
       case 'intelligence':
-        stats.attackAmplify += 0.12 * lv;
+        stats.attackAmplify += 0.10 * lv;
         break;
       case 'vitality':
-        stats.maxHp = Math.round(stats.maxHp * (1 + 0.15 * lv));
-        stats.hpRegen += 0.8 * lv;
+        stats.maxHp += Math.round(220 * 0.12 * lv);
+        stats.hpRegen += 0.55 * lv;
         break;
       case 'fast_casting':
-        stats.cooldownReduction = Math.min(0.70, stats.cooldownReduction + 0.06 * lv);
+        stats.cooldownReduction = Math.min(STAT_CAPS.maxCooldownReduction, stats.cooldownReduction + 0.05 * lv);
         break;
       case 'arcane_effuse':
-        stats.sizeMultiplier += 0.10 * lv;
+        stats.sizeMultiplier += 0.09 * lv;
         break;
       case 'haste':
-        stats.moveSpeed = Math.round(stats.moveSpeed * (1 + 0.06 * lv));
+        stats.moveSpeed += Math.round(155 * 0.05 * lv);
         break;
       case 'snipe':
-        stats.critRate = Math.min(0.95, stats.critRate + 0.05 * lv);
-        stats.critDamage += 0.15 * lv;
+        stats.critRate = Math.min(STAT_CAPS.maxCritRate, stats.critRate + 0.045 * lv);
+        stats.critDamage += 0.12 * lv;
         break;
       case 'concentration':
-        stats.durationMultiplier += 0.12 * lv;
+        stats.durationMultiplier += 0.10 * lv;
         break;
       case 'explorer':
-        stats.itemPickupRange = Math.round(stats.itemPickupRange * (1 + 0.25 * lv));
-        stats.manaGainMultiplier += 0.12 * lv;
+        stats.itemPickupRange = Math.round(stats.itemPickupRange * (1 + 0.22 * lv));
+        stats.manaGainMultiplier += 0.11 * lv;
         break;
       case 'arcane_ward':
-        stats.armor += 3 * lv;
-        stats.maxShield += 20 * lv;
+        stats.armor += 2.5 * lv;
+        stats.maxShield += 18 * lv;
         break;
     }
   }
@@ -453,8 +564,8 @@ export function generateUpgradeOptions(
   return options;
 }
 
-export function createInitialStats(subjectId: SubjectId = 'human', classId: ClassId = 'wizard'): PlayerStats {
-  const stats: PlayerStats = {
+function buildNeutralBaseStats(): PlayerStats {
+  return {
     maxHp: 220,
     hp: 220,
     hpRegen: 0.5,
@@ -480,16 +591,55 @@ export function createInitialStats(subjectId: SubjectId = 'human', classId: Clas
     eliteDamageBonus: 0,
     killHealAmount: 0,
   };
+}
 
+export function createInitialStats(
+  subjectId: SubjectId = 'human',
+  classId: ClassId = 'wizard',
+  options?: { doubleBaseContributions?: boolean }
+): PlayerStats {
+  const baseline = buildNeutralBaseStats();
   const subject = SUBJECTS[subjectId];
-  if (subject) {
-    subject.apply(stats);
-  }
-
   const characterClass = CLASSES[classId];
-  if (characterClass) {
-    characterClass.apply(stats);
+
+  if (!options?.doubleBaseContributions) {
+    const stats = { ...baseline };
+    if (subject) subject.apply(stats);
+    if (characterClass) characterClass.apply(stats);
+    stats.hp = stats.maxHp;
+    stats.shield = stats.maxShield;
+    return stats;
   }
 
-  return stats;
+  const withSubject = { ...baseline };
+  if (subject) subject.apply(withSubject);
+
+  const withClass = { ...baseline };
+  if (characterClass) characterClass.apply(withClass);
+
+  const doubled = { ...baseline };
+  const keys = Object.keys(baseline) as Array<keyof PlayerStats>;
+  for (const key of keys) {
+    if (key === 'hp' || key === 'shield') continue;
+    const baseVal = baseline[key];
+    const raceDelta = withSubject[key] - baseVal;
+    const classDelta = withClass[key] - baseVal;
+    doubled[key] = baseVal + raceDelta * 2 + classDelta * 2;
+  }
+
+  doubled.maxHp = Math.max(20, Math.round(doubled.maxHp));
+  doubled.hp = doubled.maxHp;
+  doubled.maxShield = Math.max(0, Math.round(doubled.maxShield));
+  doubled.shield = doubled.maxShield;
+  doubled.hpRegen = Math.max(0, Number(doubled.hpRegen.toFixed(2)));
+  doubled.cooldownReduction = Math.max(0, Math.min(STAT_CAPS.maxCooldownReduction, doubled.cooldownReduction));
+  doubled.critRate = Math.max(0, Math.min(STAT_CAPS.maxCritRate, doubled.critRate));
+  doubled.damageTakenReduction = Math.max(
+    0,
+    Math.min(STAT_CAPS.maxDamageTakenReduction, doubled.damageTakenReduction)
+  );
+  doubled.evasionRate = Math.max(0, Math.min(STAT_CAPS.maxEvasionRate, doubled.evasionRate));
+  doubled.sizeMultiplier = Math.max(0.5, Math.min(STAT_CAPS.maxSizeMultiplier, doubled.sizeMultiplier));
+  doubled.durationMultiplier = Math.max(0.5, Math.min(STAT_CAPS.maxDurationMultiplier, doubled.durationMultiplier));
+  return doubled;
 }

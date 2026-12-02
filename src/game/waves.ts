@@ -17,6 +17,8 @@ export interface WaveDifficultyProfile {
   speedMultiplier: number;
   attackCadenceMultiplier: number; // < 1 means faster enemy cooldowns
   projectileSpeedMultiplier: number;
+  enemyArmorBonus: number; // Progressive wave resistance (0..0.32)
+  bossHpScale: number;
   spawnInterval: number;
   packSize: number;
   maxConcurrentEnemies: number;
@@ -36,6 +38,8 @@ export interface BossDefinition {
   race: EnemyRace;
   powerClass: PowerClass;
   tierRoman: string;
+  ultraHard?: boolean;
+  minWave?: number;
   baseHp: number;
   speed: number;
   damage: number;
@@ -58,7 +62,7 @@ export const BOSS_DEFINITIONS: Record<BossArchetype, BossDefinition> = {
     race: 'undead',
     powerClass: 'tier_1',
     tierRoman: 'TIER I',
-    baseHp: 2200,
+    baseHp: 2400,
     speed: 68,
     damage: 30,
     dmgMult: 1.0,
@@ -77,7 +81,7 @@ export const BOSS_DEFINITIONS: Record<BossArchetype, BossDefinition> = {
     race: 'celestial',
     powerClass: 'tier_2',
     tierRoman: 'TIER II',
-    baseHp: 2900,
+    baseHp: 3100,
     speed: 72,
     damage: 34,
     dmgMult: 1.15,
@@ -96,7 +100,7 @@ export const BOSS_DEFINITIONS: Record<BossArchetype, BossDefinition> = {
     race: 'undead',
     powerClass: 'tier_3',
     tierRoman: 'TIER III',
-    baseHp: 3500,
+    baseHp: 3700,
     speed: 58,
     damage: 38,
     dmgMult: 1.25,
@@ -115,7 +119,7 @@ export const BOSS_DEFINITIONS: Record<BossArchetype, BossDefinition> = {
     race: 'construct',
     powerClass: 'tier_3',
     tierRoman: 'TIER III',
-    baseHp: 3800,
+    baseHp: 4000,
     speed: 50,
     damage: 42,
     dmgMult: 1.3,
@@ -136,7 +140,7 @@ export const BOSS_DEFINITIONS: Record<BossArchetype, BossDefinition> = {
     race: 'infernal',
     powerClass: 'tier_4',
     tierRoman: 'TIER IV',
-    baseHp: 4600,
+    baseHp: 4900,
     speed: 56,
     damage: 45,
     dmgMult: 1.45,
@@ -155,7 +159,7 @@ export const BOSS_DEFINITIONS: Record<BossArchetype, BossDefinition> = {
     race: 'arachnid',
     powerClass: 'tier_4',
     tierRoman: 'TIER IV',
-    baseHp: 4400,
+    baseHp: 4700,
     speed: 56,
     damage: 40,
     dmgMult: 1.35,
@@ -174,7 +178,7 @@ export const BOSS_DEFINITIONS: Record<BossArchetype, BossDefinition> = {
     race: 'arachnid',
     powerClass: 'tier_5',
     tierRoman: 'TIER V',
-    baseHp: 5400,
+    baseHp: 5800,
     speed: 74,
     damage: 46,
     dmgMult: 1.55,
@@ -193,7 +197,7 @@ export const BOSS_DEFINITIONS: Record<BossArchetype, BossDefinition> = {
     race: 'celestial',
     powerClass: 'tier_5',
     tierRoman: 'TIER V',
-    baseHp: 5200,
+    baseHp: 5600,
     speed: 66,
     damage: 48,
     dmgMult: 1.55,
@@ -212,7 +216,7 @@ export const BOSS_DEFINITIONS: Record<BossArchetype, BossDefinition> = {
     race: 'frostkin',
     powerClass: 'tier_6',
     tierRoman: 'TIER VI',
-    baseHp: 6200,
+    baseHp: 6800,
     speed: 62,
     damage: 50,
     dmgMult: 1.7,
@@ -231,7 +235,7 @@ export const BOSS_DEFINITIONS: Record<BossArchetype, BossDefinition> = {
     race: 'undead',
     powerClass: 'tier_6',
     tierRoman: 'TIER VI',
-    baseHp: 6000,
+    baseHp: 6600,
     speed: 55,
     damage: 50,
     dmgMult: 1.65,
@@ -252,7 +256,7 @@ export const BOSS_DEFINITIONS: Record<BossArchetype, BossDefinition> = {
     race: 'celestial',
     powerClass: 'tier_7',
     tierRoman: 'TIER VII',
-    baseHp: 7200,
+    baseHp: 7800,
     speed: 84,
     damage: 54,
     dmgMult: 1.85,
@@ -271,7 +275,7 @@ export const BOSS_DEFINITIONS: Record<BossArchetype, BossDefinition> = {
     race: 'voidborn',
     powerClass: 'tier_7',
     tierRoman: 'TIER VII',
-    baseHp: 7000,
+    baseHp: 7600,
     speed: 78,
     damage: 54,
     dmgMult: 1.85,
@@ -290,7 +294,7 @@ export const BOSS_DEFINITIONS: Record<BossArchetype, BossDefinition> = {
     race: 'vampiric',
     powerClass: 'tier_8',
     tierRoman: 'TIER VIII',
-    baseHp: 8200,
+    baseHp: 8900,
     speed: 74,
     damage: 58,
     dmgMult: 2.0,
@@ -309,7 +313,7 @@ export const BOSS_DEFINITIONS: Record<BossArchetype, BossDefinition> = {
     race: 'infernal',
     powerClass: 'tier_8',
     tierRoman: 'TIER VIII',
-    baseHp: 8400,
+    baseHp: 9200,
     speed: 72,
     damage: 60,
     dmgMult: 2.05,
@@ -330,7 +334,7 @@ export const BOSS_DEFINITIONS: Record<BossArchetype, BossDefinition> = {
     race: 'construct',
     powerClass: 'tier_9',
     tierRoman: 'TIER IX',
-    baseHp: 9800,
+    baseHp: 11200,
     speed: 64,
     damage: 64,
     dmgMult: 2.25,
@@ -349,7 +353,7 @@ export const BOSS_DEFINITIONS: Record<BossArchetype, BossDefinition> = {
     race: 'cosmic',
     powerClass: 'tier_10',
     tierRoman: 'TIER X • APEX',
-    baseHp: 11800,
+    baseHp: 13200,
     speed: 72,
     damage: 70,
     dmgMult: 2.5,
@@ -361,7 +365,144 @@ export const BOSS_DEFINITIONS: Record<BossArchetype, BossDefinition> = {
     descPt: 'Entidade Suprema • Cria singularidades que puxam o jogador antes do colapso cósmico.',
     rewardChestTier: 'divine',
   },
+
+  // --- 6 NEW ULTRA HARD BOSSES (Waves 15..30+) ---
+  obsidian_monarch: {
+    archetype: 'obsidian_monarch',
+    name: 'MALAKAR, MONARCA DE OBSIDIANA',
+    titlePt: 'Malakar — O Monarca de Obsidiana',
+    race: 'construct',
+    powerClass: 'tier_7',
+    tierRoman: 'ULTRA HARD • VII',
+    ultraHard: true,
+    minWave: 15,
+    baseHp: 14500,
+    speed: 64,
+    damage: 66,
+    dmgMult: 2.2,
+    color: '#1e1b2e',
+    glowColor: '#f59e0b',
+    auraColor: 'rgba(245, 158, 11, 0.30)',
+    primaryNamePt: 'Lanças Tectônicas em Cruz',
+    specialNamePt: 'Égide Rúnica + Terremoto Duplo',
+    descPt: 'ULTRA HARD • Alterna posturas de armadura sísmica e detona anéis duplos com fissuras diagonais.',
+    rewardChestTier: 'divine',
+  },
+  void_architect: {
+    archetype: 'void_architect',
+    name: 'ZALVETH, ARQUITETO DO VAZIO',
+    titlePt: 'Zalveth — O Arquiteto do Vazio',
+    race: 'voidborn',
+    powerClass: 'tier_8',
+    tierRoman: 'ULTRA HARD • VIII',
+    ultraHard: true,
+    minWave: 20,
+    baseHp: 17500,
+    speed: 78,
+    damage: 70,
+    dmgMult: 2.35,
+    color: '#3b0764',
+    glowColor: '#a855f7',
+    auraColor: 'rgba(168, 85, 247, 0.32)',
+    primaryNamePt: 'Grade Dimensional de Fendas',
+    specialNamePt: 'Singularidade de Puxão + Raios Cruzados',
+    descPt: 'ULTRA HARD • Dobra a arena com fendas em grade que fecham corredores e atraem para o colapso.',
+    rewardChestTier: 'divine',
+  },
+  scarlet_seraph: {
+    archetype: 'scarlet_seraph',
+    name: 'SERAPHINA, A SERAFIM ESCARLATE',
+    titlePt: 'Seraphina — A Serafim Escarlate',
+    race: 'vampiric',
+    powerClass: 'tier_8',
+    tierRoman: 'ULTRA HARD • VIII',
+    ultraHard: true,
+    minWave: 22,
+    baseHp: 19200,
+    speed: 86,
+    damage: 74,
+    dmgMult: 2.45,
+    color: '#7f1d1d',
+    glowColor: '#fb7185',
+    auraColor: 'rgba(251, 113, 133, 0.32)',
+    primaryNamePt: 'Voo Rasante & Plumas Sangrentas',
+    specialNamePt: 'Coroa Carmesim (Sifão Duplo + Anel)',
+    descPt: 'ULTRA HARD • Investidas aéreas rápidas seguidas de anéis de sifão vampírico que punem imobilidade.',
+    rewardChestTier: 'divine',
+  },
+  abyssal_leviathan: {
+    archetype: 'abyssal_leviathan',
+    name: 'KRAKORAX, O LEVIATÃ ABISSAL',
+    titlePt: 'Krakorax — O Leviatã Abissal',
+    race: 'frostkin',
+    powerClass: 'tier_9',
+    tierRoman: 'ULTRA HARD • IX',
+    ultraHard: true,
+    minWave: 25,
+    baseHp: 23500,
+    speed: 70,
+    damage: 78,
+    dmgMult: 2.6,
+    color: '#0c4a6e',
+    glowColor: '#22d3ee',
+    auraColor: 'rgba(34, 211, 238, 0.32)',
+    primaryNamePt: 'Maremoto Gélido Preditivo',
+    specialNamePt: 'Vórtice Glacial + Espiral de Lanças',
+    descPt: 'ULTRA HARD • Imune a congelamento; cria zonas de desaceleração abissal enquanto dispara espirais criogênicas.',
+    rewardChestTier: 'divine',
+  },
+  entropy_weaver: {
+    archetype: 'entropy_weaver',
+    name: 'NYXIA, A TECELÃ DA ENTROPIA',
+    titlePt: 'Nyxia — A Tecelã da Entropia',
+    race: 'cosmic',
+    powerClass: 'tier_9',
+    tierRoman: 'ULTRA HARD • IX',
+    ultraHard: true,
+    minWave: 27,
+    baseHp: 26500,
+    speed: 82,
+    damage: 82,
+    dmgMult: 2.75,
+    color: '#4a044e',
+    glowColor: '#e879f9',
+    auraColor: 'rgba(232, 121, 249, 0.34)',
+    primaryNamePt: 'Feixes Paradoxais Acelerados',
+    specialNamePt: 'Ruptura Temporal (Campos Lentos + Boomerangs)',
+    descPt: 'ULTRA HARD • Combina campos de distorção temporal com foices cósmicas que retornam em ângulo fechado.',
+    rewardChestTier: 'divine',
+  },
+  eclipse_sovereign: {
+    archetype: 'eclipse_sovereign',
+    name: 'SOLARIS ECLIPSE, O SOBERANO',
+    titlePt: 'Solaris Eclipse — Soberano da Aniquilação',
+    race: 'celestial',
+    powerClass: 'tier_10',
+    tierRoman: 'ULTRA HARD • X',
+    ultraHard: true,
+    minWave: 30,
+    baseHp: 32500,
+    speed: 80,
+    damage: 88,
+    dmgMult: 3.0,
+    color: '#1c1917',
+    glowColor: '#fbbf24',
+    auraColor: 'rgba(251, 191, 36, 0.36)',
+    primaryNamePt: 'Estrela do Juízo (8 Pontas)',
+    specialNamePt: 'Eclipse Total (Supernova + Orbes Teleguiados)',
+    descPt: 'ULTRA HARD • Ápice supremo: conjura estrelas de 8 feixes e erupções solares em cadeia exigindo domínio total de desvio.',
+    rewardChestTier: 'divine',
+  },
 };
+
+export const ULTRA_HARD_BOSS_IDS: BossArchetype[] = [
+  'obsidian_monarch',
+  'void_architect',
+  'scarlet_seraph',
+  'abyssal_leviathan',
+  'entropy_weaver',
+  'eclipse_sovereign',
+];
 
 export const BOSS_ORDER_BY_TIER: BossArchetype[] = [
   'wraith',
@@ -378,14 +519,18 @@ export const BOSS_ORDER_BY_TIER: BossArchetype[] = [
   'rift_stalker',
   'bloodlord',
   'ember_wyrm',
+  'obsidian_monarch',
+  'void_architect',
+  'scarlet_seraph',
   'warden',
+  'abyssal_leviathan',
+  'entropy_weaver',
   'chronos',
+  'eclipse_sovereign',
 ];
 
 export const BOSS_ROTATION = BOSS_ORDER_BY_TIER;
 
-// Curated Dual-Boss compatible pairings for late waves (Wave 22+)
-// Avoids stacking two heavy displacement/control bosses (e.g., chronos+warden or arachne+brood_matriarch).
 const COMPATIBLE_DUAL_BOSS_PAIRS: Array<[BossArchetype, BossArchetype]> = [
   ['bloodlord', 'pontiff'],
   ['glacier', 'tempest'],
@@ -393,16 +538,13 @@ const COMPATIBLE_DUAL_BOSS_PAIRS: Array<[BossArchetype, BossArchetype]> = [
   ['behemoth', 'ember_wyrm'],
   ['arachne', 'rift_stalker'],
   ['storm_tyrant', 'iron_colossus'],
-  ['chronos', 'seraph'],
-  ['warden', 'grave_sovereign'],
+  ['obsidian_monarch', 'scarlet_seraph'],
+  ['void_architect', 'seraph'],
+  ['abyssal_leviathan', 'tempest'],
+  ['entropy_weaver', 'warden'],
+  ['chronos', 'eclipse_sovereign'],
 ];
 
-/**
- * Checks whether a wave triggers a Boss Encounter:
- * - Every 5 waves (5, 10, 15, 20, 25...) is a Major Boss Milestone.
- * - Intermediate Skirmish Bosses appear on waves 3, 7, 12, 17, 22, 27...
- *   so all 16 bosses appear coherently across a real run without overlapping Death Events.
- */
 export function isScheduledBossWave(
   wave: number,
   bossInterval: number = BOSS_WAVE_INTERVAL
@@ -421,7 +563,14 @@ export function selectBossEncounterForWave(
 ): { primary: BossArchetype; secondary?: BossArchetype } {
   const w = Math.max(1, Math.floor(wave));
 
-  // Choose tier-appropriate candidate pools so Power Class progresses naturally
+  // Guaranteed signature Ultra Hard milestones
+  if (w === 15) return { primary: 'obsidian_monarch' };
+  if (w === 20) return { primary: 'void_architect' };
+  if (w === 22) return { primary: 'scarlet_seraph', secondary: 'bloodlord' };
+  if (w === 25) return { primary: 'abyssal_leviathan', secondary: 'tempest' };
+  if (w === 27) return { primary: 'entropy_weaver' };
+  if (w === 30) return { primary: 'eclipse_sovereign', secondary: 'chronos' };
+
   let pool: BossArchetype[];
   if (w <= 4) {
     pool = ['wraith', 'seraph', 'iron_colossus'];
@@ -432,19 +581,26 @@ export function selectBossEncounterForWave(
   } else if (w <= 13) {
     pool = ['arachne', 'storm_tyrant', 'glacier', 'grave_sovereign'];
   } else if (w <= 18) {
-    pool = ['glacier', 'grave_sovereign', 'tempest', 'rift_stalker', 'bloodlord'];
+    pool = ['glacier', 'grave_sovereign', 'tempest', 'rift_stalker', 'obsidian_monarch'];
   } else if (w <= 24) {
-    pool = ['tempest', 'rift_stalker', 'bloodlord', 'ember_wyrm', 'warden'];
+    pool = ['bloodlord', 'ember_wyrm', 'warden', 'obsidian_monarch', 'void_architect', 'scarlet_seraph'];
   } else {
-    pool = ['bloodlord', 'ember_wyrm', 'warden', 'chronos'];
+    pool = [
+      'warden',
+      'chronos',
+      'obsidian_monarch',
+      'void_architect',
+      'scarlet_seraph',
+      'abyssal_leviathan',
+      'entropy_weaver',
+      'eclipse_sovereign',
+    ];
   }
 
-  // Exclude the last 2 fought bosses when possible to prevent repetitive encounters
   const nonRecent = pool.filter((b) => !recentHistory.slice(-2).includes(b));
   const eligible = nonRecent.length > 0 ? nonRecent : pool;
   const primary = eligible[Math.floor(rng() * eligible.length)] || BOSS_ORDER_BY_TIER[0];
 
-  // Wave 22+: 65% chance of a compatible Dual-Boss synergy encounter on milestone/late waves
   let secondary: BossArchetype | undefined;
   if (w >= 22 && (w % BOSS_WAVE_INTERVAL === 0 || rng() < 0.65)) {
     const matchingPairs = COMPATIBLE_DUAL_BOSS_PAIRS.filter(
@@ -526,8 +682,9 @@ export const DEATH_EVENT_CATALOG: Record<string, DeathEventDefinition> = {
 };
 
 /**
- * Multi-dimensional wave difficulty curve with gradual introduction of all 10 Races
- * and coherent Boss encounter cadence.
+ * Multi-dimensional progressive wave difficulty curve:
+ * - Escalates smoothly through waves 1-10, then steps up with controlled armor/HP/damage curves
+ *   so late waves (15-30+) remain genuinely tense without sudden unplayable jumps.
  */
 export function getWaveDifficultyProfile(
   wave: number,
@@ -536,42 +693,41 @@ export function getWaveDifficultyProfile(
   const w = Math.max(1, Math.floor(wave));
   const tierBlock = Math.floor((w - 1) / 3);
 
-  const hpMultiplier = 1 + (w - 1) * 0.24 + Math.pow(Math.max(0, w - 4), 1.35) * 0.14;
-  const damageMultiplier = 1 + (w - 1) * 0.10 + tierBlock * 0.08;
-  const speedMultiplier = Math.min(1.85, 1 + (w - 1) * 0.045);
-  const attackCadenceMultiplier = Math.max(0.45, 1 - (w - 1) * 0.04);
-  const projectileSpeedMultiplier = Math.min(1.75, 1 + (w - 1) * 0.05);
-  const spawnInterval = Math.max(0.18, 0.90 - (w - 1) * 0.045);
-  const packSize = Math.min(16, 4 + Math.floor(w * 0.75));
+  const hpMultiplier =
+    1 +
+    (w - 1) * 0.28 +
+    Math.pow(Math.max(0, w - 3), 1.42) * 0.16 +
+    Math.pow(Math.max(0, w - 15), 1.35) * 0.22;
+  const damageMultiplier =
+    1 + (w - 1) * 0.11 + tierBlock * 0.09 + Math.max(0, w - 16) * 0.04;
+  const speedMultiplier = Math.min(1.92, 1 + (w - 1) * 0.045);
+  const attackCadenceMultiplier = Math.max(0.40, 1 - (w - 1) * 0.038);
+  const projectileSpeedMultiplier = Math.min(1.85, 1 + (w - 1) * 0.048);
+  const enemyArmorBonus = Math.min(0.32, Math.max(0, w - 6) * 0.015);
+  const bossHpScale =
+    1 + Math.max(0, w / bossInterval - 1) * 0.52 + Math.pow(Math.max(0, w - 12), 1.22) * 0.14;
+  const spawnInterval = Math.max(0.17, 0.90 - (w - 1) * 0.045);
+  const packSize = Math.min(16, 4 + Math.floor(w * 0.72));
   const maxConcurrentEnemies = Math.min(240, 55 + w * 11);
-  const eliteChance = w < 2 ? 0 : Math.min(0.28, 0.04 + (w - 2) * 0.02);
+  const eliteChance = w < 2 ? 0 : Math.min(0.32, 0.04 + (w - 2) * 0.02);
   const maxEliteModifiers = w >= 12 ? 3 : w >= 6 ? 2 : 1;
 
-  // Gradual introduction of all 10 Races across waves:
   const archetypePool: EnemyArchetype[] = ['crawler', 'stalker'];
-  if (w >= 2) archetypePool.push('spitter', 'leaper', 'blood_thrall'); // +Vampiric
-  if (w >= 3) archetypePool.push('bulwark', 'artillery', 'brood_weaver'); // +Arachnid
-  if (w >= 4) archetypePool.push('plague_carrier', 'frost_sentinel'); // +Frostkin
-  if (w >= 6) archetypePool.push('rift_hunter', 'summoner', 'fallen_acolyte'); // +Fallen Celestial
-  if (w >= 7) archetypePool.push('soul_drainer', 'goliath', 'chrono_gear'); // +Clockwork Construct
-  if (w >= 9) archetypePool.push('star_wraith'); // +Cosmic
+  if (w >= 2) archetypePool.push('spitter', 'leaper', 'blood_thrall');
+  if (w >= 3) archetypePool.push('bulwark', 'artillery', 'brood_weaver');
+  if (w >= 4) archetypePool.push('plague_carrier', 'frost_sentinel');
+  if (w >= 6) archetypePool.push('rift_hunter', 'summoner', 'fallen_acolyte');
+  if (w >= 7) archetypePool.push('soul_drainer', 'goliath', 'chrono_gear');
+  if (w >= 9) archetypePool.push('star_wraith');
 
   const isBossWave = isScheduledBossWave(w, bossInterval);
   let bossArchetype: BossArchetype | undefined;
   let secondaryBossArchetype: BossArchetype | undefined;
 
   if (isBossWave) {
-    // Deterministic fallback for pure queries (engine uses selectBossEncounterForWave with history)
-    const deterministicIdx =
-      w % bossInterval === 0
-        ? (Math.floor(w / bossInterval) - 1) % BOSS_ORDER_BY_TIER.length
-        : w % BOSS_ORDER_BY_TIER.length;
-    bossArchetype = BOSS_ORDER_BY_TIER[deterministicIdx];
-    if (w >= 22 && w % bossInterval === 0) {
-      const pair = COMPATIBLE_DUAL_BOSS_PAIRS[Math.floor(w / bossInterval) % COMPATIBLE_DUAL_BOSS_PAIRS.length];
-      bossArchetype = pair[0];
-      secondaryBossArchetype = pair[1];
-    }
+    const selected = selectBossEncounterForWave(w, [], () => 0.25);
+    bossArchetype = selected.primary;
+    secondaryBossArchetype = selected.secondary;
   }
 
   return {
@@ -581,6 +737,8 @@ export function getWaveDifficultyProfile(
     speedMultiplier,
     attackCadenceMultiplier,
     projectileSpeedMultiplier,
+    enemyArmorBonus,
+    bossHpScale,
     spawnInterval,
     packSize,
     maxConcurrentEnemies: isBossWave ? Math.max(30, Math.round(maxConcurrentEnemies * 0.72)) : maxConcurrentEnemies,
