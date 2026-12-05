@@ -44,10 +44,20 @@ export class EnemyScaleManager {
       type === 'rift_hunter' ||
       type === 'soul_drainer' ||
       type === 'fallen_acolyte' ||
-      type === 'star_wraith'
+      type === 'star_wraith' ||
+      type === 'thorn_stalker' ||
+      type === 'umbral_reaver' ||
+      type === 'void_eye'
     ) {
       height = Math.round(height * 1.18);
-    } else if (type === 'bulwark' || type === 'goliath' || type === 'chrono_gear' || type === 'brood_weaver') {
+    } else if (
+      type === 'bulwark' ||
+      type === 'goliath' ||
+      type === 'chrono_gear' ||
+      type === 'brood_weaver' ||
+      type === 'slag_titan' ||
+      type === 'dread_sentinel'
+    ) {
       width = Math.round(width * 1.08);
     }
 
@@ -59,14 +69,25 @@ export class EnemyScaleManager {
     if (tier === 'miniboss' || type === 'goliath') return this.COLLISION_RADII.miniboss;
     if (tier === 'elite' || type === 'elite') return this.COLLISION_RADII.elite;
 
-    if (type === 'bulwark' || type === 'frost_sentinel' || type === 'chrono_gear') return 14;
+    if (
+      type === 'bulwark' ||
+      type === 'frost_sentinel' ||
+      type === 'chrono_gear' ||
+      type === 'slag_titan' ||
+      type === 'dread_sentinel'
+    ) {
+      return 14;
+    }
     if (
       type === 'stalker' ||
       type === 'spitter' ||
       type === 'artillery' ||
       type === 'summoner' ||
       type === 'fallen_acolyte' ||
-      type === 'brood_weaver'
+      type === 'brood_weaver' ||
+      type === 'thorn_stalker' ||
+      type === 'umbral_reaver' ||
+      type === 'void_eye'
     ) {
       return 12;
     }

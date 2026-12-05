@@ -96,3 +96,80 @@ export function recordDungeonRunResult(
   saveDungeonProgress(next);
   return next;
 }
+
+function sanitizeStringList(raw: unknown, maxLen: number, maxItemLen: number): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const cleaned = item.trim().slice(0, maxItemLen);
+    if (!cleaned || seen.has(cleaned)) continue;
+    seen.add(cleaned);
+    out.push(cleaned);
+    if (out.length >= maxLen) break;
+  }
+  return out;
+}
+
+export function mergeDungeonSaves(
+  a: Partial<DungeonPermanentSave> | null | undefined,
+  b: Partial<DungeonPermanentSave> | null | undefined
+): DungeonPermanentSave {
+  const regions = Array.from(
+    new Set<string>([
+      ...sanitizeStringList(a?.regionsCleared, 16, 48),
+      ...sanitizeStringList(b?.regionsCleared, 16, 48),
+    ])
+  ).slice(0, 16) as DungeonRegionId[];
+
+  const evolutions = Array.from(
+    new Set<string>([
+      ...sanitizeStringList(a?.discoveredEvolutions, 96, 64),
+      ...sanitizeStringList(b?.discoveredEvolutions, 96, 64),
+    ])
+  ).slice(0, 96) as ClassEvolutionId[];
+
+  const relics = Array.from(
+    new Set<string>([
+      ...sanitizeStringList(a?.discoveredRelics, 128, 64),
+      ...sanitizeStringList(b?.discoveredRelics, 128, 64),
+    ])
+  ).slice(0, 128);
+
+  const bosses = Array.from(
+    new Set<string>([
+      ...sanitizeStringList(a?.bossesDefeated, 32, 64),
+      ...sanitizeStringList(b?.bossesDefeated, 32, 64),
+    ])
+  ).slice(0, 32);
+
+  return {
+    version: 1,
+    expeditionsCompleted: Math.max(
+      0,
+      Math.floor(Number(a?.expeditionsCompleted) || 0),
+      Math.floor(Number(b?.expeditionsCompleted) || 0)
+    ),
+    expeditionsAttempted: Math.max(
+      0,
+      Math.floor(Number(a?.expeditionsAttempted) || 0),
+      Math.floor(Number(b?.expeditionsAttempted) || 0)
+    ),
+    regionsCleared: regions,
+    discoveredEvolutions: evolutions,
+    discoveredRelics: relics,
+    bossesDefeated: bosses,
+    bestSoloScore: Math.max(
+      0,
+      Math.floor(Number(a?.bestSoloScore) || 0),
+      Math.floor(Number(b?.bestSoloScore) || 0)
+    ),
+    bestCoopScore: Math.max(
+      0,
+      Math.floor(Number(a?.bestCoopScore) || 0),
+      Math.floor(Number(b?.bestCoopScore) || 0)
+    ),
+  };
+}
+

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { GameEngine } from '../game/engine';
 import { BASE_SPELLS, FUSION_RECIPES, SPELL_INFUSIONS } from '../game/spells';
 import { BOSS_DEFINITIONS, BOSS_ORDER_BY_TIER, DEATH_EVENT_CATALOG } from '../game/waves';
@@ -49,6 +49,17 @@ export const AdminTestModal: React.FC<AdminTestModalProps> = ({
   );
   const [customWave, setCustomWave] = useState<number>(Math.max(1, engine.currentWave));
   const [, forceTick] = useState<number>(0);
+
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose(true);
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [onClose]);
 
   const diag = engine.adminGetDiagnostics();
 

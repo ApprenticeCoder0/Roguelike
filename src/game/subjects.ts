@@ -304,6 +304,171 @@ export const SUBJECTS: Record<SubjectId, SubjectDefinition> = {
       stats.cooldownReduction = Math.min(0.65, stats.cooldownReduction + 0.10);
     },
   },
+  // --- 10 NEW EXPANSION RACES ---
+  draconian: {
+    id: 'draconian',
+    name: 'Draconian',
+    namePt: 'Draconiano',
+    description: 'Ancient dragonkin bearing hardened scales and scorching critical fury.',
+    descriptionPt: 'Descendente dracônico de escamas temperadas e fúria crítica ancestral.',
+    color: '#ea580c',
+    glowColor: '#7c2d12',
+    bonusText: '+15 Attack, +15% Crit Damage, +5 Armor',
+    bonusTextPt: '+15 Ataque, +15% Dano Crítico, +5 Armadura',
+    apply: (stats) => {
+      stats.attack += 15;
+      stats.critDamage += 0.15;
+      stats.armor += 5;
+    },
+  },
+  shadow_elf: {
+    id: 'shadow_elf',
+    name: 'Shadow Elf',
+    namePt: 'Elfo Sombrio',
+    description: 'Phantom archer of the umbral canopy striking silently from shadows.',
+    descriptionPt: 'Caçador das florestas umbrais que golpeia pontos vitais com reflexos velozes.',
+    color: '#6366f1',
+    glowColor: '#312e81',
+    bonusText: '+10% Evasion, +8% Crit Rate, +10% Move Speed',
+    bonusTextPt: '+10% Esquiva, +8% Taxa Crítica, +10% Velocidade',
+    apply: (stats) => {
+      stats.evasionRate = Math.min(0.5, stats.evasionRate + 0.10);
+      stats.critRate += 0.08;
+      stats.moveSpeed += 15;
+    },
+  },
+  abyssal_oni: {
+    id: 'abyssal_oni',
+    name: 'Abyssal Oni',
+    namePt: 'Oni Abissal',
+    description: 'Horned demon-warrior whose colossal vitality fuels relentless brutality.',
+    descriptionPt: 'Guerreiro colossal de chifres abissais cuja vitalidade amplia golpes devastadores.',
+    color: '#dc2626',
+    glowColor: '#450a0a',
+    bonusText: '+28% Max HP, +18% Attack Amplify, +10% Dmg Reduction',
+    bonusTextPt: '+28% HP Máximo, +18% Amplificação, +10% Redução de Dano',
+    apply: (stats) => {
+      stats.maxHp = Math.round(stats.maxHp * 1.28);
+      stats.hp = stats.maxHp;
+      stats.attackAmplify += 0.18;
+      stats.damageTakenReduction = Math.min(0.75, stats.damageTakenReduction + 0.10);
+    },
+  },
+  starborn: {
+    id: 'starborn',
+    name: 'Starborn',
+    namePt: 'Filho das Estrelas',
+    description: 'Astral entity born from collapsing nebulae expanding all cosmic weaves.',
+    descriptionPt: 'Entidade astral nascida de nebulosas que expande magias e pune chefes.',
+    color: '#e879f9',
+    glowColor: '#701a75',
+    bonusText: '+20% Magic Size, +18% Mana Gain, +15% Elite/Boss Dmg',
+    bonusTextPt: '+20% Área das Magias, +18% Ganho Mana, +15% Dano vs Chefes',
+    apply: (stats) => {
+      stats.sizeMultiplier += 0.20;
+      stats.manaGainMultiplier += 0.18;
+      stats.eliteDamageBonus += 0.15;
+    },
+  },
+  plague_bearer: {
+    id: 'plague_bearer',
+    name: 'Plague Bearer',
+    namePt: 'Portador da Peste',
+    description: 'Symbiotic alchemical vessel thriving amid miasma and prolonged curses.',
+    descriptionPt: 'Receptáculo simbiótico que prolonga maldições e converte baixas em vigor.',
+    color: '#84cc16',
+    glowColor: '#365314',
+    bonusText: '+30% Duration, +1.5 HP Regen/s, +0.3 Kill Heal',
+    bonusTextPt: '+30% Duração das Magias, +1.5 Regen HP/s, +0.3 Cura/Abate',
+    apply: (stats) => {
+      stats.durationMultiplier += 0.30;
+      stats.hpRegen += 1.5;
+      stats.killHealAmount += 0.3;
+    },
+  },
+  iron_valkyrie: {
+    id: 'iron_valkyrie',
+    name: 'Iron Valkyrie',
+    namePt: 'Valquíria Férrea',
+    description: 'Forged battle-maiden clad in runic steel plates and kinetic shields.',
+    descriptionPt: 'Donzela de batalha forjada em aço rúnico com barreiras móveis reforçadas.',
+    color: '#94a3b8',
+    glowColor: '#334155',
+    bonusText: '+65 Shield, +9 Armor, +12% Move Speed',
+    bonusTextPt: '+65 Escudo, +9 Armadura, +12% Velocidade',
+    apply: (stats) => {
+      stats.maxShield += 65;
+      stats.shield = Math.min(stats.maxShield, stats.shield + 65);
+      stats.armor += 9;
+      stats.moveSpeed += 18;
+    },
+  },
+  necrolord: {
+    id: 'necrolord',
+    name: 'Necrolord',
+    namePt: 'Senhor Necrótico',
+    description: 'Sovereign lich vessel amplifying spectral legions and bound constructs.',
+    descriptionPt: 'Soberano dos ossos que multiplica o poder e a permanência das invocações.',
+    color: '#10b981',
+    glowColor: '#064e3b',
+    bonusText: '+1 Summon Cap, +35% Summon Dmg, +25% Summon Duration',
+    bonusTextPt: '+1 Limite Invocação, +35% Dano Invocações, +25% Duração Invocação',
+    apply: (stats) => {
+      stats.bonusSummonCap += 1;
+      stats.summonDamageMult += 0.35;
+      stats.summonDurationMult += 0.25;
+    },
+  },
+  storm_titan: {
+    id: 'storm_titan',
+    name: 'Storm Titan',
+    namePt: 'Titã da Tempestade',
+    description: 'Thunder-forged giant accelerating arcane cadence and devastating crits.',
+    descriptionPt: 'Colosso forjado em trovões que acelera conjurações e críticos fulminantes.',
+    color: '#facc15',
+    glowColor: '#713f12',
+    bonusText: '+20 Attack, +12% CDR, +25% Crit Damage',
+    bonusTextPt: '+20 Ataque, +12% Redução Recarga, +25% Dano Crítico',
+    apply: (stats) => {
+      stats.attack += 20;
+      stats.cooldownReduction = Math.min(0.65, stats.cooldownReduction + 0.12);
+      stats.critDamage += 0.25;
+    },
+  },
+  flesh_weaver: {
+    id: 'flesh_weaver',
+    name: 'Flesh Weaver',
+    namePt: 'Tecelão Carmesim',
+    description: 'Blood-sculpted immortal continually mending wounds through carnage.',
+    descriptionPt: 'Entidade escarlate imortal que reconstrói sua carne a cada monstro abatido.',
+    color: '#fb7185',
+    glowColor: '#881337',
+    bonusText: '+30% Max HP, +0.6 Kill Heal, +2.0 HP Regen/s',
+    bonusTextPt: '+30% HP Máximo, +0.6 Cura por Abate, +2.0 Regen HP/s',
+    apply: (stats) => {
+      stats.maxHp = Math.round(stats.maxHp * 1.30);
+      stats.hp = stats.maxHp;
+      stats.killHealAmount += 0.6;
+      stats.hpRegen += 2.0;
+    },
+  },
+  eclipse_fiend: {
+    id: 'eclipse_fiend',
+    name: 'Eclipse Fiend',
+    namePt: 'Entidade do Eclipse',
+    description: 'Apex convergence of solar flare and void twilight built to slay gods.',
+    descriptionPt: 'Convergência suprema entre eclipse solar e crepúsculo para caçar soberanos.',
+    color: '#f59e0b',
+    glowColor: '#1c1917',
+    bonusText: '+22% Attack Amp, +12% CDR, +22% Boss Dmg, +12% Crit',
+    bonusTextPt: '+22% Amplificação, +12% Recarga, +22% Dano Chefe, +12% Crítico',
+    apply: (stats) => {
+      stats.attackAmplify += 0.22;
+      stats.cooldownReduction = Math.min(0.65, stats.cooldownReduction + 0.12);
+      stats.eliteDamageBonus += 0.22;
+      stats.critRate += 0.12;
+    },
+  },
 };
 
 export const CLASSES: Record<ClassId, ClassDefinition> = {
@@ -785,6 +950,293 @@ export const CLASSES: Record<ClassId, ClassDefinition> = {
       stats.moveSpeed += 10;
       stats.critRate = Math.min(0.85, stats.critRate + 0.06);
       stats.critDamage += 0.18;
+    },
+  },
+
+  // --- 10 NEW EXPANSION CLASSES ---
+  hydromancer: {
+    id: 'hydromancer',
+    name: 'Hydromancer',
+    namePt: 'Hidromante — Maré Abissal',
+    startingSpell: 'tsunami',
+    description: 'Commands crushing abyssal tides that slow swarms and mend wounds.',
+    descriptionPt: 'Comanda marés abissais esmagadoras que desaceleram hordas e regeneram vigor.',
+    perkText: 'Starts with Tsunami · +15% Size/Duration · Active: Tidal Surge',
+    perkTextPt: 'Inicia com Tsunami · +15% Área/Duração · Ativa: Maremoto Purificador',
+    color: '#06b6d4',
+    icon: 'waves',
+    activeSkill: {
+      id: 'tidal_surge',
+      name: 'Tidal Surge',
+      namePt: 'Maremoto Purificador',
+      description: 'Launches 10 sweeping tidal bolts freezing swarms and restores 10% HP.',
+      descriptionPt: 'Dispara 10 ondas abissais em 360° que congelam inimigos e curam 10% HP.',
+      cooldown: 11,
+      icon: 'waves',
+      color: '#06b6d4',
+    },
+    apply: (stats) => {
+      stats.sizeMultiplier += 0.15;
+      stats.durationMultiplier += 0.15;
+      stats.hpRegen += 1.5;
+    },
+  },
+  frostweaver: {
+    id: 'frostweaver',
+    name: 'Frostweaver',
+    namePt: 'Tecelão Glacial',
+    startingSpell: 'permafrost_field',
+    description: 'Weaves eternal permafrost zones and shattering crystal shields.',
+    descriptionPt: 'Tece campos de geada eterna e escudos cristalinos impenetráveis.',
+    perkText: 'Starts with Permafrost Field · +25% Duration & +40 Shield · Active: Absolute Zero',
+    perkTextPt: 'Inicia com Campo Glacial · +25% Duração e +40 Escudo · Ativa: Zero Absoluto',
+    color: '#67e8f9',
+    icon: 'snowflake',
+    activeSkill: {
+      id: 'absolute_zero',
+      name: 'Absolute Zero',
+      namePt: 'Zero Absoluto',
+      description: 'Freezes all nearby enemies for 2.8s, deals frost burst and grants +55 Shield.',
+      descriptionPt: 'Congela todos os inimigos ao redor por 2,8s e concede +55 de Escudo.',
+      cooldown: 11,
+      icon: 'snowflake',
+      color: '#67e8f9',
+    },
+    apply: (stats) => {
+      stats.durationMultiplier += 0.25;
+      stats.cooldownReduction = Math.min(0.65, stats.cooldownReduction + 0.10);
+      stats.maxShield += 40;
+      stats.shield = Math.min(stats.maxShield, stats.shield + 40);
+    },
+  },
+  tempest_caller: {
+    id: 'tempest_caller',
+    name: 'Tempest Caller',
+    namePt: 'Arauto da Tormenta',
+    startingSpell: 'chain_arc',
+    description: 'High-tempo storm conduit channeling rapid chaining lightning arcs.',
+    descriptionPt: 'Conduíte da tormenta que dispara arcos elétricos velozes em cadeia.',
+    perkText: 'Starts with Chain Arc · +12% CDR & +8% Crit · Active: Storm Overload',
+    perkTextPt: 'Inicia com Arco em Cadeia · +12% Recarga e +8% Crítico · Ativa: Sobrecarga',
+    color: '#38bdf8',
+    icon: 'zap',
+    activeSkill: {
+      id: 'storm_overload',
+      name: 'Storm Overload',
+      namePt: 'Sobrecarga da Tempestade',
+      description: 'Unleashes 10 chaining shock arcs and grants +20% Move Speed for 3.5s.',
+      descriptionPt: 'Descarrega 10 arcos voltaicos em cadeia e concede +20% Velocidade por 3,5s.',
+      cooldown: 9,
+      icon: 'zap',
+      color: '#38bdf8',
+    },
+    apply: (stats) => {
+      stats.cooldownReduction = Math.min(0.65, stats.cooldownReduction + 0.12);
+      stats.moveSpeed += 14;
+      stats.critRate += 0.08;
+    },
+  },
+  inquisitor: {
+    id: 'inquisitor',
+    name: 'Runic Inquisitor',
+    namePt: 'Inquisidor Rúnico',
+    startingSpell: 'flash_shock',
+    description: 'Precision zealot executing elites and bosses with surgical light slashes.',
+    descriptionPt: 'Zelote de precisão que executa elites e chefes com cortes sagrados cirúrgicos.',
+    perkText: 'Starts with Flash Shock · +20% Boss/Elite Dmg & +10% Crit · Active: Radiant Verdict',
+    perkTextPt: 'Inicia com Choque Fulminante · +20% Dano Chefe · Ativa: Veredito Radiante',
+    color: '#f59e0b',
+    icon: 'crosshair',
+    activeSkill: {
+      id: 'radiant_verdict',
+      name: 'Radiant Verdict',
+      namePt: 'Veredito Radiante',
+      description: 'Calls 6 sacred judgment strikes prioritizing elites and bosses.',
+      descriptionPt: 'Invoca 6 golpes de julgamento prioritários contra elites e chefes próximos.',
+      cooldown: 10,
+      icon: 'crosshair',
+      color: '#f59e0b',
+    },
+    apply: (stats) => {
+      stats.attack += 20;
+      stats.critRate += 0.10;
+      stats.critDamage += 0.25;
+      stats.eliteDamageBonus += 0.20;
+    },
+  },
+  plague_doctor: {
+    id: 'plague_doctor',
+    name: 'Plague Alchemist',
+    namePt: 'Alquimista da Praga',
+    startingSpell: 'electric_zone',
+    description: 'Spreads corrosive miasma auras while converting kills into vitality.',
+    descriptionPt: 'Espalha auras corrosivas de miasma convertendo cada abate em vigor vital.',
+    perkText: 'Starts with Electric Zone · +25% Size/Duration & Kill Heal · Active: Miasma Flask',
+    perkTextPt: 'Inicia com Zona Elétrica · +25% Área/Duração e Cura/Abate · Ativa: Frasco Miasma',
+    color: '#84cc16',
+    icon: 'flask-conical',
+    activeSkill: {
+      id: 'miasma_flask',
+      name: 'Miasma Flask',
+      namePt: 'Frasco de Miasma',
+      description: 'Hurls corrosive flasks onto dense swarms and restores 12% Max HP.',
+      descriptionPt: 'Arremessa frascos corrosivos nos enxames mais densos e restaura 12% HP.',
+      cooldown: 10,
+      icon: 'flask-conical',
+      color: '#84cc16',
+    },
+    apply: (stats) => {
+      stats.sizeMultiplier += 0.25;
+      stats.durationMultiplier += 0.25;
+      stats.killHealAmount += 0.4;
+      stats.hpRegen += 1.5;
+    },
+  },
+  blood_mage: {
+    id: 'blood_mage',
+    name: 'Blood Mage',
+    namePt: 'Hemomante — Pacto Carmesim',
+    startingSpell: 'incineration',
+    description: 'Channels boiling vital essence into ferocious crimson incineration.',
+    descriptionPt: 'Canaliza essência sanguínea em chamas escarlates vorazes e cura por abate.',
+    perkText: 'Starts with Incineration · +60 HP & +0.5 Kill Heal · Active: Crimson Ritual',
+    perkTextPt: 'Inicia com Incineração · +60 HP e +0,5 Cura/Abate · Ativa: Ritual Carmesim',
+    color: '#e11d48',
+    icon: 'flame',
+    activeSkill: {
+      id: 'crimson_ritual',
+      name: 'Crimson Ritual',
+      namePt: 'Ritual Carmesim',
+      description: 'Detonates a crimson blood nova and empowers Attack & Speed for 4s.',
+      descriptionPt: 'Detona uma nova sanguínea massiva e concede fúria de combate por 4s.',
+      cooldown: 10,
+      icon: 'flame',
+      color: '#e11d48',
+    },
+    apply: (stats) => {
+      stats.attack += 25;
+      stats.attackAmplify += 0.18;
+      stats.maxHp += 60;
+      stats.hp += 60;
+      stats.killHealAmount += 0.5;
+    },
+  },
+  spellblade: {
+    id: 'spellblade',
+    name: 'Spellblade',
+    namePt: 'Lâmina Arcana',
+    startingSpell: 'phantom_blades',
+    description: 'Swift battlemage weaving spectral blades, armor, and kinetic barriers.',
+    descriptionPt: 'Duelista ágil que combina lâminas espectrais, armadura e barreiras cinéticas.',
+    perkText: 'Starts with Phantom Blades · +12% Crit, +5 Armor & +35 Shield · Active: Tempest Slash',
+    perkTextPt: 'Inicia com Lâminas Fantasmas · +12% Crit e +35 Escudo · Ativa: Corte Tempestuoso',
+    color: '#60a5fa',
+    icon: 'swords',
+    activeSkill: {
+      id: 'arcane_tempest_slash',
+      name: 'Tempest Slash',
+      namePt: 'Corte Tempestuoso',
+      description: 'Slices a wide blade ring, grants +50 Shield, and launches 8 piercing blades.',
+      descriptionPt: 'Desfere anel cortante, concede +50 Escudo e lança 8 lâminas perfurantes.',
+      cooldown: 9,
+      icon: 'swords',
+      color: '#60a5fa',
+    },
+    apply: (stats) => {
+      stats.attack += 22;
+      stats.critRate += 0.12;
+      stats.moveSpeed += 20;
+      stats.armor += 5;
+      stats.maxShield += 35;
+      stats.shield = Math.min(stats.maxShield, stats.shield + 35);
+    },
+  },
+  gravity_lord: {
+    id: 'gravity_lord',
+    name: 'Gravity Lord',
+    namePt: 'Senhor da Gravidade',
+    startingSpell: 'gravity_well',
+    description: 'Bends cosmic mass to crush enemy clusters under immense gravitational force.',
+    descriptionPt: 'Dobra a gravidade cósmica para esmagar enxames em singularidades implosivas.',
+    perkText: 'Starts with Gravity Well · +30% Size & +22% Attack Amp · Active: Singularity Collapse',
+    perkTextPt: 'Inicia com Poço Gravitacional · +30% Área e +22% Amp · Ativa: Colapso Singular',
+    color: '#a855f7',
+    icon: 'orbit',
+    activeSkill: {
+      id: 'singularity_collapse',
+      name: 'Singularity Collapse',
+      namePt: 'Colapso Singular',
+      description: 'Crushes the densest enemy cluster with a massive gravitational implosion.',
+      descriptionPt: 'Atrai e esmaga o maior aglomerado próximo em uma implosão gravitacional.',
+      cooldown: 11,
+      icon: 'orbit',
+      color: '#a855f7',
+    },
+    apply: (stats) => {
+      stats.sizeMultiplier += 0.30;
+      stats.cooldownReduction = Math.min(0.65, stats.cooldownReduction + 0.12);
+      stats.attackAmplify += 0.22;
+      stats.eliteDamageBonus += 0.15;
+    },
+  },
+  astral_herald: {
+    id: 'astral_herald',
+    name: 'Astral Herald',
+    namePt: 'Arauto Astral',
+    startingSpell: 'blizzard',
+    description: 'Endgame star-caller raining celestial frost and constellation bolts.',
+    descriptionPt: 'Conjurador estelar supremo que faz chover nevascas astrais e rajadas cósmicas.',
+    perkText: 'Starts with Blizzard · +22% Amp, +12% CDR & +10% Crit · Active: Constellation Rain',
+    perkTextPt: 'Inicia com Nevasca · +22% Amp, +12% CDR e +10% Crit · Ativa: Chuva Astral',
+    color: '#f472b6',
+    icon: 'sparkles',
+    activeSkill: {
+      id: 'constellation_rain',
+      name: 'Constellation Rain',
+      namePt: 'Chuva das Constelações',
+      description: 'Drops 5 astral meteor blasts and fires 8 homing constellation bolts.',
+      descriptionPt: 'Faz cair 5 impactos astrais e dispara 8 projéteis estelares teleguiados.',
+      cooldown: 11,
+      icon: 'sparkles',
+      color: '#f472b6',
+    },
+    apply: (stats) => {
+      stats.attack += 24;
+      stats.attackAmplify += 0.22;
+      stats.cooldownReduction = Math.min(0.65, stats.cooldownReduction + 0.12);
+      stats.critRate += 0.10;
+      stats.critDamage += 0.25;
+    },
+  },
+  void_emperor: {
+    id: 'void_emperor',
+    name: 'Void Emperor',
+    namePt: 'Imperador do Vazio',
+    startingSpell: 'chronos_rift',
+    description: 'Apex sovereign of the Abyss wielding temporal rifts, barriers, and void rays.',
+    descriptionPt: 'Soberano máximo do Abismo que domina fendas temporais, barreiras e raios do vazio.',
+    perkText: '+28% Amp, +80 Shield, +10% Evasion & +25% Boss Dmg · Active: Void Cataclysm',
+    perkTextPt: '+28% Amp, +80 Escudo, +10% Esquiva e +25% Chefe · Ativa: Cataclismo do Vazio',
+    color: '#c084fc',
+    icon: 'crown',
+    activeSkill: {
+      id: 'void_cataclysm',
+      name: 'Void Cataclysm',
+      namePt: 'Cataclismo do Vazio',
+      description: 'Grants +90 Shield, brief phase invulnerability, slows foes, and fires 10 void bolts.',
+      descriptionPt: 'Concede +90 Escudo, fase dimensional, retarda hordas e lança 10 raios do vazio.',
+      cooldown: 11,
+      icon: 'crown',
+      color: '#c084fc',
+    },
+    apply: (stats) => {
+      stats.attack += 32;
+      stats.attackAmplify += 0.28;
+      stats.cooldownReduction = Math.min(0.65, stats.cooldownReduction + 0.14);
+      stats.evasionRate = Math.min(0.5, stats.evasionRate + 0.10);
+      stats.maxShield += 80;
+      stats.shield = Math.min(stats.maxShield, stats.shield + 80);
+      stats.eliteDamageBonus += 0.25;
     },
   },
   god_of_guardians: {

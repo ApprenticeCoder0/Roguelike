@@ -347,7 +347,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   <span className="truncate">RANKING GLOBAL</span>
                 </span>
                 <span className="font-pixel-title text-[8px] sm:text-[9px] text-[#f3d078] shrink-0 flex items-center gap-1.5">
-                  <span>CONTAS REGISTRADAS</span>
+                  <span>RANKING PÚBLICO</span>
                   <span className="text-[#c89d54] group-hover:translate-x-0.5 transition-transform">▸</span>
                 </span>
               </button>

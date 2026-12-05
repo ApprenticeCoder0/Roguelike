@@ -7,16 +7,96 @@ import {
   type User,
 } from 'firebase/auth';
 import {
+  collection,
   doc,
+  getCountFromServer,
+  getDoc,
+  getDocFromCache,
   getDocFromServer,
+  getDocs,
   getFirestore,
+  initializeFirestore,
+  limit,
+  orderBy,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  query,
   serverTimestamp,
   setDoc,
+  updateDoc,
+  where,
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
+import {
+  EMPTY_RACE_PROGRESS,
+  getUnlockedClassIds,
+  getUnlockedRaceIds,
+  isAdminOnlyClass,
+  isProgressionLockedClass,
+  isSuperiorRace,
+  type RaceProgressSnapshot,
+} from './game/raceProgression';
+import type { ClassId, SubjectId } from './game/types';
+import {
+  clampProgressionToFirestoreBounds,
+  computeProgressionEvaluation,
+  derivePublicTagClient,
+  evaluateClientAdminStatus,
+  formatFirestoreDateIso,
+  mergeProgressionMetricsSafe,
+  mergeRunOutcomeMetrics,
+  parseUserAchievementsDoc,
+  parseUserDungeonSaveDoc,
+  sanitizeDisplayNameClient,
+  sanitizeFeaturedRunPayload,
+  sanitizeUserAchievementsPayload,
+  sanitizeUserDungeonSavePayload,
+  validateClientMatchPlausibility,
+  type FeaturedCategoryKeyClient,
+} from './game/firestoreHelpers';
+import {
+  ACHIEVEMENT_METRIC_KEYS,
+  mergeAchievementsStates,
+  type PersistentAchievementsState,
+  type ProgressionAchievementBackfill,
+} from './game/achievements';
+import {
+  createEmptyDungeonSave,
+  mergeDungeonSaves,
+} from './game/dungeon/save';
+import type { DungeonPermanentSave } from './game/dungeon/types';
 
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+
+function createFirestoreInstance() {
+  if (typeof window === 'undefined') {
+    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
+  try {
+    return initializeFirestore(
+      app,
+      {
+        experimentalAutoDetectLongPolling: true,
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
+      },
+      firebaseConfig.firestoreDatabaseId
+    );
+  } catch {
+    try {
+      return initializeFirestore(
+        app,
+        { experimentalAutoDetectLongPolling: true },
+        firebaseConfig.firestoreDatabaseId
+      );
+    } catch {
+      return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+    }
+  }
+}
+
+export const db = createFirestoreInstance();
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
@@ -47,6 +127,30 @@ export interface FirestoreErrorInfo {
   };
 }
 
+function isTransientOfflineFirestoreError(error: unknown): boolean {
+  const msg = (error instanceof Error ? error.message : String(error)).toLowerCase();
+  const code = (error as { code?: string })?.code;
+  return (
+    code === 'unavailable' ||
+    code === 'deadline-exceeded' ||
+    msg.includes('the client is offline') ||
+    msg.includes('client is offline') ||
+    msg.includes('failed to get document because the client is offline') ||
+    msg.includes('could not reach cloud firestore backend')
+  );
+}
+
+async function getDocResilient(docRef: ReturnType<typeof doc>) {
+  try {
+    return await getDoc(docRef);
+  } catch (err) {
+    if (isTransientOfflineFirestoreError(err)) {
+      return getDocFromCache(docRef).catch(() => null);
+    }
+    throw err;
+  }
+}
+
 export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
@@ -69,21 +173,35 @@ export function handleFirestoreError(
     operationType,
     path,
   };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  if (isTransientOfflineFirestoreError(error)) {
+    console.warn('Firestore Offline Notice: ', JSON.stringify(errInfo));
+  } else {
+    console.error('Firestore Error: ', JSON.stringify(errInfo));
+  }
   throw new Error(JSON.stringify(errInfo));
 }
 
 async function testConnection() {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+    if (isTransientOfflineFirestoreError(error)) {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      try {
+        await getDocFromServer(doc(db, 'test', 'connection'));
+      } catch (retryErr) {
+        if (isTransientOfflineFirestoreError(retryErr)) {
+          console.warn('Firestore connection unavailable (operating with local fallback).');
+        }
+      }
     }
   }
 }
 
-void testConnection();
+if (typeof window !== 'undefined') {
+  void testConnection();
+}
 
 export interface AdminAuthorizationStatus {
   authorized: boolean;
@@ -103,9 +221,49 @@ export async function signOutAccount(): Promise<void> {
   await signOut(auth);
 }
 
+let backendJsonApiAvailable: boolean | null = null;
+
+async function fetchJsonApiIfAvailable<T>(
+  input: RequestInfo | URL,
+  init?: RequestInit
+): Promise<{ available: boolean; ok: boolean; status: number; data: T | null }> {
+  if (backendJsonApiAvailable === false) {
+    return { available: false, ok: false, status: 0, data: null };
+  }
+  try {
+    const res = await fetch(input, init);
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('application/json') || res.status === 404) {
+      backendJsonApiAvailable = false;
+      return { available: false, ok: false, status: res.status, data: null };
+    }
+    backendJsonApiAvailable = true;
+    const data = (await res.json()) as T;
+    return { available: true, ok: res.ok, status: res.status, data };
+  } catch {
+    return { available: false, ok: false, status: 0, data: null };
+  }
+}
+
+async function checkFirestoreAdminDoc(uid: string): Promise<boolean> {
+  try {
+    const snap = await getDocFromServer(doc(db, 'admins', uid));
+    return snap.exists();
+  } catch {
+    try {
+      const snap = await getDoc(doc(db, 'admins', uid));
+      return snap.exists();
+    } catch {
+      return false;
+    }
+  }
+}
+
 /**
- * Checks server-side whether the signed-in Firebase user is authorized
+ * Checks runtime whether the signed-in Firebase user is authorized
  * as administrator to evolve Sky into God of Guardians and access the Admin QA Sandbox.
+ * Uses backend /api/admin/status when available (local/Node server) and falls back
+ * seamlessly to verified Firebase Auth claims + Firestore /admins/{uid} on static hosts (Netlify).
  */
 export async function checkServerAdminStatus(
   user: User | null,
@@ -121,37 +279,60 @@ export async function checkServerAdminStatus(
     };
   }
 
-  try {
-    const idToken = await user.getIdToken(forceRefreshToken);
-    const res = await fetch('/api/admin/status', {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${idToken}`,
-      },
-    });
-    const data = (await res.json()) as Partial<AdminAuthorizationStatus>;
-    return {
-      authorized: Boolean(res.ok && data.authorized),
-      canEvolveGodOfGuardians: Boolean(res.ok && data.canEvolveGodOfGuardians),
-      canUseAdminSandbox: Boolean(res.ok && (data.canUseAdminSandbox ?? data.authorized)),
-      email: typeof data.email === 'string' ? data.email : user.email || null,
-      emailVerified: Boolean(data.emailVerified),
-      reason: typeof data.reason === 'string' ? data.reason : undefined,
-    };
-  } catch {
-    return {
-      authorized: false,
-      canEvolveGodOfGuardians: false,
-      canUseAdminSandbox: false,
-      email: user.email || null,
-      emailVerified: Boolean(user.emailVerified),
-      reason: 'Falha ao consultar autorização administrativa no servidor.',
-    };
+  let emailVerified = Boolean(user.emailVerified);
+  let email = user.email || null;
+  if (forceRefreshToken && !user.isAnonymous) {
+    try {
+      const tokenResult = await user.getIdTokenResult(true);
+      emailVerified = Boolean(tokenResult.claims.email_verified ?? user.emailVerified);
+      if (typeof tokenResult.claims.email === 'string') {
+        email = tokenResult.claims.email;
+      }
+    } catch {
+      // Continue with cached user properties if offline
+    }
   }
+
+  // Try optional backend verification if server.ts is hosting /api/*
+  try {
+    const idToken = await user.getIdToken(false);
+    const apiRes = await fetchJsonApiIfAvailable<Partial<AdminAuthorizationStatus>>(
+      '/api/admin/status',
+      {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+        },
+      }
+    );
+    if (apiRes.available && apiRes.data) {
+      return {
+        authorized: Boolean(apiRes.ok && apiRes.data.authorized),
+        canEvolveGodOfGuardians: Boolean(apiRes.ok && apiRes.data.canEvolveGodOfGuardians),
+        canUseAdminSandbox: Boolean(
+          apiRes.ok && (apiRes.data.canUseAdminSandbox ?? apiRes.data.authorized)
+        ),
+        email: typeof apiRes.data.email === 'string' ? apiRes.data.email : email,
+        emailVerified: Boolean(apiRes.data.emailVerified ?? emailVerified),
+        reason: typeof apiRes.data.reason === 'string' ? apiRes.data.reason : undefined,
+      };
+    }
+  } catch {
+    // Fall through to Firestore check
+  }
+
+  // Static/Netlify path: verify directly against Firebase Auth claims + immutable Firestore /admins/{uid}
+  const hasAdminDoc = !user.isAnonymous && emailVerified ? await checkFirestoreAdminDoc(user.uid) : false;
+  return evaluateClientAdminStatus({
+    email,
+    emailVerified,
+    isAnonymous: user.isAnonymous,
+    hasAdminDoc,
+  });
 }
 
 /**
- * Authorizes an active Sky -> God of Guardians evolution directly against the backend endpoint.
+ * Authorizes an active Sky -> God of Guardians evolution against backend or verified Firestore admin check.
  */
 export async function requestGodEvolutionAuthorization(
   user: User | null
@@ -169,37 +350,38 @@ export async function requestGodEvolutionAuthorization(
 
   try {
     const idToken = await user.getIdToken(true);
-    const res = await fetch('/api/admin/authorize-evolution', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${idToken}`,
-      },
-      body: JSON.stringify({ targetClass: 'god_of_guardians' }),
-    });
-    const data = (await res.json()) as Partial<AdminAuthorizationStatus>;
-    return {
-      authorized: Boolean(res.ok && data.authorized),
-      canEvolveGodOfGuardians: Boolean(res.ok && data.canEvolveGodOfGuardians),
-      canUseAdminSandbox: Boolean(res.ok && (data.canUseAdminSandbox ?? data.authorized)),
-      email: typeof data.email === 'string' ? data.email : user.email || null,
-      emailVerified: Boolean(data.emailVerified),
-      reason: typeof data.reason === 'string' ? data.reason : undefined,
-    };
+    const apiRes = await fetchJsonApiIfAvailable<Partial<AdminAuthorizationStatus>>(
+      '/api/admin/authorize-evolution',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({ targetClass: 'god_of_guardians' }),
+      }
+    );
+    if (apiRes.available && apiRes.data) {
+      return {
+        authorized: Boolean(apiRes.ok && apiRes.data.authorized),
+        canEvolveGodOfGuardians: Boolean(apiRes.ok && apiRes.data.canEvolveGodOfGuardians),
+        canUseAdminSandbox: Boolean(
+          apiRes.ok && (apiRes.data.canUseAdminSandbox ?? apiRes.data.authorized)
+        ),
+        email: typeof apiRes.data.email === 'string' ? apiRes.data.email : user.email || null,
+        emailVerified: Boolean(apiRes.data.emailVerified),
+        reason: typeof apiRes.data.reason === 'string' ? apiRes.data.reason : undefined,
+      };
+    }
   } catch {
-    return {
-      authorized: false,
-      canEvolveGodOfGuardians: false,
-      canUseAdminSandbox: false,
-      email: user.email || null,
-      emailVerified: Boolean(user.emailVerified),
-      reason: 'Erro de comunicação ao verificar autorização administrativa.',
-    };
+    // Fall through to Firestore verification
   }
+
+  return checkServerAdminStatus(user, true);
 }
 
 /**
- * Verifies with the backend before opening or executing Admin QA Sandbox capabilities.
+ * Verifies live before opening or executing Admin QA Sandbox capabilities.
  */
 export async function requestAdminSandboxAuthorization(
   user: User | null
@@ -217,69 +399,93 @@ export async function requestAdminSandboxAuthorization(
 
   try {
     const idToken = await user.getIdToken(true);
-    const res = await fetch('/api/admin/authorize-sandbox', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${idToken}`,
-      },
-      body: JSON.stringify({ scope: 'admin_sandbox' }),
-    });
-    const data = (await res.json()) as Partial<AdminAuthorizationStatus>;
-    return {
-      authorized: Boolean(res.ok && data.authorized),
-      canEvolveGodOfGuardians: Boolean(res.ok && data.canEvolveGodOfGuardians),
-      canUseAdminSandbox: Boolean(res.ok && data.canUseAdminSandbox),
-      email: typeof data.email === 'string' ? data.email : user.email || null,
-      emailVerified: Boolean(data.emailVerified),
-      reason: typeof data.reason === 'string' ? data.reason : undefined,
-    };
+    const apiRes = await fetchJsonApiIfAvailable<Partial<AdminAuthorizationStatus>>(
+      '/api/admin/authorize-sandbox',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({ scope: 'admin_sandbox' }),
+      }
+    );
+    if (apiRes.available && apiRes.data) {
+      return {
+        authorized: Boolean(apiRes.ok && apiRes.data.authorized),
+        canEvolveGodOfGuardians: Boolean(apiRes.ok && apiRes.data.canEvolveGodOfGuardians),
+        canUseAdminSandbox: Boolean(apiRes.ok && apiRes.data.canUseAdminSandbox),
+        email: typeof apiRes.data.email === 'string' ? apiRes.data.email : user.email || null,
+        emailVerified: Boolean(apiRes.data.emailVerified),
+        reason: typeof apiRes.data.reason === 'string' ? apiRes.data.reason : undefined,
+      };
+    }
   } catch {
-    return {
-      authorized: false,
-      canEvolveGodOfGuardians: false,
-      canUseAdminSandbox: false,
-      email: user.email || null,
-      emailVerified: Boolean(user.emailVerified),
-      reason: 'Erro de comunicação ao verificar acesso ao Console Administrativo.',
-    };
+    // Fall through to Firestore verification
   }
+
+  return checkServerAdminStatus(user, true);
 }
 
 export async function authorizeMatchStart(
   user: User | null,
   params: {
-    subjectId: import('./game/types').SubjectId;
-    classId: import('./game/types').ClassId;
+    subjectId: SubjectId;
+    classId: ClassId;
     mode?: 'infinite' | 'dungeon';
   }
 ): Promise<{ ok: boolean; isAdmin: boolean; reason?: string }> {
-  try {
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-    };
-    if (user && !user.isAnonymous) {
-      headers.Authorization = `Bearer ${await user.getIdToken()}`;
-    }
-    const res = await fetch('/api/match/authorize', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(params),
-    });
-    const data = (await res.json()) as {
-      ok?: boolean;
-      authorized?: boolean;
-      isAdmin?: boolean;
-      reason?: string;
-    };
+  const adminStatus = user ? await checkServerAdminStatus(user, true) : null;
+  const isAdmin = Boolean(adminStatus?.authorized);
+
+  if (isAdminOnlyClass(params.classId) && !isAdmin) {
     return {
-      ok: Boolean(res.ok && data.authorized),
-      isAdmin: Boolean(data.isAdmin),
-      reason: data.reason,
+      ok: false,
+      isAdmin: false,
+      reason: 'Classe exclusiva administrativa não autorizada.',
     };
-  } catch {
-    return { ok: true, isAdmin: false };
   }
+
+  if (isAdmin) {
+    return { ok: true, isAdmin: true };
+  }
+
+  if (
+    user &&
+    !user.isAnonymous &&
+    user.emailVerified &&
+    (isSuperiorRace(params.subjectId) || isProgressionLockedClass(params.classId))
+  ) {
+    const [progSnap, achSnap] = await Promise.all([
+      getDocResilient(doc(db, 'progression', user.uid)).catch(() => null),
+      getDocResilient(doc(db, 'userAchievements', user.uid)).catch(() => null),
+    ]);
+    // If offline and uncached, avoid falsely revoking locally unlocked picks during start
+    if (progSnap && progSnap.exists()) {
+      const metrics = clampProgressionToFirestoreBounds(
+        progSnap.data() as Partial<RaceProgressSnapshot>
+      );
+      const achIds = achSnap?.exists()
+        ? parseUserAchievementsDoc(achSnap.data())?.unlockedIds || []
+        : [];
+      if (!getUnlockedRaceIds(metrics, false, achIds).includes(params.subjectId)) {
+        return {
+          ok: false,
+          isAdmin: false,
+          reason: 'Raça ainda não desbloqueada na sua conta.',
+        };
+      }
+      if (!getUnlockedClassIds(metrics, false, achIds).includes(params.classId)) {
+        return {
+          ok: false,
+          isAdmin: false,
+          reason: 'Classe ainda não desbloqueada na sua conta.',
+        };
+      }
+    }
+  }
+
+  return { ok: true, isAdmin: false };
 }
 
 /**
@@ -291,19 +497,35 @@ export async function syncUserProgress(
 ): Promise<void> {
   if (!user.emailVerified) return;
   const docPath = `users/${user.uid}`;
+  const docRef = doc(db, 'users', user.uid);
+  const clamped = {
+    bestWave: Math.max(0, Math.min(10000, Math.floor(metrics.bestWave))),
+    totalKills: Math.max(0, Math.min(100000000, Math.floor(metrics.totalKills))),
+    achievementsUnlocked: Math.max(0, Math.min(100, Math.floor(metrics.achievementsUnlocked))),
+  };
   try {
-    await setDoc(
-      doc(db, 'users', user.uid),
-      {
-        uid: user.uid,
-        bestWave: Math.max(0, Math.min(10000, Math.floor(metrics.bestWave))),
-        totalKills: Math.max(0, Math.min(100000000, Math.floor(metrics.totalKills))),
-        achievementsUnlocked: Math.max(0, Math.min(100, Math.floor(metrics.achievementsUnlocked))),
+    const existingSnap = await getDocResilient(docRef);
+    if (!existingSnap) return;
+    if (existingSnap.exists()) {
+      const prev = existingSnap.data();
+      await updateDoc(docRef, {
+        bestWave: Math.max(Number(prev.bestWave || 0), clamped.bestWave),
+        totalKills: Math.max(Number(prev.totalKills || 0), clamped.totalKills),
+        achievementsUnlocked: Math.max(
+          Number(prev.achievementsUnlocked || 0),
+          clamped.achievementsUnlocked
+        ),
         updatedAt: serverTimestamp(),
-      },
-      { merge: true }
-    );
+      });
+    } else {
+      await setDoc(docRef, {
+        uid: user.uid,
+        ...clamped,
+        updatedAt: serverTimestamp(),
+      });
+    }
   } catch (error) {
+    if (isTransientOfflineFirestoreError(error)) return;
     handleFirestoreError(error, OperationType.WRITE, docPath);
   }
 }
@@ -397,11 +619,11 @@ export interface ServerProgressionDto {
   authenticated: boolean;
   eligible?: boolean;
   isAdmin?: boolean;
-  metrics: import('./game/raceProgression').RaceProgressSnapshot;
-  unlockedRaces: import('./game/types').SubjectId[];
-  unlockedClasses?: import('./game/types').ClassId[];
-  newlyUnlocked?: import('./game/types').SubjectId[];
-  newlyUnlockedClasses?: import('./game/types').ClassId[];
+  metrics: RaceProgressSnapshot;
+  unlockedRaces: SubjectId[];
+  unlockedClasses?: ClassId[];
+  newlyUnlocked?: SubjectId[];
+  newlyUnlockedClasses?: ClassId[];
 }
 
 export interface RankingSessionDto {
@@ -410,25 +632,29 @@ export interface RankingSessionDto {
   signature: string;
 }
 
+const processedClientRunIds = new Set<string>();
+
 export async function fetchServerStatus(): Promise<ServerStatusDto> {
+  const defaultStatus: ServerStatusDto = {
+    updating: false,
+    message: 'Servidor operacional.',
+    updatedAt: new Date().toISOString(),
+    updatedBy: null,
+  };
   try {
-    const res = await fetch('/api/server/status');
-    if (!res.ok) {
+    const snap = await getDoc(doc(db, 'appConfig', 'status'));
+    if (snap.exists()) {
+      const data = snap.data();
       return {
-        updating: false,
-        message: 'Servidor operacional.',
-        updatedAt: new Date().toISOString(),
+        updating: Boolean(data.updating),
+        message: typeof data.message === 'string' && data.message ? data.message : defaultStatus.message,
+        updatedAt: formatFirestoreDateIso(data.updatedAt),
         updatedBy: null,
       };
     }
-    return (await res.json()) as ServerStatusDto;
+    return defaultStatus;
   } catch {
-    return {
-      updating: false,
-      message: 'Servidor operacional.',
-      updatedAt: new Date().toISOString(),
-      updatedBy: null,
-    };
+    return defaultStatus;
   }
 }
 
@@ -440,28 +666,50 @@ export async function setAdminServerStatus(
   if (!user) {
     return { ok: false, reason: 'Autenticação administrativa necessária.' };
   }
-  try {
-    const idToken = await user.getIdToken(true);
-    const res = await fetch('/api/admin/server-status', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${idToken}`,
-      },
-      body: JSON.stringify({ updating, message }),
-    });
-    const data = (await res.json()) as {
-      ok?: boolean;
-      status?: ServerStatusDto;
-      reason?: string;
-    };
+  const adminStatus = await checkServerAdminStatus(user, true);
+  if (!adminStatus.authorized) {
     return {
-      ok: Boolean(res.ok && data.ok),
-      status: data.status,
-      reason: data.reason,
+      ok: false,
+      reason: adminStatus.reason || 'Apenas administradores autorizados podem alterar o status.',
     };
-  } catch {
-    return { ok: false, reason: 'Erro de comunicação ao atualizar status do servidor.' };
+  }
+
+  const nextMessage = (
+    message?.trim() ||
+    (updating ? 'Servidor em atualização no momento.' : 'Servidor operacional.')
+  ).slice(0, 160);
+
+  const statusRef = doc(db, 'appConfig', 'status');
+  try {
+    const existingSnap = await getDoc(statusRef);
+    if (existingSnap.exists()) {
+      await updateDoc(statusRef, {
+        updating: Boolean(updating),
+        message: nextMessage,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(statusRef, {
+        updating: Boolean(updating),
+        message: nextMessage,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return {
+      ok: true,
+      status: {
+        updating: Boolean(updating),
+        message: nextMessage,
+        updatedAt: new Date().toISOString(),
+        updatedBy: null,
+      },
+    };
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.WRITE, 'appConfig/status');
+    } catch {
+      return { ok: false, reason: 'Permissão negada ou falha ao gravar status no Firestore.' };
+    }
   }
 }
 
@@ -469,60 +717,138 @@ export async function createRankingSession(
   user: User | null
 ): Promise<RankingSessionDto | null> {
   if (!user || user.isAnonymous || !user.emailVerified) return null;
-  try {
-    const idToken = await user.getIdToken();
-    const res = await fetch('/api/ranking/session', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${idToken}`,
-      },
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as Partial<RankingSessionDto> & { ok?: boolean };
-    if (!data.ok || !data.runId || !data.signature || !data.issuedAt) return null;
-    return {
-      runId: data.runId,
-      issuedAt: data.issuedAt,
-      signature: data.signature,
+  const randomPart =
+    typeof globalThis.crypto?.randomUUID === 'function'
+      ? globalThis.crypto.randomUUID().replace(/-/g, '').slice(0, 16)
+      : `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  return {
+    runId: `run_${randomPart}`,
+    issuedAt: Date.now(),
+    signature: 'firestore_direct',
+  };
+}
+
+export interface SubmitRankingRunPayload {
+  runId: string;
+  sessionToken: string;
+  issuedAt: number;
+  monstersSlain: number;
+  totalDamageDealt: number;
+  bestWave: number;
+  durationSeconds: number;
+  mode?: 'infinite' | 'dungeon';
+  matchDetails?: {
+    characterClass: string;
+    subject: string;
+    bossesSlain?: number;
+    highestHit?: number;
+    levelReached?: number;
+    chestsOpened?: number;
+    deathWavesSurvived?: number;
+    achievementsUnlocked?: number;
+    activeSpells?: FeaturedMatchSpellDto[];
+    fusedSpells?: string[];
+    items?: FeaturedMatchItemDto[];
+    activePassives?: FeaturedMatchPassiveDto[];
+    activeSkill?: {
+      id: string;
+      namePt: string;
+      cooldown: number;
     };
+  };
+}
+
+interface PendingRankingQueueEntry {
+  payload: SubmitRankingRunPayload;
+  queuedAt: number;
+}
+
+const PENDING_RANKING_KEY_PREFIX = 'abyss_pending_ranking_runs_v1_';
+const pendingFlushInFlight = new Map<string, Promise<{ flushed: number; remaining: number }>>();
+
+function readPendingRankingQueue(uid: string): PendingRankingQueueEntry[] {
+  if (typeof window === 'undefined' || !window.localStorage) return [];
+  try {
+    const raw = window.localStorage.getItem(`${PENDING_RANKING_KEY_PREFIX}${uid}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is PendingRankingQueueEntry =>
+        Boolean(item && typeof item === 'object' && item.payload && typeof item.payload.runId === 'string')
+    );
   } catch {
-    return null;
+    return [];
   }
+}
+
+function writePendingRankingQueue(uid: string, entries: PendingRankingQueueEntry[]): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    if (entries.length === 0) {
+      window.localStorage.removeItem(`${PENDING_RANKING_KEY_PREFIX}${uid}`);
+    } else {
+      window.localStorage.setItem(`${PENDING_RANKING_KEY_PREFIX}${uid}`, JSON.stringify(entries.slice(-20)));
+    }
+  } catch {
+    // Ignore localStorage quota issues
+  }
+}
+
+function enqueuePendingRankingRun(uid: string, payload: SubmitRankingRunPayload): void {
+  const queue = readPendingRankingQueue(uid);
+  if (queue.some((entry) => entry.payload.runId === payload.runId)) return;
+  queue.push({ payload, queuedAt: Date.now() });
+  writePendingRankingQueue(uid, queue);
+}
+
+function removePendingRankingRun(uid: string, runId: string): void {
+  const queue = readPendingRankingQueue(uid);
+  const next = queue.filter((entry) => entry.payload.runId !== runId);
+  if (next.length !== queue.length) {
+    writePendingRankingQueue(uid, next);
+  }
+}
+
+export async function flushPendingRankingRuns(
+  user: User | null
+): Promise<{ flushed: number; remaining: number }> {
+  if (!user || user.isAnonymous || !user.emailVerified) {
+    return { flushed: 0, remaining: 0 };
+  }
+  const uid = user.uid;
+  const existing = pendingFlushInFlight.get(uid);
+  if (existing) return existing;
+
+  const task = (async () => {
+    const queue = readPendingRankingQueue(uid);
+    if (queue.length === 0) return { flushed: 0, remaining: 0 };
+
+    let flushed = 0;
+    for (const item of queue) {
+      const res = await submitRankingRun(user, item.payload, { fromQueue: true });
+      if (res.offlineQueued) {
+        break;
+      }
+      removePendingRankingRun(uid, item.payload.runId);
+      if (res.ok) flushed += 1;
+    }
+    return { flushed, remaining: readPendingRankingQueue(uid).length };
+  })().finally(() => {
+    pendingFlushInFlight.delete(uid);
+  });
+
+  pendingFlushInFlight.set(uid, task);
+  return task;
 }
 
 export async function submitRankingRun(
   user: User | null,
-  payload: {
-    runId: string;
-    sessionToken: string;
-    issuedAt: number;
-    monstersSlain: number;
-    totalDamageDealt: number;
-    bestWave: number;
-    durationSeconds: number;
-    mode?: 'infinite' | 'dungeon';
-    matchDetails?: {
-      characterClass: string;
-      subject: string;
-      bossesSlain?: number;
-      highestHit?: number;
-      levelReached?: number;
-      chestsOpened?: number;
-      deathWavesSurvived?: number;
-      activeSpells?: FeaturedMatchSpellDto[];
-      fusedSpells?: string[];
-      items?: FeaturedMatchItemDto[];
-      activePassives?: FeaturedMatchPassiveDto[];
-      activeSkill?: {
-        id: string;
-        namePt: string;
-        cooldown: number;
-      };
-    };
-  }
+  payload: SubmitRankingRunPayload,
+  options?: { fromQueue?: boolean }
 ): Promise<{
   ok: boolean;
+  offlineQueued?: boolean;
   entry?: RankingEntryDto;
   rank?: number;
   progression?: ServerProgressionDto;
@@ -531,61 +857,275 @@ export async function submitRankingRun(
   if (!user || user.isAnonymous || !user.emailVerified) {
     return { ok: false, reason: 'Conta registrada e verificada necessária.' };
   }
-  try {
-    const idToken = await user.getIdToken();
-    const res = await fetch('/api/ranking/submit', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${idToken}`,
-      },
-      body: JSON.stringify({
-        ...payload,
-        displayName: user.displayName || undefined,
-      }),
-    });
-    const data = (await res.json()) as {
-      ok?: boolean;
-      entry?: RankingEntryDto;
-      rank?: number;
-      progression?: ServerProgressionDto;
-      reason?: string;
-    };
-    return {
-      ok: Boolean(res.ok && data.ok),
-      entry: data.entry,
-      rank: data.rank,
-      progression: data.progression,
-      reason: data.reason,
-    };
-  } catch {
-    return { ok: false, reason: 'Falha ao enviar partida ao Ranking Global.' };
+
+  if (processedClientRunIds.has(payload.runId)) {
+    removePendingRankingRun(user.uid, payload.runId);
+    return { ok: false, reason: 'Partida já registrada anteriormente.' };
   }
+
+  const plausibility = validateClientMatchPlausibility(payload);
+  if (!plausibility.ok) {
+    return { ok: false, reason: plausibility.reason || 'Partida rejeitada pela validação.' };
+  }
+
+  const uid = user.uid;
+  const boardRef = doc(db, 'leaderboard', uid);
+  const derivedTag = await derivePublicTagClient(uid);
+  const cleanName = sanitizeDisplayNameClient(user.displayName);
+
+  const runKills = Math.max(0, Math.min(250_000, Math.floor(payload.monstersSlain)));
+  const runDamage = Math.max(0, Math.min(5_000_000_000, Math.floor(payload.totalDamageDealt)));
+  const runWave = Math.max(1, Math.min(1000, Math.floor(payload.bestWave)));
+  const runDuration = Math.max(1, Math.min(864_000, Math.floor(payload.durationSeconds)));
+
+  let savedEntry: RankingEntryDto;
+
+  try {
+    const existingSnap = await getDocResilient(boardRef);
+    if (!existingSnap) {
+      enqueuePendingRankingRun(uid, payload);
+      return {
+        ok: false,
+        offlineQueued: true,
+        reason: 'Sem conexão com o servidor. Partida salva localmente e será enviada ao Ranking.',
+      };
+    }
+
+    if (existingSnap.exists()) {
+      const prev = existingSnap.data();
+      const nextMonstersSlain = Math.min(100_000_000, Math.max(0, Number(prev.monstersSlain || 0)) + runKills);
+      const nextTotalDamage = Math.min(
+        100_000_000_000,
+        Math.max(0, Number(prev.totalDamageDealt || 0)) + runDamage
+      );
+      const nextBestWave = Math.min(1000, Math.max(1, Number(prev.bestWave || 1), runWave));
+      const nextMatches = Math.min(1_000_000, Math.max(1, Number(prev.matchesCount || 0) + 1));
+      const existingTag = typeof prev.tag === 'string' && prev.tag.length >= 2 ? prev.tag : derivedTag;
+
+      await updateDoc(boardRef, {
+        displayName: cleanName,
+        monstersSlain: nextMonstersSlain,
+        totalDamageDealt: nextTotalDamage,
+        bestWave: nextBestWave,
+        matchesCount: nextMatches,
+        hasMatchDetails: true,
+        updatedAt: serverTimestamp(),
+      });
+
+      savedEntry = {
+        rank: 0,
+        tag: existingTag,
+        displayName: cleanName,
+        monstersSlain: nextMonstersSlain,
+        totalDamageDealt: nextTotalDamage,
+        bestWave: nextBestWave,
+        matchesCount: nextMatches,
+        updatedAt: new Date().toISOString(),
+        hasMatchDetails: true,
+        isSelf: true,
+      };
+    } else {
+      await setDoc(boardRef, {
+        uid,
+        tag: derivedTag,
+        displayName: cleanName,
+        monstersSlain: runKills,
+        totalDamageDealt: runDamage,
+        bestWave: runWave,
+        matchesCount: 1,
+        hasMatchDetails: true,
+        updatedAt: serverTimestamp(),
+      });
+
+      savedEntry = {
+        rank: 0,
+        tag: derivedTag,
+        displayName: cleanName,
+        monstersSlain: runKills,
+        totalDamageDealt: runDamage,
+        bestWave: runWave,
+        matchesCount: 1,
+        updatedAt: new Date().toISOString(),
+        hasMatchDetails: true,
+        isSelf: true,
+      };
+    }
+
+    processedClientRunIds.add(payload.runId);
+    removePendingRankingRun(uid, payload.runId);
+    if (processedClientRunIds.size > 50) {
+      const first = processedClientRunIds.values().next().value;
+      if (first) processedClientRunIds.delete(first);
+    }
+  } catch (error) {
+    if (isTransientOfflineFirestoreError(error)) {
+      enqueuePendingRankingRun(uid, payload);
+      return {
+        ok: false,
+        offlineQueued: true,
+        reason: 'Conexão instável. Partida salva na fila local para reenvio automático.',
+      };
+    }
+    try {
+      handleFirestoreError(error, OperationType.WRITE, `leaderboard/${uid}`);
+    } catch {
+      return { ok: false, reason: 'Falha ao salvar pontuação no Firestore.' };
+    }
+  }
+
+  // Persist Featured Match snapshots under /leaderboard/{uid}/runs/{category}
+  try {
+    const runsColRef = collection(db, 'leaderboard', uid, 'runs');
+    const existingRunsSnap = await getDocs(runsColRef);
+    const existingByCat = new Map<string, Record<string, unknown>>();
+    existingRunsSnap.forEach((docItem) => {
+      existingByCat.set(docItem.id, docItem.data());
+    });
+
+    const categoriesToWrite: FeaturedCategoryKeyClient[] = ['latest'];
+    const prevBestWaveRun = existingByCat.get('bestWave');
+    if (
+      !prevBestWaveRun ||
+      runWave > Number(prevBestWaveRun.waveReached || 0) ||
+      (runWave === Number(prevBestWaveRun.waveReached || 0) &&
+        runDamage >= Number(prevBestWaveRun.totalDamageDealt || 0))
+    ) {
+      categoriesToWrite.push('bestWave');
+    }
+
+    const prevBestDamageRun = existingByCat.get('totalDamageDealt');
+    if (!prevBestDamageRun || runDamage >= Number(prevBestDamageRun.totalDamageDealt || 0)) {
+      categoriesToWrite.push('totalDamageDealt');
+    }
+
+    const prevBestKillsRun = existingByCat.get('monstersSlain');
+    if (!prevBestKillsRun || runKills >= Number(prevBestKillsRun.monstersSlain || 0)) {
+      categoriesToWrite.push('monstersSlain');
+    }
+
+    await Promise.all(
+      categoriesToWrite.map(async (cat) => {
+        const sanitized = sanitizeFeaturedRunPayload(uid, cat, payload);
+        const runRef = doc(db, 'leaderboard', uid, 'runs', cat);
+        if (existingByCat.has(cat)) {
+          const { uid: _omitUid, category: _omitCat, ...updatable } = sanitized;
+          await updateDoc(runRef, {
+            ...updatable,
+            recordedAt: serverTimestamp(),
+          });
+        } else {
+          await setDoc(runRef, {
+            ...sanitized,
+            recordedAt: serverTimestamp(),
+          });
+        }
+      })
+    );
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.WRITE, `leaderboard/${uid}/runs`);
+    } catch {
+      // Non-fatal if subcollection build snapshot fails after main leaderboard update
+    }
+  }
+
+  // Update monotonic account race & class progression in Firestore
+  const d = payload.matchDetails;
+  let progression: ServerProgressionDto | null = null;
+  try {
+    const progRef = doc(db, 'progression', uid);
+    const achRef = doc(db, 'userAchievements', uid);
+    const [progSnap, achSnap, adminStatus] = await Promise.all([
+      getDocResilient(progRef),
+      getDocResilient(achRef).catch(() => null),
+      checkServerAdminStatus(user, false),
+    ]);
+    const isAdmin = adminStatus.authorized;
+    if (progSnap) {
+      const prevMetrics = progSnap.exists()
+        ? clampProgressionToFirestoreBounds(progSnap.data() as Partial<RaceProgressSnapshot>)
+        : { ...EMPTY_RACE_PROGRESS };
+      const nextMetrics = mergeRunOutcomeMetrics(prevMetrics, {
+        waveReached: runWave,
+        monstersSlainAdd: runKills,
+        bossesSlainAdd: Math.max(0, Math.floor(d?.bossesSlain || 0)),
+        durationSeconds: runDuration,
+        fusionsForgedAdd: Array.isArray(d?.fusedSpells) ? d.fusedSpells.length : 0,
+        chestsOpenedAdd: Math.max(0, Math.floor(d?.chestsOpened || 0)),
+        deathWavesSurvivedAdd: Math.max(0, Math.floor(d?.deathWavesSurvived || 0)),
+        dungeonClearsAdd: payload.mode === 'dungeon' ? 1 : 0,
+        achievementsUnlocked: d?.achievementsUnlocked,
+      });
+      if (progSnap.exists()) {
+        await updateDoc(progRef, {
+          ...nextMetrics,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(progRef, {
+          uid,
+          ...nextMetrics,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      const unlockedAchIds = achSnap?.exists()
+        ? parseUserAchievementsDoc(achSnap.data())?.unlockedIds || []
+        : [];
+      const evaluated = computeProgressionEvaluation(
+        prevMetrics,
+        nextMetrics,
+        isAdmin,
+        unlockedAchIds,
+        unlockedAchIds
+      );
+      progression = {
+        authenticated: true,
+        eligible: true,
+        isAdmin,
+        metrics: evaluated.metrics,
+        unlockedRaces: evaluated.unlockedRaces,
+        unlockedClasses: evaluated.unlockedClasses,
+        newlyUnlocked: evaluated.newlyUnlocked,
+        newlyUnlockedClasses: evaluated.newlyUnlockedClasses,
+      };
+    }
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.WRITE, `progression/${uid}`);
+    } catch {
+      progression = null;
+    }
+  }
+
+  if (!options?.fromQueue) {
+    void flushPendingRankingRuns(user).catch(() => undefined);
+  }
+
+  return {
+    ok: true,
+    entry: savedEntry,
+    progression: progression || undefined,
+  };
 }
 
-export async function syncPublicLeaderboardEntry(
-  user: User,
-  entry: RankingEntryDto
-): Promise<void> {
-  if (!user || user.isAnonymous || !user.emailVerified) return;
-  try {
-    await setDoc(
-      doc(db, 'leaderboard', user.uid),
-      {
-        uid: user.uid,
-        tag: entry.tag,
-        displayName: entry.displayName,
-        monstersSlain: entry.monstersSlain,
-        totalDamageDealt: entry.totalDamageDealt,
-        bestWave: entry.bestWave,
-        matchesCount: entry.matchesCount,
-        updatedAt: serverTimestamp(),
-      },
-      { merge: true }
-    );
-  } catch {
-    // Non-fatal client mirror failure (authoritative ranking stays on server store)
-  }
+function docToRankingEntry(
+  docId: string,
+  data: Record<string, unknown>,
+  rank: number,
+  callerUid?: string
+): RankingEntryDto {
+  return {
+    rank,
+    tag: typeof data.tag === 'string' ? data.tag : '#0000',
+    displayName: sanitizeDisplayNameClient(data.displayName),
+    monstersSlain: Math.max(0, Math.floor(Number(data.monstersSlain) || 0)),
+    totalDamageDealt: Math.max(0, Math.floor(Number(data.totalDamageDealt) || 0)),
+    bestWave: Math.max(1, Math.floor(Number(data.bestWave) || 1)),
+    matchesCount: Math.max(1, Math.floor(Number(data.matchesCount) || 1)),
+    updatedAt: formatFirestoreDateIso(data.updatedAt),
+    hasMatchDetails: Boolean(data.hasMatchDetails),
+    isSelf: Boolean(callerUid && docId === callerUid),
+  };
 }
 
 export async function fetchGlobalLeaderboard(
@@ -601,26 +1141,22 @@ export async function fetchGlobalLeaderboard(
     entry: RankingEntryDto | null;
   } | null;
 }> {
-  const headers: Record<string, string> = {};
-  if (user) {
-    try {
-      headers.Authorization = `Bearer ${await user.getIdToken()}`;
-    } catch {
-      // Ignore unauthenticated token fetch
-    }
-  }
-
+  const callerUid = user?.uid;
   try {
-    const [boardRes, meRes] = await Promise.all([
-      fetch(`/api/ranking/leaderboard?sortBy=${encodeURIComponent(sortBy)}&limit=50`, { headers }),
-      user
-        ? fetch(`/api/ranking/me?sortBy=${encodeURIComponent(sortBy)}`, { headers })
-        : Promise.resolve(null),
+    const boardCol = collection(db, 'leaderboard');
+    const q = query(boardCol, orderBy(sortBy, 'desc'), limit(50));
+    const [snap, countSnap] = await Promise.all([
+      getDocs(q),
+      getCountFromServer(boardCol).catch(() => null),
     ]);
 
-    const boardData = boardRes.ok
-      ? ((await boardRes.json()) as { entries?: RankingEntryDto[]; totalPlayers?: number })
-      : { entries: [], totalPlayers: 0 };
+    const entries: RankingEntryDto[] = snap.docs.map((docSnap, idx) =>
+      docToRankingEntry(docSnap.id, docSnap.data(), idx + 1, callerUid)
+    );
+    const totalPlayers = Math.max(
+      entries.length,
+      countSnap ? Number(countSnap.data().count || 0) : 0
+    );
 
     let me: {
       eligible: boolean;
@@ -629,29 +1165,85 @@ export async function fetchGlobalLeaderboard(
       entry: RankingEntryDto | null;
     } | null = null;
 
-    if (meRes && meRes.ok) {
-      const meJson = (await meRes.json()) as {
-        eligible?: boolean;
-        reason?: string;
-        rank?: number | null;
-        entry?: RankingEntryDto | null;
-      };
-      me = {
-        eligible: Boolean(meJson.eligible),
-        reason: meJson.reason,
-        rank: meJson.rank ?? null,
-        entry: meJson.entry ?? null,
-      };
+    if (user) {
+      if (user.isAnonymous) {
+        me = {
+          eligible: false,
+          reason: 'Contas de convidado ou anônimas não participam do Ranking Global.',
+          rank: null,
+          entry: null,
+        };
+      } else if (!user.emailVerified) {
+        me = {
+          eligible: false,
+          reason: 'Apenas contas registradas e verificadas com Google participam do Ranking Global.',
+          rank: null,
+          entry: null,
+        };
+      } else {
+        const inTop = entries.find((e) => e.isSelf);
+        if (inTop) {
+          me = { eligible: true, rank: inTop.rank, entry: inTop };
+        } else {
+          const myDoc = await getDocResilient(doc(db, 'leaderboard', user.uid));
+          if (myDoc && myDoc.exists()) {
+            const myEntry = docToRankingEntry(myDoc.id, myDoc.data(), 0, callerUid);
+            const myVal = myEntry[sortBy];
+            const aheadCountSnap = await getCountFromServer(
+              query(boardCol, where(sortBy, '>', myVal))
+            ).catch(() => null);
+            const computedRank = aheadCountSnap ? Number(aheadCountSnap.data().count || 0) + 1 : null;
+            me = {
+              eligible: true,
+              rank: computedRank,
+              entry: { ...myEntry, rank: computedRank || 0 },
+            };
+          } else {
+            me = { eligible: true, rank: null, entry: null };
+          }
+        }
+      }
     }
 
-    return {
-      entries: Array.isArray(boardData.entries) ? boardData.entries : [],
-      totalPlayers: typeof boardData.totalPlayers === 'number' ? boardData.totalPlayers : 0,
-      me,
-    };
-  } catch {
-    return { entries: [], totalPlayers: 0, me: null };
+    return { entries, totalPlayers, me };
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.LIST, 'leaderboard');
+    } catch {
+      return { entries: [], totalPlayers: 0, me: null };
+    }
   }
+}
+
+function docToFeaturedMatchSnapshot(data: Record<string, unknown>): FeaturedMatchSnapshotDto {
+  return {
+    mode: data.mode === 'dungeon' ? 'dungeon' : 'infinite',
+    characterClass: typeof data.characterClass === 'string' ? data.characterClass : 'wizard',
+    subject: typeof data.subject === 'string' ? data.subject : 'human',
+    waveReached: Math.max(1, Number(data.waveReached) || 1),
+    durationSeconds: Math.max(1, Number(data.durationSeconds) || 1),
+    monstersSlain: Math.max(0, Number(data.monstersSlain) || 0),
+    totalDamageDealt: Math.max(0, Number(data.totalDamageDealt) || 0),
+    avgDps: Math.max(0, Number(data.avgDps) || 0),
+    bossesSlain: Math.max(0, Number(data.bossesSlain) || 0),
+    highestHit: Math.max(0, Number(data.highestHit) || 0),
+    levelReached: Math.max(1, Number(data.levelReached) || 1),
+    chestsOpened: Math.max(0, Number(data.chestsOpened) || 0),
+    deathWavesSurvived: Math.max(0, Number(data.deathWavesSurvived) || 0),
+    activeSpells: Array.isArray(data.activeSpells)
+      ? (data.activeSpells as FeaturedMatchSpellDto[])
+      : [],
+    fusedSpells: Array.isArray(data.fusedSpells) ? (data.fusedSpells as string[]) : [],
+    items: Array.isArray(data.items) ? (data.items as FeaturedMatchItemDto[]) : [],
+    activePassives: Array.isArray(data.activePassives)
+      ? (data.activePassives as FeaturedMatchPassiveDto[])
+      : [],
+    activeSkill:
+      data.activeSkill && typeof data.activeSkill === 'object'
+        ? (data.activeSkill as { id: string; namePt: string; cooldown: number })
+        : undefined,
+    recordedAt: formatFirestoreDateIso(data.recordedAt),
+  };
 }
 
 export async function fetchPlayerMatchDetails(
@@ -659,28 +1251,69 @@ export async function fetchPlayerMatchDetails(
   sortBy: RankingSortField,
   user: User | null
 ): Promise<PublicPlayerMatchProfileDto | null> {
-  const cleanTag = tag.replace(/^#/, '').trim();
-  if (!cleanTag) return null;
-
-  const headers: Record<string, string> = {};
-  if (user) {
-    try {
-      headers.Authorization = `Bearer ${await user.getIdToken()}`;
-    } catch {
-      // Optional caller auth
-    }
-  }
+  const rawClean = tag.replace(/^#/, '').trim().toUpperCase();
+  if (!rawClean) return null;
+  const formattedTag = `#${rawClean}`;
 
   try {
-    const res = await fetch(
-      `/api/ranking/player/${encodeURIComponent(cleanTag)}?sortBy=${encodeURIComponent(sortBy)}`,
-      { headers }
-    );
-    if (!res.ok) return null;
-    const data = (await res.json()) as { ok?: boolean; profile?: PublicPlayerMatchProfileDto };
-    return data.ok && data.profile ? data.profile : null;
-  } catch {
-    return null;
+    const boardCol = collection(db, 'leaderboard');
+    const [playerSnap, countSnap] = await Promise.all([
+      getDocs(query(boardCol, where('tag', '==', formattedTag), limit(1))),
+      getCountFromServer(boardCol).catch(() => null),
+    ]);
+
+    if (playerSnap.empty) return null;
+    const playerDoc = playerSnap.docs[0];
+    const playerData = playerDoc.data();
+    const totalPlayers = Math.max(1, countSnap ? Number(countSnap.data().count || 1) : 1);
+
+    const sortVal = Number(playerData[sortBy] || 0);
+    const aheadSnap = await getCountFromServer(
+      query(boardCol, where(sortBy, '>', sortVal))
+    ).catch(() => null);
+    const rank = aheadSnap ? Number(aheadSnap.data().count || 0) + 1 : 1;
+
+    const entry = docToRankingEntry(playerDoc.id, playerData, rank, user?.uid);
+    const runsSnap = await getDocs(collection(db, 'leaderboard', playerDoc.id, 'runs'));
+
+    const order: FeaturedRunCategoryKey[] = ['bestWave', 'totalDamageDealt', 'monstersSlain', 'latest'];
+    const byKey = new Map<FeaturedRunCategoryKey, FeaturedMatchSnapshotDto>();
+    runsSnap.forEach((runDoc) => {
+      const key = runDoc.id as FeaturedRunCategoryKey;
+      if (order.includes(key)) {
+        byKey.set(key, docToFeaturedMatchSnapshot(runDoc.data()));
+      }
+    });
+
+    const availableCategories: {
+      key: FeaturedRunCategoryKey;
+      match: FeaturedMatchSnapshotDto;
+    }[] = [];
+    for (const k of order) {
+      const m = byKey.get(k);
+      if (m) availableCategories.push({ key: k, match: m });
+    }
+
+    const featuredMatch =
+      byKey.get(sortBy) || byKey.get('latest') || availableCategories[0]?.match || null;
+
+    return {
+      tag: entry.tag,
+      displayName: entry.displayName,
+      rank,
+      totalPlayers,
+      sortBy,
+      isSelf: entry.isSelf,
+      entry,
+      featuredMatch,
+      availableCategories,
+    };
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.GET, `leaderboard/tag:${formattedTag}`);
+    } catch {
+      return null;
+    }
   }
 }
 
@@ -688,60 +1321,471 @@ export async function fetchMyRaceProgression(
   user: User | null
 ): Promise<ServerProgressionDto | null> {
   if (!user || user.isAnonymous || !user.emailVerified) return null;
+  const docPath = `progression/${user.uid}`;
+  const progRef = doc(db, 'progression', user.uid);
+  const achRef = doc(db, 'userAchievements', user.uid);
   try {
-    const idToken = await user.getIdToken();
-    const res = await fetch('/api/progression/me', {
-      headers: {
-        Authorization: `Bearer ${idToken}`,
-      },
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as Partial<ServerProgressionDto> & { ok?: boolean };
-    if (!data.ok || !data.metrics || !Array.isArray(data.unlockedRaces)) return null;
+    const [progSnap, achSnap, adminStatus] = await Promise.all([
+      getDocResilient(progRef),
+      getDocResilient(achRef).catch(() => null),
+      checkServerAdminStatus(user, false),
+    ]);
+    if (!progSnap) return null;
+    const isAdmin = adminStatus.authorized;
+    const metrics = progSnap.exists()
+      ? clampProgressionToFirestoreBounds(progSnap.data() as Partial<RaceProgressSnapshot>)
+      : { ...EMPTY_RACE_PROGRESS };
+    const unlockedAchIds = achSnap?.exists()
+      ? parseUserAchievementsDoc(achSnap.data())?.unlockedIds || []
+      : [];
+
     return {
-      authenticated: Boolean(data.authenticated),
-      eligible: data.eligible,
-      isAdmin: Boolean(data.isAdmin),
-      metrics: data.metrics,
-      unlockedRaces: data.unlockedRaces,
-      unlockedClasses: Array.isArray(data.unlockedClasses) ? data.unlockedClasses : undefined,
-      newlyUnlocked: data.newlyUnlocked,
-      newlyUnlockedClasses: data.newlyUnlockedClasses,
+      authenticated: true,
+      eligible: true,
+      isAdmin,
+      metrics,
+      unlockedRaces: getUnlockedRaceIds(metrics, isAdmin, unlockedAchIds),
+      unlockedClasses: getUnlockedClassIds(metrics, isAdmin, unlockedAchIds),
     };
-  } catch {
-    return null;
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.GET, docPath);
+    } catch {
+      return null;
+    }
   }
 }
 
 export async function syncMyRaceProgression(
   user: User | null,
-  metrics: Partial<import('./game/raceProgression').RaceProgressSnapshot>
+  incomingMetrics: Partial<RaceProgressSnapshot>
 ): Promise<ServerProgressionDto | null> {
   if (!user || user.isAnonymous || !user.emailVerified) return null;
+  const docPath = `progression/${user.uid}`;
+  const progRef = doc(db, 'progression', user.uid);
+  const achRef = doc(db, 'userAchievements', user.uid);
+
   try {
-    const idToken = await user.getIdToken();
-    const res = await fetch('/api/progression/sync', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${idToken}`,
-      },
-      body: JSON.stringify({ metrics }),
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as Partial<ServerProgressionDto> & { ok?: boolean };
-    if (!data.ok || !data.metrics || !Array.isArray(data.unlockedRaces)) return null;
+    const [progSnap, achSnap, adminStatus] = await Promise.all([
+      getDocResilient(progRef),
+      getDocResilient(achRef).catch(() => null),
+      checkServerAdminStatus(user, false),
+    ]);
+    if (!progSnap) return null;
+    const isAdmin = adminStatus.authorized;
+
+    const prevMetrics = progSnap.exists()
+      ? clampProgressionToFirestoreBounds(progSnap.data() as Partial<RaceProgressSnapshot>)
+      : { ...EMPTY_RACE_PROGRESS };
+
+    const nextMetrics = mergeProgressionMetricsSafe(prevMetrics, incomingMetrics);
+
+    // Note: never persist isAdmin or admin unlocks into Firestore!
+    if (progSnap.exists()) {
+      await updateDoc(progRef, {
+        ...nextMetrics,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(progRef, {
+        uid: user.uid,
+        ...nextMetrics,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    const unlockedAchIds = achSnap?.exists()
+      ? parseUserAchievementsDoc(achSnap.data())?.unlockedIds || []
+      : [];
+    const evaluated = computeProgressionEvaluation(
+      prevMetrics,
+      nextMetrics,
+      isAdmin,
+      unlockedAchIds,
+      unlockedAchIds
+    );
     return {
-      authenticated: Boolean(data.authenticated),
-      eligible: data.eligible,
-      isAdmin: Boolean(data.isAdmin),
-      metrics: data.metrics,
-      unlockedRaces: data.unlockedRaces,
-      unlockedClasses: Array.isArray(data.unlockedClasses) ? data.unlockedClasses : undefined,
-      newlyUnlocked: data.newlyUnlocked,
-      newlyUnlockedClasses: data.newlyUnlockedClasses,
+      authenticated: true,
+      eligible: true,
+      isAdmin,
+      metrics: evaluated.metrics,
+      unlockedRaces: evaluated.unlockedRaces,
+      unlockedClasses: evaluated.unlockedClasses,
+      newlyUnlocked: evaluated.newlyUnlocked,
+      newlyUnlockedClasses: evaluated.newlyUnlockedClasses,
     };
-  } catch {
-    return null;
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.WRITE, docPath);
+    } catch {
+      return null;
+    }
   }
 }
+
+function hasAchievementsDirtyDiff(
+  merged: PersistentAchievementsState,
+  remote: PersistentAchievementsState | null
+): boolean {
+  if (!remote) {
+    return true;
+  }
+  if (merged.unlockedIds.length > remote.unlockedIds.length) return true;
+  return ACHIEVEMENT_METRIC_KEYS.some((key) => (merged.metrics[key] || 0) > (remote.metrics[key] || 0));
+}
+
+function hasDungeonDirtyDiff(
+  merged: DungeonPermanentSave,
+  remote: DungeonPermanentSave | null
+): boolean {
+  if (!remote) {
+    return (
+      merged.expeditionsAttempted > 0 ||
+      merged.expeditionsCompleted > 0 ||
+      merged.bestSoloScore > 0 ||
+      merged.bestCoopScore > 0 ||
+      merged.regionsCleared.length > 0 ||
+      merged.discoveredEvolutions.length > 0 ||
+      merged.discoveredRelics.length > 0 ||
+      merged.bossesDefeated.length > 0
+    );
+  }
+  return (
+    merged.expeditionsCompleted > remote.expeditionsCompleted ||
+    merged.expeditionsAttempted > remote.expeditionsAttempted ||
+    merged.bestSoloScore > remote.bestSoloScore ||
+    merged.bestCoopScore > remote.bestCoopScore ||
+    merged.regionsCleared.length > remote.regionsCleared.length ||
+    merged.discoveredEvolutions.length > remote.discoveredEvolutions.length ||
+    merged.discoveredRelics.length > remote.discoveredRelics.length ||
+    merged.bossesDefeated.length > remote.bossesDefeated.length
+  );
+}
+
+export async function syncMyAchievements(
+  user: User | null,
+  localState: PersistentAchievementsState,
+  backfill?: ProgressionAchievementBackfill | null
+): Promise<PersistentAchievementsState> {
+  const localMerged = mergeAchievementsStates(localState, null, backfill);
+  if (!user || user.isAnonymous || !user.emailVerified) return localMerged;
+
+  const docPath = `userAchievements/${user.uid}`;
+  const achRef = doc(db, 'userAchievements', user.uid);
+  try {
+    const snap = await getDocResilient(achRef);
+    if (!snap) return localMerged;
+    const remoteState = snap.exists() ? parseUserAchievementsDoc(snap.data()) : null;
+    const merged = mergeAchievementsStates(localMerged, remoteState, backfill);
+
+    if (hasAchievementsDirtyDiff(merged, remoteState)) {
+      const payload = sanitizeUserAchievementsPayload(user.uid, merged);
+      if (snap.exists()) {
+        await updateDoc(achRef, {
+          metrics: payload.metrics,
+          unlockedIds: payload.unlockedIds,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(achRef, {
+          ...payload,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+    return merged;
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.WRITE, docPath);
+    } catch {
+      return localMerged;
+    }
+  }
+}
+
+export async function syncMyDungeonSave(
+  user: User | null,
+  localSave: DungeonPermanentSave
+): Promise<DungeonPermanentSave> {
+  const cleanLocal = mergeDungeonSaves(localSave, null);
+  if (!user || user.isAnonymous || !user.emailVerified) return cleanLocal;
+
+  const docPath = `userDungeonSaves/${user.uid}`;
+  const saveRef = doc(db, 'userDungeonSaves', user.uid);
+  try {
+    const snap = await getDocResilient(saveRef);
+    if (!snap) return cleanLocal;
+    const remoteSave = snap.exists() ? parseUserDungeonSaveDoc(snap.data()) : null;
+    const merged = mergeDungeonSaves(cleanLocal, remoteSave);
+
+    if (hasDungeonDirtyDiff(merged, remoteSave)) {
+      const payload = sanitizeUserDungeonSavePayload(user.uid, merged);
+      if (snap.exists()) {
+        const { uid: _omitUid, version: _omitVer, ...updatable } = payload;
+        await updateDoc(saveRef, {
+          ...updatable,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(saveRef, {
+          ...payload,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+    return merged;
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.WRITE, docPath);
+    } catch {
+      return cleanLocal;
+    }
+  }
+}
+
+export async function registerVerifiedUserAccount(
+  user: User | null,
+  achievements: PersistentAchievementsState,
+  progMetrics: RaceProgressSnapshot
+): Promise<boolean> {
+  if (!user || user.isAnonymous || !user.emailVerified) return false;
+  const uid = user.uid;
+  const userRef = doc(db, 'users', uid);
+  const progRef = doc(db, 'progression', uid);
+  const achRef = doc(db, 'userAchievements', uid);
+
+  try {
+    const [userSnap, progSnap, achSnap] = await Promise.all([
+      getDocResilient(userRef).catch(() => null),
+      getDocResilient(progRef).catch(() => null),
+      getDocResilient(achRef).catch(() => null),
+    ]);
+
+    const writes: Promise<unknown>[] = [];
+    const safeProg = clampProgressionToFirestoreBounds(progMetrics);
+    const achPayload = sanitizeUserAchievementsPayload(uid, achievements);
+
+    if (userSnap && !userSnap.exists()) {
+      writes.push(
+        setDoc(userRef, {
+          uid,
+          bestWave: Math.max(0, Math.min(10000, Math.floor(safeProg.bestWave))),
+          totalKills: Math.max(0, Math.min(100000000, Math.floor(safeProg.totalKills))),
+          achievementsUnlocked: achPayload.unlockedIds.length,
+          updatedAt: serverTimestamp(),
+        }).catch(() => undefined)
+      );
+    }
+
+    if (progSnap && !progSnap.exists()) {
+      writes.push(
+        setDoc(progRef, {
+          uid,
+          ...safeProg,
+          updatedAt: serverTimestamp(),
+        }).catch(() => undefined)
+      );
+    }
+
+    if (achSnap && !achSnap.exists()) {
+      writes.push(
+        setDoc(achRef, {
+          ...achPayload,
+          updatedAt: serverTimestamp(),
+        }).catch(() => undefined)
+      );
+    }
+
+    if (writes.length > 0) {
+      await Promise.all(writes);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export interface FullAccountSyncResult {
+  adminStatus: AdminAuthorizationStatus;
+  progression: ServerProgressionDto | null;
+  achievements: PersistentAchievementsState;
+  dungeonSave: DungeonPermanentSave;
+}
+
+export async function hydrateAndSyncAllAccountData(
+  user: User,
+  localAchievements: PersistentAchievementsState,
+  localDungeonSave: DungeonPermanentSave
+): Promise<FullAccountSyncResult> {
+  const adminStatus = await checkServerAdminStatus(user, true);
+  if (user.isAnonymous || !user.emailVerified) {
+    return {
+      adminStatus,
+      progression: null,
+      achievements: mergeAchievementsStates(localAchievements, null),
+      dungeonSave: mergeDungeonSaves(localDungeonSave, null),
+    };
+  }
+
+  const userRef = doc(db, 'users', user.uid);
+  const progRef = doc(db, 'progression', user.uid);
+  const achRef = doc(db, 'userAchievements', user.uid);
+  const dungeonRef = doc(db, 'userDungeonSaves', user.uid);
+
+  const [userSnap, progSnap, achSnap, dungeonSnap] = await Promise.all([
+    getDocResilient(userRef).catch(() => null),
+    getDocResilient(progRef).catch(() => null),
+    getDocResilient(achRef).catch(() => null),
+    getDocResilient(dungeonRef).catch(() => null),
+  ]);
+
+  const remoteProgMetrics = progSnap?.exists()
+    ? clampProgressionToFirestoreBounds(progSnap.data() as Partial<RaceProgressSnapshot>)
+    : null;
+  const remoteAchievements = achSnap?.exists() ? parseUserAchievementsDoc(achSnap.data()) : null;
+  const remoteDungeon = dungeonSnap?.exists() ? parseUserDungeonSaveDoc(dungeonSnap.data()) : null;
+
+  const mergedAchievements = mergeAchievementsStates(
+    localAchievements,
+    remoteAchievements,
+    remoteProgMetrics
+  );
+  const mergedDungeon = mergeDungeonSaves(localDungeonSave, remoteDungeon);
+
+  const derivedProgMetrics = clampProgressionToFirestoreBounds({
+    bestWave: mergedAchievements.metrics.best_wave || 0,
+    totalKills: mergedAchievements.metrics.total_kills || 0,
+    bossesSlain: Math.max(
+      mergedAchievements.metrics.bosses_slain || 0,
+      mergedDungeon.bossesDefeated.length
+    ),
+    bestSurvivalSeconds: mergedAchievements.metrics.best_survival_seconds || 0,
+    fusionsForged: mergedAchievements.metrics.fusions_forged || 0,
+    totalChests: mergedAchievements.metrics.total_chests || 0,
+    deathWavesSurvived: mergedAchievements.metrics.death_waves_survived || 0,
+    achievementsUnlocked: mergedAchievements.unlockedIds.length,
+    dungeonClears: mergedDungeon.expeditionsCompleted || 0,
+  });
+
+  const mergedProgMetrics = mergeProgressionMetricsSafe(
+    remoteProgMetrics || { ...EMPTY_RACE_PROGRESS },
+    derivedProgMetrics
+  );
+
+  // Push back any newer local/merged state AND always register new user docs if missing
+  const cloudWrites: Promise<unknown>[] = [];
+
+  if (userSnap) {
+    const targetBestWave = Math.max(0, Math.min(10000, Math.floor(mergedProgMetrics.bestWave)));
+    const targetTotalKills = Math.max(0, Math.min(100000000, Math.floor(mergedProgMetrics.totalKills)));
+    const targetAchCount = Math.max(0, Math.min(100, mergedAchievements.unlockedIds.length));
+    if (!userSnap.exists()) {
+      cloudWrites.push(
+        setDoc(userRef, {
+          uid: user.uid,
+          bestWave: targetBestWave,
+          totalKills: targetTotalKills,
+          achievementsUnlocked: targetAchCount,
+          updatedAt: serverTimestamp(),
+        }).catch(() => undefined)
+      );
+    } else {
+      const prevU = userSnap.data();
+      if (
+        targetBestWave > Number(prevU.bestWave || 0) ||
+        targetTotalKills > Number(prevU.totalKills || 0) ||
+        targetAchCount > Number(prevU.achievementsUnlocked || 0)
+      ) {
+        cloudWrites.push(
+          updateDoc(userRef, {
+            bestWave: Math.max(Number(prevU.bestWave || 0), targetBestWave),
+            totalKills: Math.max(Number(prevU.totalKills || 0), targetTotalKills),
+            achievementsUnlocked: Math.max(Number(prevU.achievementsUnlocked || 0), targetAchCount),
+            updatedAt: serverTimestamp(),
+          }).catch(() => undefined)
+        );
+      }
+    }
+  }
+
+  if (achSnap && (!achSnap.exists() || hasAchievementsDirtyDiff(mergedAchievements, remoteAchievements))) {
+    const achPayload = sanitizeUserAchievementsPayload(user.uid, mergedAchievements);
+    cloudWrites.push(
+      achSnap.exists()
+        ? updateDoc(achRef, {
+            metrics: achPayload.metrics,
+            unlockedIds: achPayload.unlockedIds,
+            updatedAt: serverTimestamp(),
+          }).catch(() => undefined)
+        : setDoc(achRef, {
+            ...achPayload,
+            updatedAt: serverTimestamp(),
+          }).catch(() => undefined)
+    );
+  }
+
+  if (dungeonSnap && hasDungeonDirtyDiff(mergedDungeon, remoteDungeon)) {
+    const dungeonPayload = sanitizeUserDungeonSavePayload(user.uid, mergedDungeon);
+    if (dungeonSnap.exists()) {
+      const { uid: _omitUid, version: _omitVer, ...updatable } = dungeonPayload;
+      cloudWrites.push(
+        updateDoc(dungeonRef, {
+          ...updatable,
+          updatedAt: serverTimestamp(),
+        }).catch(() => undefined)
+      );
+    } else {
+      cloudWrites.push(
+        setDoc(dungeonRef, {
+          ...dungeonPayload,
+          updatedAt: serverTimestamp(),
+        }).catch(() => undefined)
+      );
+    }
+  }
+
+  const progDirty =
+    progSnap !== null &&
+    (!progSnap.exists() ||
+      !remoteProgMetrics ||
+      (Object.keys(mergedProgMetrics) as Array<keyof RaceProgressSnapshot>).some(
+        (k) => mergedProgMetrics[k] > remoteProgMetrics[k]
+      ));
+  if (progDirty) {
+    cloudWrites.push(
+      progSnap?.exists()
+        ? updateDoc(progRef, {
+            ...mergedProgMetrics,
+            updatedAt: serverTimestamp(),
+          }).catch(() => undefined)
+        : setDoc(progRef, {
+            uid: user.uid,
+            ...mergedProgMetrics,
+            updatedAt: serverTimestamp(),
+          }).catch(() => undefined)
+    );
+  }
+
+  if (cloudWrites.length > 0) {
+    await Promise.all(cloudWrites);
+  }
+
+  await flushPendingRankingRuns(user).catch(() => undefined);
+
+  const isAdmin = adminStatus.authorized;
+  const achIds = mergedAchievements.unlockedIds;
+  return {
+    adminStatus,
+    progression: {
+      authenticated: true,
+      eligible: true,
+      isAdmin,
+      metrics: mergedProgMetrics,
+      unlockedRaces: getUnlockedRaceIds(mergedProgMetrics, isAdmin, achIds),
+      unlockedClasses: getUnlockedClassIds(mergedProgMetrics, isAdmin, achIds),
+    },
+    achievements: mergedAchievements,
+    dungeonSave: mergedDungeon || createEmptyDungeonSave(),
+  };
+}
+

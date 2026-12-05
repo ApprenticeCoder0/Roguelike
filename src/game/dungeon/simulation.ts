@@ -431,6 +431,18 @@ export class DungeonSimulation {
 
   public step(rawDt: number): void {
     if (this.state.status !== 'playing') return;
+    if (
+      this.state.sessionMode === 'solo' &&
+      this.state.players.some(
+        (p) =>
+          p.pendingLevelUps.length > 0 ||
+          Boolean(p.pendingChestModal) ||
+          Boolean(p.pendingAscensionModal && p.pendingAscensionModal.length > 0) ||
+          Boolean(p.pendingRoomModal)
+      )
+    ) {
+      return;
+    }
     const dt = Math.min(0.05, Math.max(0.001, rawDt));
     this.state.elapsedTime += dt;
 
@@ -494,9 +506,13 @@ export class DungeonSimulation {
           p.archetypeId === 'bishop' ||
           p.archetypeId === 'angel' ||
           p.archetypeId === 'sky' ||
+          p.archetypeId === 'frostweaver' ||
+          p.archetypeId === 'void_emperor' ||
           p.evolutionId === 'high_bishop' ||
           p.evolutionId === 'archangel' ||
-          p.evolutionId === 'sky_emperor';
+          p.evolutionId === 'sky_emperor' ||
+          p.evolutionId === 'permafrost_monarch' ||
+          p.evolutionId === 'abyssal_emperor';
         const shieldRate = highBarrier ? 5.5 : 2.2;
         p.stats.shield = Math.min(p.stats.maxShield, p.stats.shield + shieldRate * dt);
       }

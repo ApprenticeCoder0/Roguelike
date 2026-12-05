@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Swords, Compass, Shield, Lock, ShieldCheck } from 'lucide-react';
 import {
   DungeonArchetypeId,
@@ -10,8 +10,11 @@ import { CLASS_EVOLUTIONS, DUNGEON_ARCHETYPE_LIST, DUNGEON_ARCHETYPES } from '..
 import { DUNGEON_REGION_LIST, DUNGEON_REGIONS } from '../../game/dungeon/regions';
 import {
   CLASS_UNLOCK_REQUIREMENTS,
+  EMPTY_RACE_PROGRESS,
+  evaluateClassUnlock,
   STARTER_CLASS_IDS,
   STARTER_RACE_IDS,
+  type RaceProgressSnapshot,
 } from '../../game/raceProgression';
 import { SUBJECTS } from '../../game/subjects';
 import type { ClassId, SubjectId } from '../../game/types';
@@ -21,6 +24,8 @@ interface DungeonSetupModalProps {
   initialSubject: SubjectId;
   unlockedRaces?: SubjectId[];
   unlockedClasses?: ClassId[];
+  raceProgress?: RaceProgressSnapshot;
+  unlockedAchievementIds?: readonly string[];
   isAdminAuthorized?: boolean;
   dungeonSave: DungeonPermanentSave;
   onStartSolo: (config: {
@@ -56,6 +61,8 @@ export const DungeonSetupModal: React.FC<DungeonSetupModalProps> = ({
   initialSubject,
   unlockedRaces = [...STARTER_RACE_IDS],
   unlockedClasses = [...STARTER_CLASS_IDS],
+  raceProgress = EMPTY_RACE_PROGRESS,
+  unlockedAchievementIds = [],
   isAdminAuthorized = false,
   dungeonSave,
   onStartSolo,
@@ -81,17 +88,35 @@ export const DungeonSetupModal: React.FC<DungeonSetupModalProps> = ({
   const [regionId, setRegionId] = useState<DungeonRegionId>('buried_catacombs');
   const [difficulty, setDifficulty] = useState<DungeonDifficultyId>('normal');
 
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [onClose]);
+
   const activeArch = DUNGEON_ARCHETYPES[archetypeId];
   const activeRegion = DUNGEON_REGIONS[regionId];
+  const lockedClassEval = evaluateClassUnlock(
+    archetypeId as ClassId,
+    raceProgress,
+    isAdminAuthorized,
+    unlockedAchievementIds
+  );
   const isChosenRaceUnlocked = effectiveUnlockedRaces.includes(subjectId);
-  const isChosenClassUnlocked = effectiveUnlockedClasses.includes(archetypeId as ClassId);
+  const isChosenClassUnlocked =
+    effectiveUnlockedClasses.includes(archetypeId as ClassId) || lockedClassEval.unlocked;
   const canStartSolo = isChosenRaceUnlocked && isChosenClassUnlocked;
   const lockedClassRule = CLASS_UNLOCK_REQUIREMENTS[archetypeId as ClassId];
 
   return (
     <GrimoireFolio
       title="EXPEDIÇÃO DE MASMORRA SOLO"
-      subtitle="Salas ramificadas, 18 classes de combate, sinergias e ascensão"
+      subtitle={`Salas ramificadas, ${DUNGEON_ARCHETYPE_LIST.length} classes de combate, sinergias e ascensão`}
       icon={<Compass className="w-5 h-5 text-[#f3d078]" />}
       onClose={onClose}
       maxWidthClass="max-w-5xl"
@@ -220,9 +245,28 @@ export const DungeonSetupModal: React.FC<DungeonSetupModalProps> = ({
                 {activeArch.descriptionPt}
               </p>
               {!isChosenClassUnlocked && lockedClassRule && (
-                <p className="font-pixel text-base text-[#fca5a5] leading-snug mt-1">
-                  Bloqueada: {lockedClassRule.unlockSummaryPt}
-                </p>
+                <div className="mt-1 space-y-0.5">
+                  <p className="font-pixel text-base text-[#fca5a5] leading-snug">
+                    Bloqueada: {lockedClassRule.unlockSummaryPt}
+                  </p>
+                  {lockedClassEval.achievementCriteria.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      {lockedClassEval.achievementCriteria.map((ac) => (
+                        <span
+                          key={ac.achievementId}
+                          className={`px-1.5 py-0.5 border font-pixel text-xs ${
+                            ac.completed
+                              ? 'bg-[#1a2e20] border-[#7ac78f] text-[#7ac78f]'
+                              : 'bg-[#2b1210] border-[#c43c35] text-[#f3d078]'
+                          }`}
+                        >
+                          {ac.completed ? '✓ ' : '★ '}
+                          {ac.namePt}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
               )}
               <div className="font-pixel text-base text-[#7ac78f] mt-1">
                 Armas compatíveis: {activeArch.compatibleWeapons.map((w) => WEAPON_CATEGORY_PT[w] || w).join(', ')}

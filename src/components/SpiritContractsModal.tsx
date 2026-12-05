@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ELEMENTALIST_CONTRACTS } from '../game/subjects';
 import {
   GrimoireFolio,
@@ -25,6 +25,17 @@ export const SpiritContractsModal: React.FC<SpiritContractsModalProps> = ({
   onClose,
 }) => {
   const [feedback, setFeedback] = useState<string>('Firmar contratos com Espíritos de Fogo e Pedra até o Deus dos Espíritos.');
+
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [onClose]);
 
   const handleBuy = (id: string) => {
     const res = onPurchaseContract(id);

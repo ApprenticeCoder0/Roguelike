@@ -34,6 +34,16 @@ const VALID_CLASS_IDS = new Set<string>([
   'riftwalker',
   'sky',
   'dulahan',
+  'hydromancer',
+  'frostweaver',
+  'tempest_caller',
+  'inquisitor',
+  'plague_doctor',
+  'blood_mage',
+  'spellblade',
+  'gravity_lord',
+  'astral_herald',
+  'void_emperor',
   'god_of_guardians',
 ]);
 
@@ -50,6 +60,16 @@ const VALID_SUBJECT_IDS = new Set<string>([
   'void_wraith',
   'frost_revenant',
   'clockwork_automaton',
+  'draconian',
+  'shadow_elf',
+  'abyssal_oni',
+  'starborn',
+  'plague_bearer',
+  'iron_valkyrie',
+  'necrolord',
+  'storm_titan',
+  'flesh_weaver',
+  'eclipse_fiend',
 ]);
 
 export interface FeaturedMatchSpellSnapshot {
@@ -223,7 +243,7 @@ export function sanitizeFeaturedMatchSnapshot(
   const durationSeconds = Math.max(1, clampInt(input.durationSeconds, 1, 864000));
   const monstersSlain = Math.max(0, clampInt(input.monstersSlain, 0, 250000));
   const totalDamageDealt = Math.max(0, clampInt(input.totalDamageDealt, 0, 5_000_000_000));
-  const waveReached = Math.max(1, clampInt(input.bestWave, 1, 250));
+  const waveReached = Math.max(1, clampInt(input.bestWave, 1, 1000));
   const avgDps = Math.max(0, Math.round(totalDamageDealt / Math.max(1, durationSeconds)));
 
   const activeSpells: FeaturedMatchSpellSnapshot[] = Array.isArray(d.activeSpells)
@@ -368,7 +388,7 @@ export function validateMatchPlausibility(input: MatchSubmissionInput): {
   if (monstersSlain < 0 || totalDamageDealt < 0 || bestWave < 1 || durationSeconds < 1) {
     return { ok: false, reason: 'Métricas fora dos limites mínimos.' };
   }
-  if (bestWave > 250 || monstersSlain > 250000 || totalDamageDealt > 5_000_000_000) {
+  if (bestWave > 1000 || monstersSlain > 250000 || totalDamageDealt > 5_000_000_000) {
     return { ok: false, reason: 'Valores de partida excedem os limites plausíveis do jogo.' };
   }
   // Plausibility ceiling: max kills/sec <= 45, max DPS ceiling <= 250k/sec averaged over run

@@ -36,6 +36,7 @@ interface CharacterSelectModalProps {
   raceProgress?: RaceProgressSnapshot;
   unlockedRaces?: SubjectId[];
   unlockedClasses?: ClassId[];
+  unlockedAchievementIds?: readonly string[];
   onConfirm: (subjectId: SubjectId, classId: ClassId) => void;
   onClose: () => void;
 }
@@ -47,6 +48,7 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
   raceProgress = EMPTY_RACE_PROGRESS,
   unlockedRaces = [...STARTER_RACE_IDS],
   unlockedClasses = [...STARTER_CLASS_IDS],
+  unlockedAchievementIds = [],
   onConfirm,
   onClose,
 }) => {
@@ -66,10 +68,13 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
   }, [onClose]);
 
   const classList = Object.values(CLASSES);
-  const raceEvaluations = useMemo(() => evaluateAllRaces(raceProgress), [raceProgress]);
+  const raceEvaluations = useMemo(
+    () => evaluateAllRaces(raceProgress, unlockedAchievementIds),
+    [raceProgress, unlockedAchievementIds]
+  );
   const classEvaluations = useMemo(
-    () => evaluateAllClasses(raceProgress, isAdminAuthorizedForGod),
-    [raceProgress, isAdminAuthorizedForGod]
+    () => evaluateAllClasses(raceProgress, isAdminAuthorizedForGod, unlockedAchievementIds),
+    [raceProgress, isAdminAuthorizedForGod, unlockedAchievementIds]
   );
 
   const isRaceUnlocked = (id: SubjectId): boolean => {
@@ -204,46 +209,65 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
         </div>
 
         {/* Progression Class Milestone Progress */}
-        {evalStatus?.category === 'progression' && evalStatus.criteria.length > 0 && (
-          <div className="pt-1.5 border-t border-[#261d17] space-y-1">
-            <div className="flex items-center justify-between gap-2 font-pixel-ui text-[9px]">
-              <span className={unlocked ? 'text-[#7ac78f]' : 'text-[#d98a4e]'}>
-                {unlockedViaAdminOverride
-                  ? 'Liberada (Modo Admin)'
-                  : unlocked
-                  ? 'Desbloqueada para o Pacto'
-                  : 'Requisitos de Desbloqueio'}
-              </span>
-              <span className="text-[#f3d078] tabular-nums shrink-0">{evalStatus.overallPct}%</span>
-            </div>
-            <div className="w-full h-1.5 bg-[#090705] border border-[#2e231b] overflow-hidden">
-              <div
-                className="h-full transition-all"
-                style={{
-                  width: `${evalStatus.overallPct}%`,
-                  backgroundColor: unlocked ? '#7ac78f' : '#c89d54',
-                }}
-              />
-            </div>
-            <div className="grid grid-cols-1 gap-0.5 pt-0.5">
-              {evalStatus.criteria.map((cr) => (
+        {evalStatus?.category === 'progression' &&
+          (evalStatus.criteria.length > 0 || evalStatus.achievementCriteria.length > 0) && (
+            <div className="pt-1.5 border-t border-[#261d17] space-y-1">
+              <div className="flex items-center justify-between gap-2 font-pixel-ui text-[9px]">
+                <span className={unlocked ? 'text-[#7ac78f]' : 'text-[#d98a4e]'}>
+                  {unlockedViaAdminOverride
+                    ? 'Liberada (Modo Admin)'
+                    : unlocked
+                    ? 'Desbloqueada para o Pacto'
+                    : 'Requisitos de Desbloqueio'}
+                </span>
+                <span className="text-[#f3d078] tabular-nums shrink-0">{evalStatus.overallPct}%</span>
+              </div>
+              <div className="w-full h-1.5 bg-[#090705] border border-[#2e231b] overflow-hidden">
                 <div
-                  key={cr.metric}
-                  className="flex items-center justify-between gap-2 font-pixel text-sm leading-tight"
-                >
-                  <span className={cr.completed ? 'text-[#7ac78f]' : 'text-[#c4b59e]'}>
-                    {cr.completed ? '✓ ' : '• '}
-                    {cr.labelPt}
-                  </span>
-                  <span className="text-[#9e8f7a] tabular-nums shrink-0">
-                    {Math.min(cr.current, cr.target).toLocaleString('pt-BR')}/
-                    {cr.target.toLocaleString('pt-BR')}
-                  </span>
-                </div>
-              ))}
+                  className="h-full transition-all"
+                  style={{
+                    width: `${evalStatus.overallPct}%`,
+                    backgroundColor: unlocked ? '#7ac78f' : '#c89d54',
+                  }}
+                />
+              </div>
+              <div className="grid grid-cols-1 gap-0.5 pt-0.5">
+                {evalStatus.criteria.map((cr) => (
+                  <div
+                    key={cr.metric}
+                    className="flex items-center justify-between gap-2 font-pixel text-sm leading-tight"
+                  >
+                    <span className={cr.completed ? 'text-[#7ac78f]' : 'text-[#c4b59e]'}>
+                      {cr.completed ? '✓ ' : '• '}
+                      {cr.labelPt}
+                    </span>
+                    <span className="text-[#9e8f7a] tabular-nums shrink-0">
+                      {Math.min(cr.current, cr.target).toLocaleString('pt-BR')}/
+                      {cr.target.toLocaleString('pt-BR')}
+                    </span>
+                  </div>
+                ))}
+                {evalStatus.achievementCriteria.map((ac) => (
+                  <div
+                    key={ac.achievementId}
+                    className="flex items-center justify-between gap-2 font-pixel text-sm leading-tight"
+                  >
+                    <span className={ac.completed ? 'text-[#7ac78f]' : 'text-[#f3d078]'}>
+                      {ac.completed ? '✓ ' : '★ '}
+                      Conquista: {ac.namePt}
+                    </span>
+                    <span
+                      className={`tabular-nums shrink-0 ${
+                        ac.completed ? 'text-[#7ac78f]' : 'text-[#fca5a5]'
+                      }`}
+                    >
+                      {ac.completed ? 'Selada' : 'Pendente'}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
-        )}
+          )}
       </button>
     );
   };
@@ -325,45 +349,64 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
         </div>
 
         {/* Superior Race Milestone Progress */}
-        {evalStatus?.isSuperior && evalStatus.criteria.length > 0 && (
-          <div className="pt-1.5 border-t border-[#261d17] space-y-1">
-            <div className="flex items-center justify-between gap-2 font-pixel-ui text-[9px]">
-              <span className={unlocked ? 'text-[#7ac78f]' : 'text-[#d98a4e]'}>
-                {unlockedViaAdminOverride
-                  ? 'Liberada (Modo Admin)'
-                  : unlocked
-                  ? 'Desbloqueada para o Pacto'
-                  : 'Requisitos de Desbloqueio'}
-              </span>
-              <span className="text-[#f3d078] tabular-nums shrink-0">{evalStatus.overallPct}%</span>
-            </div>
-            <div className="w-full h-1.5 bg-[#090705] border border-[#2e231b] overflow-hidden">
-              <div
-                className="h-full transition-all"
-                style={{
-                  width: `${evalStatus.overallPct}%`,
-                  backgroundColor: unlocked ? '#7ac78f' : '#c89d54',
-                }}
-              />
-            </div>
-            <div className="grid grid-cols-1 gap-0.5 pt-0.5">
-              {evalStatus.criteria.map((c) => (
+        {evalStatus?.isSuperior &&
+          (evalStatus.criteria.length > 0 || evalStatus.achievementCriteria.length > 0) && (
+            <div className="pt-1.5 border-t border-[#261d17] space-y-1">
+              <div className="flex items-center justify-between gap-2 font-pixel-ui text-[9px]">
+                <span className={unlocked ? 'text-[#7ac78f]' : 'text-[#d98a4e]'}>
+                  {unlockedViaAdminOverride
+                    ? 'Liberada (Modo Admin)'
+                    : unlocked
+                    ? 'Desbloqueada para o Pacto'
+                    : 'Requisitos de Desbloqueio'}
+                </span>
+                <span className="text-[#f3d078] tabular-nums shrink-0">{evalStatus.overallPct}%</span>
+              </div>
+              <div className="w-full h-1.5 bg-[#090705] border border-[#2e231b] overflow-hidden">
                 <div
-                  key={c.metric}
-                  className="flex items-center justify-between gap-2 font-pixel text-sm leading-tight"
-                >
-                  <span className={c.completed ? 'text-[#7ac78f]' : 'text-[#c4b59e]'}>
-                    {c.completed ? '✓ ' : '• '}
-                    {c.labelPt}
-                  </span>
-                  <span className="text-[#9e8f7a] tabular-nums shrink-0">
-                    {Math.min(c.current, c.target).toLocaleString('pt-BR')}/{c.target.toLocaleString('pt-BR')}
-                  </span>
-                </div>
-              ))}
+                  className="h-full transition-all"
+                  style={{
+                    width: `${evalStatus.overallPct}%`,
+                    backgroundColor: unlocked ? '#7ac78f' : '#c89d54',
+                  }}
+                />
+              </div>
+              <div className="grid grid-cols-1 gap-0.5 pt-0.5">
+                {evalStatus.criteria.map((c) => (
+                  <div
+                    key={c.metric}
+                    className="flex items-center justify-between gap-2 font-pixel text-sm leading-tight"
+                  >
+                    <span className={c.completed ? 'text-[#7ac78f]' : 'text-[#c4b59e]'}>
+                      {c.completed ? '✓ ' : '• '}
+                      {c.labelPt}
+                    </span>
+                    <span className="text-[#9e8f7a] tabular-nums shrink-0">
+                      {Math.min(c.current, c.target).toLocaleString('pt-BR')}/{c.target.toLocaleString('pt-BR')}
+                    </span>
+                  </div>
+                ))}
+                {evalStatus.achievementCriteria.map((ac) => (
+                  <div
+                    key={ac.achievementId}
+                    className="flex items-center justify-between gap-2 font-pixel text-sm leading-tight"
+                  >
+                    <span className={ac.completed ? 'text-[#7ac78f]' : 'text-[#f3d078]'}>
+                      {ac.completed ? '✓ ' : '★ '}
+                      Conquista: {ac.namePt}
+                    </span>
+                    <span
+                      className={`tabular-nums shrink-0 ${
+                        ac.completed ? 'text-[#7ac78f]' : 'text-[#fca5a5]'
+                      }`}
+                    >
+                      {ac.completed ? 'Selada' : 'Pendente'}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
-        )}
+          )}
       </button>
     );
   };
@@ -371,7 +414,7 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
   return (
     <GrimoireFolio
       title="Altar de Receptáculos & Classes"
-      subtitle={`Vincule uma das ${classList.length} classes arcanas a um dos 12 receptáculos (6 Base + 6 Superiores)`}
+      subtitle={`Vincule uma das ${classList.length} classes arcanas a um dos ${Object.keys(SUBJECTS).length} receptáculos (${STARTER_RACE_IDS.length} Base + ${SUPERIOR_RACE_IDS.length} Superiores)`}
       icon={<PixelSwordIcon className="w-6 h-6" />}
       headerRight={
         isAdminAuthorizedForGod ? (
@@ -410,7 +453,7 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
             id: 'subject',
             label: `2. Receptáculo (${chosenSubject.namePt})`,
             icon: <PixelSoulVesselIcon className="w-4 h-4" color={chosenSubject.color} />,
-            badge: 12,
+            badge: Object.keys(SUBJECTS).length,
           },
         ]}
       />
@@ -464,7 +507,7 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
             <div className="space-y-4 pb-1">
               <div>
                 <div className="font-pixel-ui text-[10px] font-bold text-[#7ac78f] mb-2 uppercase tracking-wider">
-                  Receptáculos Base (6 Desbloqueados)
+                  Receptáculos Base ({STARTER_RACE_IDS.length} Desbloqueados)
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {STARTER_RACE_IDS.map((id) => renderSubjectCard(id))}
@@ -475,7 +518,7 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
                 <div className="font-pixel-ui text-[10px] font-bold text-[#f3d078] mb-2 uppercase tracking-wider flex items-center justify-between gap-2">
                   <span>Raças Superiores (Progressão da Conta)</span>
                   <span className="text-[#c4b59e] font-normal shrink-0 tabular-nums">
-                    {SUPERIOR_RACE_IDS.filter((id) => isRaceUnlocked(id)).length}/6
+                    {SUPERIOR_RACE_IDS.filter((id) => isRaceUnlocked(id)).length}/{SUPERIOR_RACE_IDS.length}
                   </span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">

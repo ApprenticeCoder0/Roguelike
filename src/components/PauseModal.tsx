@@ -181,7 +181,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                         {def.namePt} · {def.isFusion ? 'Fusão' : `Lv.${s.level}`}
                       </div>
                       <div className="font-pixel text-base text-[#9e8f7a] uppercase leading-none mt-0.5">
-                        {def.tag} magic
+                        Magia · {def.tag}
                       </div>
                     </div>
                   </div>

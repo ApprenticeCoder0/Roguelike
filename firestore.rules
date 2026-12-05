@@ -62,10 +62,56 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function isValidUserRaceProgression(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'bestWave',
+          'totalKills',
+          'bossesSlain',
+          'bestSurvivalSeconds',
+          'fusionsForged',
+          'totalChests',
+          'deathWavesSurvived',
+          'achievementsUnlocked',
+          'dungeonClears',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'bestWave',
+          'totalKills',
+          'bossesSlain',
+          'bestSurvivalSeconds',
+          'fusionsForged',
+          'totalChests',
+          'deathWavesSurvived',
+          'achievementsUnlocked',
+          'dungeonClears',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid.size() > 0
+        && data.uid.size() <= 128
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.bestWave is number && data.bestWave >= 0 && data.bestWave <= 1000
+        && data.totalKills is number && data.totalKills >= 0 && data.totalKills <= 100000000
+        && data.bossesSlain is number && data.bossesSlain >= 0 && data.bossesSlain <= 1000000
+        && data.bestSurvivalSeconds is number && data.bestSurvivalSeconds >= 0 && data.bestSurvivalSeconds <= 864000
+        && data.fusionsForged is number && data.fusionsForged >= 0 && data.fusionsForged <= 100000
+        && data.totalChests is number && data.totalChests >= 0 && data.totalChests <= 1000000
+        && data.deathWavesSurvived is number && data.deathWavesSurvived >= 0 && data.deathWavesSurvived <= 100000
+        && data.achievementsUnlocked is number && data.achievementsUnlocked >= 0 && data.achievementsUnlocked <= 100
+        && data.dungeonClears is number && data.dungeonClears >= 0 && data.dungeonClears <= 1000000
+        && data.updatedAt == request.time;
+    }
+
     function isValidLeaderboardEntry(data, userId) {
       return data.keys().hasAll(['uid', 'tag', 'displayName', 'monstersSlain', 'totalDamageDealt', 'bestWave', 'matchesCount', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'tag', 'displayName', 'monstersSlain', 'totalDamageDealt', 'bestWave', 'matchesCount', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'tag', 'displayName', 'monstersSlain', 'totalDamageDealt', 'bestWave', 'matchesCount', 'hasMatchDetails', 'updatedAt'])
         && data.uid is string
+        && data.uid.size() > 0
+        && data.uid.size() <= 128
         && data.uid == request.auth.uid
         && data.uid == userId
         && data.tag is string
@@ -83,10 +129,242 @@ service cloud.firestore {
         && data.totalDamageDealt <= 100000000000
         && data.bestWave is number
         && data.bestWave >= 1
-        && data.bestWave <= 250
+        && data.bestWave <= 1000
         && data.matchesCount is number
         && data.matchesCount >= 1
         && data.matchesCount <= 1000000
+        && (!('hasMatchDetails' in data) || data.hasMatchDetails is bool)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidFeaturedRunKey(runKey) {
+      return runKey in ['monstersSlain', 'totalDamageDealt', 'bestWave', 'latest'];
+    }
+
+    function isValidFeaturedRunRecord(data, userId, runKey) {
+      return isValidFeaturedRunKey(runKey)
+        && data.keys().hasAll([
+          'uid',
+          'category',
+          'mode',
+          'characterClass',
+          'subject',
+          'waveReached',
+          'durationSeconds',
+          'monstersSlain',
+          'totalDamageDealt',
+          'avgDps',
+          'bossesSlain',
+          'highestHit',
+          'levelReached',
+          'chestsOpened',
+          'deathWavesSurvived',
+          'activeSpells',
+          'fusedSpells',
+          'items',
+          'activePassives',
+          'recordedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'category',
+          'mode',
+          'characterClass',
+          'subject',
+          'waveReached',
+          'durationSeconds',
+          'monstersSlain',
+          'totalDamageDealt',
+          'avgDps',
+          'bossesSlain',
+          'highestHit',
+          'levelReached',
+          'chestsOpened',
+          'deathWavesSurvived',
+          'activeSpells',
+          'fusedSpells',
+          'items',
+          'activePassives',
+          'activeSkill',
+          'recordedAt'
+        ])
+        && data.uid is string
+        && data.uid.size() > 0
+        && data.uid.size() <= 128
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.category is string
+        && data.category.size() <= 32
+        && data.category == runKey
+        && data.mode is string
+        && data.mode.size() <= 16
+        && data.mode in ['infinite', 'dungeon']
+        && data.characterClass is string
+        && data.characterClass.size() > 0
+        && data.characterClass.size() <= 48
+        && data.subject is string
+        && data.subject.size() > 0
+        && data.subject.size() <= 48
+        && data.waveReached is number && data.waveReached >= 1 && data.waveReached <= 1000
+        && data.durationSeconds is number && data.durationSeconds >= 1 && data.durationSeconds <= 864000
+        && data.monstersSlain is number && data.monstersSlain >= 0 && data.monstersSlain <= 250000
+        && data.totalDamageDealt is number && data.totalDamageDealt >= 0 && data.totalDamageDealt <= 5000000000
+        && data.avgDps is number && data.avgDps >= 0 && data.avgDps <= 50000000
+        && data.bossesSlain is number && data.bossesSlain >= 0 && data.bossesSlain <= 200
+        && data.highestHit is number && data.highestHit >= 0 && data.highestHit <= 500000000
+        && data.levelReached is number && data.levelReached >= 1 && data.levelReached <= 500
+        && data.chestsOpened is number && data.chestsOpened >= 0 && data.chestsOpened <= 500
+        && data.deathWavesSurvived is number && data.deathWavesSurvived >= 0 && data.deathWavesSurvived <= 100
+        && data.activeSpells is list && data.activeSpells.size() <= 12 && (data.activeSpells.size() == 0 || data.activeSpells[0] is map)
+        && data.fusedSpells is list && data.fusedSpells.size() <= 12 && (data.fusedSpells.size() == 0 || data.fusedSpells[0] is string)
+        && data.items is list && data.items.size() <= 24 && (data.items.size() == 0 || data.items[0] is map)
+        && data.activePassives is list && data.activePassives.size() <= 12 && (data.activePassives.size() == 0 || data.activePassives[0] is map)
+        && (
+          !('activeSkill' in data) ||
+          (
+            data.activeSkill is map
+            && data.activeSkill.keys().hasAll(['id', 'namePt', 'cooldown'])
+            && data.activeSkill.keys().hasOnly(['id', 'namePt', 'cooldown'])
+            && data.activeSkill.id is string && data.activeSkill.id.size() <= 36
+            && data.activeSkill.namePt is string && data.activeSkill.namePt.size() <= 48
+            && data.activeSkill.cooldown is number && data.activeSkill.cooldown >= 1 && data.activeSkill.cooldown <= 120
+          )
+        )
+        && data.recordedAt == request.time;
+    }
+
+    function isValidServerStatusConfig(data) {
+      return data.keys().hasAll(['updating', 'message', 'updatedAt'])
+        && data.keys().hasOnly(['updating', 'message', 'updatedAt'])
+        && data.updating is bool
+        && data.message is string
+        && data.message.size() <= 160
+        && data.updatedAt == request.time;
+    }
+
+    function isValidAchievementMetricsMap(m) {
+      return m is map
+        && m.keys().hasAll([
+          'total_kills',
+          'total_chests',
+          'best_wave',
+          'best_survival_seconds',
+          'bosses_slain',
+          'death_waves_survived',
+          'divine_chests_opened',
+          'black_market_trades',
+          'spirits_contracted',
+          'undead_raised',
+          'berserker_triggers',
+          'fusions_forged',
+          'ember_wyrm_slain'
+        ])
+        && m.keys().hasOnly([
+          'total_kills',
+          'total_chests',
+          'best_wave',
+          'best_survival_seconds',
+          'bosses_slain',
+          'death_waves_survived',
+          'divine_chests_opened',
+          'black_market_trades',
+          'spirits_contracted',
+          'undead_raised',
+          'berserker_triggers',
+          'fusions_forged',
+          'ember_wyrm_slain'
+        ])
+        && m.total_kills is number && m.total_kills >= 0 && m.total_kills <= 100000000
+        && m.total_chests is number && m.total_chests >= 0 && m.total_chests <= 1000000
+        && m.best_wave is number && m.best_wave >= 0 && m.best_wave <= 1000
+        && m.best_survival_seconds is number && m.best_survival_seconds >= 0 && m.best_survival_seconds <= 864000
+        && m.bosses_slain is number && m.bosses_slain >= 0 && m.bosses_slain <= 1000000
+        && m.death_waves_survived is number && m.death_waves_survived >= 0 && m.death_waves_survived <= 100000
+        && m.divine_chests_opened is number && m.divine_chests_opened >= 0 && m.divine_chests_opened <= 1000000
+        && m.black_market_trades is number && m.black_market_trades >= 0 && m.black_market_trades <= 1000000
+        && m.spirits_contracted is number && m.spirits_contracted >= 0 && m.spirits_contracted <= 1000000
+        && m.undead_raised is number && m.undead_raised >= 0 && m.undead_raised <= 10000000
+        && m.berserker_triggers is number && m.berserker_triggers >= 0 && m.berserker_triggers <= 1000000
+        && m.fusions_forged is number && m.fusions_forged >= 0 && m.fusions_forged <= 100000
+        && m.ember_wyrm_slain is number && m.ember_wyrm_slain >= 0 && m.ember_wyrm_slain <= 100000;
+    }
+
+    function isValidUserAchievements(data, userId) {
+      return data.keys().hasAll(['uid', 'version', 'metrics', 'unlockedIds', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'version', 'metrics', 'unlockedIds', 'updatedAt'])
+        && data.uid is string
+        && data.uid.size() > 0
+        && data.uid.size() <= 128
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.version is number && data.version == 1
+        && isValidAchievementMetricsMap(data.metrics)
+        && data.unlockedIds is list && data.unlockedIds.size() <= 100
+        && (data.unlockedIds.size() == 0 || data.unlockedIds[0] is string)
+        && data.updatedAt == request.time;
+    }
+
+    function isMonotonicAchievementMetrics(nextM, prevM) {
+      return nextM.total_kills >= prevM.total_kills
+        && nextM.total_chests >= prevM.total_chests
+        && nextM.best_wave >= prevM.best_wave
+        && nextM.best_survival_seconds >= prevM.best_survival_seconds
+        && nextM.bosses_slain >= prevM.bosses_slain
+        && nextM.death_waves_survived >= prevM.death_waves_survived
+        && nextM.divine_chests_opened >= prevM.divine_chests_opened
+        && nextM.black_market_trades >= prevM.black_market_trades
+        && nextM.spirits_contracted >= prevM.spirits_contracted
+        && nextM.undead_raised >= prevM.undead_raised
+        && nextM.berserker_triggers >= prevM.berserker_triggers
+        && nextM.fusions_forged >= prevM.fusions_forged
+        && nextM.ember_wyrm_slain >= prevM.ember_wyrm_slain;
+    }
+
+    function isValidUserDungeonSave(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'version',
+          'expeditionsCompleted',
+          'expeditionsAttempted',
+          'regionsCleared',
+          'discoveredEvolutions',
+          'discoveredRelics',
+          'bossesDefeated',
+          'bestSoloScore',
+          'bestCoopScore',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'version',
+          'expeditionsCompleted',
+          'expeditionsAttempted',
+          'regionsCleared',
+          'discoveredEvolutions',
+          'discoveredRelics',
+          'bossesDefeated',
+          'bestSoloScore',
+          'bestCoopScore',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid.size() > 0
+        && data.uid.size() <= 128
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.version is number && data.version == 1
+        && data.expeditionsCompleted is number && data.expeditionsCompleted >= 0 && data.expeditionsCompleted <= 1000000
+        && data.expeditionsAttempted is number && data.expeditionsAttempted >= 0 && data.expeditionsAttempted <= 1000000
+        && data.regionsCleared is list && data.regionsCleared.size() <= 16
+        && (data.regionsCleared.size() == 0 || data.regionsCleared[0] is string)
+        && data.discoveredEvolutions is list && data.discoveredEvolutions.size() <= 96
+        && (data.discoveredEvolutions.size() == 0 || data.discoveredEvolutions[0] is string)
+        && data.discoveredRelics is list && data.discoveredRelics.size() <= 128
+        && (data.discoveredRelics.size() == 0 || data.discoveredRelics[0] is string)
+        && data.bossesDefeated is list && data.bossesDefeated.size() <= 32
+        && (data.bossesDefeated.size() == 0 || data.bossesDefeated[0] is string)
+        && data.bestSoloScore is number && data.bestSoloScore >= 0 && data.bestSoloScore <= 100000000
+        && data.bestCoopScore is number && data.bestCoopScore >= 0 && data.bestCoopScore <= 100000000
         && data.updatedAt == request.time;
     }
 
@@ -111,21 +389,185 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // PII-free account race/class progression metrics (monotonic, never stores admin flags)
+    match /progression/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isRegisteredVerifiedUser()
+        && isOwner(userId)
+        && isValidUserRaceProgression(incoming(), userId);
+      allow update: if isValidId(userId)
+        && isValidUserRaceProgression(incoming(), userId)
+        && isRegisteredVerifiedUser()
+        && isOwner(userId)
+        && incoming().uid == existing().uid
+        && incoming().bestWave >= existing().bestWave
+        && incoming().totalKills >= existing().totalKills
+        && incoming().bossesSlain >= existing().bossesSlain
+        && incoming().bestSurvivalSeconds >= existing().bestSurvivalSeconds
+        && incoming().fusionsForged >= existing().fusionsForged
+        && incoming().totalChests >= existing().totalChests
+        && incoming().deathWavesSurvived >= existing().deathWavesSurvived
+        && incoming().achievementsUnlocked >= existing().achievementsUnlocked
+        && incoming().dungeonClears >= existing().dungeonClears
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'bestWave',
+          'totalKills',
+          'bossesSlain',
+          'bestSurvivalSeconds',
+          'fusionsForged',
+          'totalChests',
+          'deathWavesSurvived',
+          'achievementsUnlocked',
+          'dungeonClears',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Cloud-synced achievements & starting shard bonuses (verified Google accounts)
+    match /userAchievements/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isRegisteredVerifiedUser()
+        && isOwner(userId)
+        && isValidUserAchievements(incoming(), userId);
+      allow update: if isValidId(userId)
+        && isValidUserAchievements(incoming(), userId)
+        && isRegisteredVerifiedUser()
+        && isOwner(userId)
+        && incoming().uid == existing().uid
+        && incoming().version == existing().version
+        && isMonotonicAchievementMetrics(incoming().metrics, existing().metrics)
+        && incoming().unlockedIds.size() >= existing().unlockedIds.size()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'metrics',
+          'unlockedIds',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Cloud-synced Solo Dungeon expedition progress (verified Google accounts)
+    match /userDungeonSaves/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isRegisteredVerifiedUser()
+        && isOwner(userId)
+        && isValidUserDungeonSave(incoming(), userId);
+      allow update: if isValidId(userId)
+        && isValidUserDungeonSave(incoming(), userId)
+        && isRegisteredVerifiedUser()
+        && isOwner(userId)
+        && incoming().uid == existing().uid
+        && incoming().version == existing().version
+        && incoming().expeditionsCompleted >= existing().expeditionsCompleted
+        && incoming().expeditionsAttempted >= existing().expeditionsAttempted
+        && incoming().regionsCleared.size() >= existing().regionsCleared.size()
+        && incoming().discoveredEvolutions.size() >= existing().discoveredEvolutions.size()
+        && incoming().discoveredRelics.size() >= existing().discoveredRelics.size()
+        && incoming().bossesDefeated.size() >= existing().bossesDefeated.size()
+        && incoming().bestSoloScore >= existing().bestSoloScore
+        && incoming().bestCoopScore >= existing().bestCoopScore
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'expeditionsCompleted',
+          'expeditionsAttempted',
+          'regionsCleared',
+          'discoveredEvolutions',
+          'discoveredRelics',
+          'bossesDefeated',
+          'bestSoloScore',
+          'bestCoopScore',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
     // Global Ranking (strictly verified non-anonymous registered accounts, zero PII)
     match /leaderboard/{userId} {
       allow get, list: if true;
       allow create: if isValidId(userId)
         && isRegisteredVerifiedUser()
+        && isOwner(userId)
         && isValidLeaderboardEntry(incoming(), userId);
       allow update: if isValidId(userId)
-        && isRegisteredVerifiedUser()
         && isValidLeaderboardEntry(incoming(), userId)
+        && isRegisteredVerifiedUser()
+        && isOwner(userId)
         && incoming().uid == existing().uid
         && incoming().tag == existing().tag
         && incoming().monstersSlain >= existing().monstersSlain
         && incoming().totalDamageDealt >= existing().totalDamageDealt
         && incoming().bestWave >= existing().bestWave
-        && incoming().matchesCount >= existing().matchesCount;
+        && incoming().matchesCount >= existing().matchesCount
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'monstersSlain',
+          'totalDamageDealt',
+          'bestWave',
+          'matchesCount',
+          'hasMatchDetails',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+
+      // Featured match build snapshots under registered leaderboard entry (Master Gate enforces parent existence)
+      match /runs/{runKey} {
+        allow get: if isValidId(userId) && isValidFeaturedRunKey(runKey);
+        allow list: if isValidId(userId);
+        allow create: if isValidId(userId)
+          && isValidFeaturedRunKey(runKey)
+          && isRegisteredVerifiedUser()
+          && isOwner(userId)
+          && isValidFeaturedRunRecord(incoming(), userId, runKey)
+          && exists(/databases/$(database)/documents/leaderboard/$(userId));
+        allow update: if isValidId(userId)
+          && isValidFeaturedRunKey(runKey)
+          && isValidFeaturedRunRecord(incoming(), userId, runKey)
+          && isRegisteredVerifiedUser()
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/leaderboard/$(userId))
+          && incoming().uid == existing().uid
+          && incoming().category == existing().category
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'mode',
+            'characterClass',
+            'subject',
+            'waveReached',
+            'durationSeconds',
+            'monstersSlain',
+            'totalDamageDealt',
+            'avgDps',
+            'bossesSlain',
+            'highestHit',
+            'levelReached',
+            'chestsOpened',
+            'deathWavesSurvived',
+            'activeSpells',
+            'fusedSpells',
+            'items',
+            'activePassives',
+            'activeSkill',
+            'recordedAt'
+          ]);
+        allow delete: if false;
+      }
+    }
+
+    // Operational server/maintenance status config (admin write only, public get)
+    match /appConfig/{configId} {
+      allow get: if configId == 'status';
+      allow list: if false;
+      allow create: if configId == 'status'
+        && isAdmin()
+        && isValidServerStatusConfig(incoming());
+      allow update: if configId == 'status'
+        && isValidServerStatusConfig(incoming())
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['updating', 'message', 'updatedAt']);
       allow delete: if false;
     }
 

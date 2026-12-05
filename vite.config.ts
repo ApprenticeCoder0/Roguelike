@@ -51,7 +51,7 @@ export default defineConfig(() => {
         : rawBase.endsWith('/')
           ? rawBase
           : `${rawBase}/`
-      : './';
+      : '/';
 
   return {
     base,

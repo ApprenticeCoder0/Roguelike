@@ -68,7 +68,7 @@ export const INFINITE_ARENAS: Record<InfiniteArenaId, InfiniteArenaDefinition> =
     hazardKind: 'none',
     hazardInterval: 0,
     hazardDamageScale: 0,
-    favoredArchetypes: ['crawler', 'stalker', 'spitter', 'goliath', 'bulwark', 'soul_drainer'],
+    favoredArchetypes: ['crawler', 'stalker', 'spitter', 'goliath', 'bulwark', 'soul_drainer', 'dread_sentinel', 'umbral_reaver'],
   },
   molten_foundry: {
     id: 'molten_foundry',
@@ -100,7 +100,7 @@ export const INFINITE_ARENAS: Record<InfiniteArenaId, InfiniteArenaDefinition> =
     hazardKind: 'fire_patch',
     hazardInterval: 6.5,
     hazardDamageScale: 1.0,
-    favoredArchetypes: ['bulwark', 'artillery', 'crawler', 'leaper', 'chrono_gear', 'goliath'],
+    favoredArchetypes: ['bulwark', 'artillery', 'crawler', 'leaper', 'chrono_gear', 'goliath', 'slag_titan'],
   },
   fungal_grove: {
     id: 'fungal_grove',
@@ -132,7 +132,7 @@ export const INFINITE_ARENAS: Record<InfiniteArenaId, InfiniteArenaDefinition> =
     hazardKind: 'poison_pool',
     hazardInterval: 6.0,
     hazardDamageScale: 0.95,
-    favoredArchetypes: ['plague_carrier', 'brood_weaver', 'spitter', 'stalker', 'summoner', 'leaper'],
+    favoredArchetypes: ['plague_carrier', 'brood_weaver', 'spitter', 'stalker', 'summoner', 'leaper', 'blight_hound', 'thorn_stalker'],
   },
   chaos: {
     id: 'chaos',
@@ -166,7 +166,7 @@ export const INFINITE_ARENAS: Record<InfiniteArenaId, InfiniteArenaDefinition> =
     hazardDamageScale: 1.05,
     doubleBaseStats: true,
     chaosScalingIntervalWaves: 5,
-    favoredArchetypes: ['rift_hunter', 'star_wraith', 'soul_drainer', 'chrono_gear', 'leaper', 'artillery'],
+    favoredArchetypes: ['rift_hunter', 'star_wraith', 'soul_drainer', 'chrono_gear', 'leaper', 'artillery', 'umbral_reaver', 'void_eye', 'dread_sentinel'],
   },
 };
 

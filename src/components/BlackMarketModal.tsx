@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { InventoryItem } from '../game/types';
 import {
   BLACK_MARKET_SERVICES,
@@ -50,6 +50,17 @@ export const BlackMarketModal: React.FC<BlackMarketModalProps> = ({
   const [feedback, setFeedback] = useState<string>(
     `Mercado Negro (Onda ${currentWave}): preços escalam com a onda e serviços têm limite por onda.`
   );
+
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [onClose]);
 
   const handleUpgrade = (item: InventoryItem) => {
     const res = onUpgradeItem(item.uid);

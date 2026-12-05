@@ -31,12 +31,12 @@ import { recordDungeonRunResult, createEmptyDungeonSave } from './save.ts';
 import { CoopDungeonManager } from '../../server/coopManager.ts';
 import { CLASSES } from '../subjects.ts';
 
-describe('Dungeon Expedition — 18 Real Classes, 36 Evolutions, Synergies & Map Graph', () => {
-  it('exclusively uses the 18 public CLASSES (excluding god_of_guardians) with 2 evolutions per class', () => {
+describe('Dungeon Expedition — 28 Real Classes, 56 Evolutions, Synergies & Map Graph', () => {
+  it('exclusively uses the 28 public CLASSES (excluding god_of_guardians) with 2 evolutions per class', () => {
     const publicClassIds = Object.keys(CLASSES).filter((id) => id !== 'god_of_guardians');
-    assert.equal(DUNGEON_ARCHETYPE_LIST.length, 18);
+    assert.equal(DUNGEON_ARCHETYPE_LIST.length, 28);
     assert.equal(DUNGEON_ARCHETYPE_LIST.length, publicClassIds.length);
-    assert.equal(Object.keys(CLASS_EVOLUTIONS).length, 36);
+    assert.equal(Object.keys(CLASS_EVOLUTIONS).length, 56);
     assert.equal('god_of_guardians' in DUNGEON_ARCHETYPES, false);
 
     for (const removedId of ['warrior', 'mage', 'archer', 'assassin', 'cleric']) {
@@ -45,7 +45,12 @@ describe('Dungeon Expedition — 18 Real Classes, 36 Evolutions, Synergies & Map
 
     for (const arch of DUNGEON_ARCHETYPE_LIST) {
       assert.equal(arch.evolutions.length, 2);
-      assert.ok(WEAPON_CATALOG[arch.starterWeaponId], `Valid starter weapon for ${arch.id}`);
+      const starterWeapon = WEAPON_CATALOG[arch.starterWeaponId];
+      assert.ok(starterWeapon, `Valid starter weapon for ${arch.id}`);
+      assert.ok(
+        starterWeapon.compatibleClasses.includes(arch.id),
+        `Starter weapon ${arch.starterWeaponId} must list ${arch.id} in compatibleClasses`
+      );
       for (const evoId of arch.evolutions) {
         assert.equal(CLASS_EVOLUTIONS[evoId].baseClass, arch.id);
       }

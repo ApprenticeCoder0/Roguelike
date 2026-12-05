@@ -40,7 +40,18 @@ export type SubjectId =
   | 'seraph_vessel'
   | 'void_wraith'
   | 'frost_revenant'
-  | 'clockwork_automaton';
+  | 'clockwork_automaton'
+  // 10 New Expansion Races
+  | 'draconian'
+  | 'shadow_elf'
+  | 'abyssal_oni'
+  | 'starborn'
+  | 'plague_bearer'
+  | 'iron_valkyrie'
+  | 'necrolord'
+  | 'storm_titan'
+  | 'flesh_weaver'
+  | 'eclipse_fiend';
 export type ClassId =
   | 'wizard'
   | 'pyromancer'
@@ -60,6 +71,17 @@ export type ClassId =
   | 'riftwalker'
   | 'sky'
   | 'dulahan'
+  // 10 New Expansion Classes
+  | 'hydromancer'
+  | 'frostweaver'
+  | 'tempest_caller'
+  | 'inquisitor'
+  | 'plague_doctor'
+  | 'blood_mage'
+  | 'spellblade'
+  | 'gravity_lord'
+  | 'astral_herald'
+  | 'void_emperor'
   | 'god_of_guardians';
 
 export interface ActiveSkillDefinition {
@@ -324,7 +346,13 @@ export type EnemyRace =
   | 'frostkin'
   | 'celestial'
   | 'vampiric'
-  | 'cosmic';
+  | 'cosmic'
+  // 5 New Monster Races
+  | 'plagueborn'
+  | 'abyssal_flora'
+  | 'shadow_kin'
+  | 'molten_forged'
+  | 'eldritch';
 
 export type PowerClass =
   | 'tier_1'
@@ -351,13 +379,20 @@ export type EnemyArchetype =
   | 'summoner'
   | 'leaper'
   | 'soul_drainer'
-  // New Race Archetypes
+  // Existing Race Archetypes
   | 'brood_weaver'
   | 'frost_sentinel'
   | 'fallen_acolyte'
   | 'blood_thrall'
   | 'star_wraith'
-  | 'chrono_gear';
+  | 'chrono_gear'
+  // 6 New Monster Race Archetypes
+  | 'blight_hound'
+  | 'thorn_stalker'
+  | 'umbral_reaver'
+  | 'slag_titan'
+  | 'void_eye'
+  | 'dread_sentinel';
 
 export type BossArchetype =
   // Existing 6 Bosses

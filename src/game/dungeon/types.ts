@@ -41,7 +41,27 @@ export type ClassEvolutionId =
   | 'sky_emperor'
   | 'celestial_wind'
   | 'headless_reaper'
-  | 'omen_paladin';
+  | 'omen_paladin'
+  | 'abyssal_tidecaller'
+  | 'glacial_maestro'
+  | 'permafrost_monarch'
+  | 'cryo_architect'
+  | 'thunder_sovereign'
+  | 'sky_striker'
+  | 'grand_inquisitor'
+  | 'witch_hunter'
+  | 'blight_apothecary'
+  | 'noxious_alchemist'
+  | 'crimson_patriarch'
+  | 'sanguine_reaver'
+  | 'aether_blademaster'
+  | 'runic_duelist'
+  | 'singularity_sage'
+  | 'astral_crusher'
+  | 'celestial_harbinger'
+  | 'nebula_prophet'
+  | 'oblivion_sovereign'
+  | 'abyssal_emperor';
 
 export type WeaponCategory =
   | 'sword'

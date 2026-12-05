@@ -475,7 +475,7 @@ test('Expansion: 16 Bosses catalog, Power Class progression, Dual-Boss wave 22+,
   }
 });
 
-test('Expansion: 10 Races, 10 Power Classes, elemental affinities, and Rank/Race/Power independence', async () => {
+test('Expansion: 15 Monster Races, 10 Power Classes, elemental affinities, and Rank/Race/Power independence', async () => {
   const {
     RACE_DEFINITIONS,
     POWER_CLASSES,
@@ -485,7 +485,7 @@ test('Expansion: 10 Races, 10 Power Classes, elemental affinities, and Rank/Race
   } = await import('./bestiary');
   const { getWaveDifficultyProfile } = await import('./waves');
 
-  assert.equal(Object.keys(RACE_DEFINITIONS).length, 10);
+  assert.equal(Object.keys(RACE_DEFINITIONS).length, 15);
   assert.equal(Object.keys(POWER_CLASSES).length, 10);
 
   // Frostkin must be freeze-immune and weak to fire, resistant to frost
@@ -495,7 +495,7 @@ test('Expansion: 10 Races, 10 Power Classes, elemental affinities, and Rank/Race
   assert.equal(getRaceSpellDamageMultiplier('vampiric', 'fire'), 1.25);
   assert.equal(getRaceSpellDamageMultiplier('cosmic', 'cosmic'), 0.78);
 
-  // Every archetype maps to a valid race among the 10 races
+  // Every archetype maps to a valid race among the 15 races
   for (const race of Object.values(ARCHETYPE_DEFAULT_RACE)) {
     assert.ok(RACE_DEFINITIONS[race]);
   }
@@ -505,10 +505,10 @@ test('Expansion: 10 Races, 10 Power Classes, elemental affinities, and Rank/Race
   assert.equal(getDefaultPowerClassForEnemy('normal', 20), 'tier_4');
   assert.equal(getDefaultPowerClassForEnemy('elite', 20), 'tier_6');
 
-  // By wave 10, all 10 races are represented in active wave archetype pool
-  const w10Pool = getWaveDifficultyProfile(10).archetypePool;
-  const activeRaces = new Set(w10Pool.map((a) => ARCHETYPE_DEFAULT_RACE[a]));
-  assert.equal(activeRaces.size, 10);
+  // By wave 14, all 15 races are represented in active wave archetype pool
+  const w14Pool = getWaveDifficultyProfile(14).archetypePool;
+  const activeRaces = new Set(w14Pool.map((a) => ARCHETYPE_DEFAULT_RACE[a]));
+  assert.equal(activeRaces.size, 15);
 });
 
 test('Expansion: ChestSpawnDirector throttles excess random chests while guaranteeing Boss/Event chests', async () => {
@@ -536,11 +536,11 @@ test('Expansion: ChestSpawnDirector throttles excess random chests while guarant
   assert.equal(director.canSpawnChest('event', 110, 3, 8), true);
 });
 
-test('Expansion: 12 Receptacles (6 original + 6 new) configure unique stats and metadata', async () => {
+test('Expansion: 22 Receptacles (6 starter + 16 superior) configure unique stats and metadata', async () => {
   const { SUBJECTS } = await import('./subjects');
 
   const ids = Object.keys(SUBJECTS);
-  assert.equal(ids.length, 12);
+  assert.equal(ids.length, 22);
 
   for (const id of [
     'vampire',
@@ -629,12 +629,12 @@ test('Magic Survival Basic Passive Magics scale core stats and integrate into le
   assert.ok(PASSIVE_MAGICS.intelligence.maxLevel === 5);
 });
 
-test('Enemy Type Codex covers all 18 enemy archetypes with races and swarm behaviors', async () => {
+test('Enemy Type Codex covers all 24 enemy archetypes with races and swarm behaviors', async () => {
   const { ENEMY_TYPE_CODEX, ARCHETYPE_DEFAULT_RACE, RACE_DEFINITIONS } = await import('./bestiary');
 
   const archetypeIds = Object.keys(ARCHETYPE_DEFAULT_RACE);
   assert.equal(ENEMY_TYPE_CODEX.length, archetypeIds.length);
-  assert.equal(ENEMY_TYPE_CODEX.length, 18);
+  assert.equal(ENEMY_TYPE_CODEX.length, 24);
 
   const codexSet = new Set(ENEMY_TYPE_CODEX.map((e) => e.id));
   for (const id of archetypeIds) {
@@ -914,23 +914,31 @@ test('Dulahan headless knight class configures phantom_blades, Decapitation Omen
   assert.ok(dStats.critRate > wizStats.critRate);
   assert.ok(dStats.critDamage > wizStats.critDamage);
 
-  // Ensure all 12 SUBJECTS bonuses remain intact
-  assert.equal(Object.keys(SUBJECTS).length, 12);
+  // Ensure all 22 SUBJECTS bonuses remain intact
+  assert.equal(Object.keys(SUBJECTS).length, 22);
 });
 
-test('Race Progression separates 6 Starter Races from 6 Superior Races and evaluates milestone unlocks cleanly', async () => {
+test('Race Progression separates 6 Starter Races from 16 Superior Races and evaluates milestone unlocks cleanly', async () => {
   const {
     STARTER_RACE_IDS,
     SUPERIOR_RACE_IDS,
+    SUPERIOR_RACE_REQUIREMENTS,
     EMPTY_RACE_PROGRESS,
     evaluateRaceUnlock,
     getUnlockedRaceIds,
     mergeRaceProgressMax,
     sanitizeRaceProgressSnapshot,
   } = await import('./raceProgression');
+  const { SUBJECTS } = await import('./subjects');
 
   assert.equal(STARTER_RACE_IDS.length, 6);
-  assert.equal(SUPERIOR_RACE_IDS.length, 6);
+  assert.equal(SUPERIOR_RACE_IDS.length, 16);
+  assert.equal(STARTER_RACE_IDS.length + SUPERIOR_RACE_IDS.length, Object.keys(SUBJECTS).length);
+
+  for (const id of SUPERIOR_RACE_IDS) {
+    assert.ok(SUPERIOR_RACE_REQUIREMENTS[id], `Superior race ${id} must define unlock requirements`);
+    assert.ok(SUPERIOR_RACE_REQUIREMENTS[id]!.criteria.length >= 2);
+  }
 
   // Baseline starts with only the 6 starter races unlocked
   const starterUnlocked = getUnlockedRaceIds(EMPTY_RACE_PROGRESS);
@@ -942,10 +950,10 @@ test('Race Progression separates 6 Starter Races from 6 Superior Races and evalu
     assert.equal(evaluateRaceUnlock(id, EMPTY_RACE_PROGRESS).unlocked, false);
   }
 
-  // Vampire unlocks strictly when all 3 criteria are satisfied (wave 10, 1200 kills, 3 bosses)
+  // Vampire unlocks strictly when all 3 criteria are satisfied (wave 12, 1500 kills, 3 bosses)
   const partialVampire = mergeRaceProgressMax(EMPTY_RACE_PROGRESS, {
-    bestWave: 10,
-    totalKills: 1200,
+    bestWave: 12,
+    totalKills: 1500,
     bossesSlain: 2,
   });
   assert.equal(evaluateRaceUnlock('vampire', partialVampire).unlocked, false);
@@ -953,6 +961,7 @@ test('Race Progression separates 6 Starter Races from 6 Superior Races and evalu
   const fullVampire = mergeRaceProgressMax(partialVampire, { bossesSlain: 3 });
   assert.equal(evaluateRaceUnlock('vampire', fullVampire).unlocked, true);
   assert.equal(evaluateRaceUnlock('void_wraith', fullVampire).unlocked, false);
+  assert.equal(evaluateRaceUnlock('eclipse_fiend', fullVampire).unlocked, false);
 
   // Sanitization clamps negatives and extreme absurd inputs
   const clamped = sanitizeRaceProgressSnapshot({
@@ -965,50 +974,114 @@ test('Race Progression separates 6 Starter Races from 6 Superior Races and evalu
   assert.equal(clamped.achievementsUnlocked, 200);
 });
 
-test('Class Progression locks advanced/Dulahan classes for normal users and grants unrestricted Admin bypass', async () => {
-  const { CLASSES } = await import('./subjects');
+test('Class Progression locks 18 progression classes across 5 difficulty tiers and grants unrestricted Admin bypass', async () => {
+  const { CLASSES, SUBJECTS } = await import('./subjects');
   const {
     STARTER_CLASS_IDS,
     UNLOCKABLE_CLASS_IDS,
     ADMIN_EXCLUSIVE_CLASS_IDS,
+    CLASS_UNLOCK_REQUIREMENTS,
     EMPTY_RACE_PROGRESS,
     evaluateClassUnlock,
     getUnlockedClassIds,
     getUnlockedRaceIds,
     mergeRaceProgressMax,
   } = await import('./raceProgression');
+  const { createInitialStats } = await import('./rules');
 
-  // Every ClassId in CLASSES is accounted for across the 3 tiers (10 + 8 + 1 = 19)
+  // Every ClassId in CLASSES is accounted for across the 3 tiers (10 + 18 + 1 = 29)
   const totalTierCount =
     STARTER_CLASS_IDS.length + UNLOCKABLE_CLASS_IDS.length + ADMIN_EXCLUSIVE_CLASS_IDS.length;
   assert.equal(totalTierCount, Object.keys(CLASSES).length);
   assert.equal(STARTER_CLASS_IDS.length, 10);
-  assert.equal(UNLOCKABLE_CLASS_IDS.length, 8);
+  assert.equal(UNLOCKABLE_CLASS_IDS.length, 18);
+  assert.equal(Object.keys(CLASSES).length, 29);
 
-  // Regular fresh user starts with only the 10 starter classes (Dulahan, Sky, God locked)
+  // Every unlockable class has non-empty requirements and higher tiers demand harder waves than Tier I
+  for (const cid of UNLOCKABLE_CLASS_IDS) {
+    const req = CLASS_UNLOCK_REQUIREMENTS[cid];
+    assert.ok(req && req.criteria.length >= 3, `Unlockable class ${cid} must define >= 3 criteria`);
+  }
+  const waveTarget = (cid: (typeof UNLOCKABLE_CLASS_IDS)[number]) =>
+    CLASS_UNLOCK_REQUIREMENTS[cid]!.criteria.find((c) => c.metric === 'bestWave')?.target ?? 0;
+  assert.ok(waveTarget('elementalist') < waveTarget('dulahan'));
+  assert.ok(waveTarget('dulahan') < waveTarget('astral_herald'));
+  assert.ok(waveTarget('astral_herald') < waveTarget('void_emperor'));
+
+  // Regular fresh user starts with only the 10 starter classes (progression & God locked)
   const starterUnlocked = getUnlockedClassIds(EMPTY_RACE_PROGRESS, false);
   assert.equal(starterUnlocked.length, 10);
   assert.equal(evaluateClassUnlock('wizard', EMPTY_RACE_PROGRESS, false).unlocked, true);
+  assert.equal(evaluateClassUnlock('hydromancer', EMPTY_RACE_PROGRESS, false).unlocked, false);
   assert.equal(evaluateClassUnlock('dulahan', EMPTY_RACE_PROGRESS, false).unlocked, false);
+  assert.equal(evaluateClassUnlock('void_emperor', EMPTY_RACE_PROGRESS, false).unlocked, false);
   assert.equal(evaluateClassUnlock('god_of_guardians', EMPTY_RACE_PROGRESS, false).unlocked, false);
 
-  // Achieving Dulahan milestones (wave 18, 8 bosses, 2 death waves) unlocks Dulahan for non-admin
-  const dulahanProgress = mergeRaceProgressMax(EMPTY_RACE_PROGRESS, {
-    bestWave: 18,
-    bossesSlain: 8,
+  // Wave 22 / 10 bosses no longer unlocks Dulahan (rebalanced to Wave 42, 20 bosses, 4 death waves + wave_40 achievement)
+  const oldDulahanProgress = mergeRaceProgressMax(EMPTY_RACE_PROGRESS, {
+    bestWave: 22,
+    bossesSlain: 10,
     deathWavesSurvived: 2,
   });
-  assert.equal(evaluateClassUnlock('dulahan', dulahanProgress, false).unlocked, true);
-  assert.equal(evaluateClassUnlock('god_of_guardians', dulahanProgress, false).unlocked, false);
+  assert.equal(evaluateClassUnlock('dulahan', oldDulahanProgress, false, ['wave_40']).unlocked, false);
 
-  // Verified Admin receives unrestricted access to ALL 19 classes and ALL 12 races individually
+  // Achieving metrics alone without required achievement still keeps Dulahan locked
+  const dulahanProgress = mergeRaceProgressMax(EMPTY_RACE_PROGRESS, {
+    bestWave: 42,
+    bossesSlain: 20,
+    deathWavesSurvived: 4,
+  });
+  assert.equal(evaluateClassUnlock('dulahan', dulahanProgress, false, []).unlocked, false);
+  assert.equal(evaluateClassUnlock('dulahan', dulahanProgress, false, ['wave_40']).unlocked, true);
+  assert.equal(evaluateClassUnlock('void_emperor', dulahanProgress, false, ['wave_40']).unlocked, false);
+  assert.equal(evaluateClassUnlock('god_of_guardians', dulahanProgress, false, ['wave_40']).unlocked, false);
+
+  // Verify expanded 39-achievement catalog & infinite apex waves (>= 60)
+  const { ACHIEVEMENTS } = await import('./achievements');
+  assert.equal(ACHIEVEMENTS.length, 39);
+  assert.ok(waveTarget('void_emperor') >= 65);
+  assert.ok(waveTarget('astral_herald') >= 50);
+
+  // Verified Admin receives unrestricted access to ALL 29 classes and ALL 22 races individually
   const adminClasses = getUnlockedClassIds(EMPTY_RACE_PROGRESS, true);
   const adminRaces = getUnlockedRaceIds(EMPTY_RACE_PROGRESS, true);
-  assert.equal(adminClasses.length, 19);
-  assert.equal(adminRaces.length, 12);
+  assert.equal(adminClasses.length, 29);
+  assert.equal(adminRaces.length, 22);
   assert.equal(evaluateClassUnlock('dulahan', EMPTY_RACE_PROGRESS, true).unlocked, true);
   assert.equal(evaluateClassUnlock('dulahan', EMPTY_RACE_PROGRESS, true).unlockedByProgress, false);
+  assert.equal(evaluateClassUnlock('void_emperor', EMPTY_RACE_PROGRESS, true).unlocked, true);
   assert.equal(evaluateClassUnlock('god_of_guardians', EMPTY_RACE_PROGRESS, true).unlocked, true);
+
+  // Every ClassId and SubjectId yields finite, positive base stats
+  for (const sid of Object.keys(SUBJECTS) as Array<keyof typeof SUBJECTS>) {
+    for (const cid of Object.keys(CLASSES) as Array<keyof typeof CLASSES>) {
+      const s = createInitialStats(sid, cid);
+      assert.ok(Number.isFinite(s.maxHp) && s.maxHp > 0);
+      assert.ok(Number.isFinite(s.attack) && s.attack > 0);
+    }
+  }
+});
+
+test('Bestiary & Waves include all 15 Monster Races and 24 Enemy Archetypes with spawn weights', async () => {
+  const { RACE_DEFINITIONS, ENEMY_TYPE_CODEX, ARCHETYPE_DEFAULT_RACE } = await import('./bestiary');
+  const { getWaveDifficultyProfile } = await import('./waves');
+  const { getEnemyXpReward } = await import('./rules');
+
+  assert.equal(Object.keys(RACE_DEFINITIONS).length, 15);
+  assert.equal(Object.keys(ENEMY_TYPE_CODEX).length, 24);
+
+  for (const newRace of ['plagueborn', 'abyssal_flora', 'shadow_kin', 'molten_forged', 'eldritch'] as const) {
+    assert.ok(RACE_DEFINITIONS[newRace], `Missing monster race ${newRace}`);
+  }
+
+  const profileW14 = getWaveDifficultyProfile(14);
+  const codexById = new Map(ENEMY_TYPE_CODEX.map((e) => [e.id, e]));
+  for (const arch of ['blight_hound', 'thorn_stalker', 'dread_sentinel', 'umbral_reaver', 'slag_titan', 'void_eye'] as const) {
+    assert.ok(codexById.get(arch), `Missing codex entry for ${arch}`);
+    assert.ok(RACE_DEFINITIONS[ARCHETYPE_DEFAULT_RACE[arch]], `Invalid race mapping for ${arch}`);
+    assert.ok(profileW14.archetypePool.includes(arch), `Archetype ${arch} must spawn by Wave 14`);
+    assert.ok(getEnemyXpReward(arch, 'normal', 14) >= 1);
+  }
 });
 
 test('Arenas Rebalance: Basalt Ruins stays 1.0 baseline while Foundry & Grove scale difficulty cleanly', async () => {

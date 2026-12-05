@@ -53,7 +53,15 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
     animId = requestAnimationFrame(pollGamepad);
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement
+      ) {
+        return;
+      }
       if (e.key === 'Escape' || e.key === 'b' || e.key === 'B') {
+        e.stopPropagation();
         onClose();
       }
     };
@@ -116,7 +124,7 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
       subtitle={`${baseSpellList.length} Magias Base · ${FUSION_RECIPES.length} Fusões Cataclísmicas · Bestiário & Baús`}
       icon={<PixelGrimoireIcon className="w-6 h-6" />}
       onClose={onClose}
-      closeLabel="Close Encyclopedia"
+      closeLabel="Fechar Grimório"
       maxWidthClass="max-w-5xl"
     >
       <GrimoireTabNav<CodexTab>
@@ -712,10 +720,10 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
 
             <div className="instrument-bar p-3.5 border-l-4 border-l-[#4e9a67]">
               <h4 className="font-pixel-ui text-sm font-bold text-[#7ac78f] mb-1.5">
-                {BOSS_ORDER_BY_TIER.length} Chefes (Incl. 6 ULTRA HARD), 10 Raças &amp; Eventos da Morte
+                {BOSS_ORDER_BY_TIER.length} Chefes (Incl. 6 ULTRA HARD), {Object.keys(RACE_DEFINITIONS).length} Raças &amp; Eventos da Morte
               </h4>
               <p className="text-[#c4b59e]">
-                São {BOSS_ORDER_BY_TIER.length} Chefes organizados por Rank e Classe de Poder (Tier I a X), incluindo 6 Soberanos ULTRA HARD nas ondas 15, 20, 22, 25, 27 e 30+, encontros Duplos a partir da Onda 22 e 10 Raças distintas. Eventos da Morte nunca coincidem com ondas de Chefe.
+                São {BOSS_ORDER_BY_TIER.length} Chefes organizados por Rank e Classe de Poder (Tier I a X), incluindo 6 Soberanos ULTRA HARD nas ondas 15, 20, 22, 25, 27 e 30+, encontros Duplos a partir da Onda 22 e {Object.keys(RACE_DEFINITIONS).length} Raças distintas. Eventos da Morte nunca coincidem com ondas de Chefe.
               </p>
             </div>
 
@@ -764,7 +772,7 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
 
             <div className="p-3.5 bg-[#120d0a] border-2 border-[#4d3b2d]">
               <h4 className="font-pixel-ui text-sm font-bold text-[#f3d078] mb-2.5">
-                Bestiário: As 10 Raças do Abismo
+                Bestiário: As {Object.keys(RACE_DEFINITIONS).length} Raças do Abismo
               </h4>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {Object.values(RACE_DEFINITIONS).map((race) => (

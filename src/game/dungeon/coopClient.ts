@@ -162,6 +162,7 @@ export class DungeonCanvasController {
   private boundPointerMove: (e: PointerEvent) => void;
   private boundPointerDown: (e: PointerEvent) => void;
   private boundPointerUp: () => void;
+  private boundBlur: () => void;
   private boundResize: () => void;
 
   constructor(
@@ -218,6 +219,11 @@ export class DungeonCanvasController {
       this.mouseDown = false;
     };
 
+    this.boundBlur = () => {
+      this.keysDown.clear();
+      this.mouseDown = false;
+    };
+
     this.boundResize = () => {
       this.canvas.width = window.innerWidth;
       this.canvas.height = window.innerHeight;
@@ -225,6 +231,7 @@ export class DungeonCanvasController {
 
     window.addEventListener('keydown', this.boundKeyDown);
     window.addEventListener('keyup', this.boundKeyUp);
+    window.addEventListener('blur', this.boundBlur);
     this.canvas.addEventListener('pointermove', this.boundPointerMove);
     this.canvas.addEventListener('pointerdown', this.boundPointerDown);
     window.addEventListener('pointerup', this.boundPointerUp);
@@ -420,9 +427,12 @@ export class DungeonCanvasController {
     this.rafId = null;
     window.removeEventListener('keydown', this.boundKeyDown);
     window.removeEventListener('keyup', this.boundKeyUp);
+    window.removeEventListener('blur', this.boundBlur);
     this.canvas.removeEventListener('pointermove', this.boundPointerMove);
     this.canvas.removeEventListener('pointerdown', this.boundPointerDown);
     window.removeEventListener('pointerup', this.boundPointerUp);
     window.removeEventListener('resize', this.boundResize);
+    this.keysDown.clear();
+    this.mouseDown = false;
   }
 }

@@ -22,7 +22,17 @@ interface VesselPaletteConfig {
     | 'halo'
     | 'void_mask'
     | 'frost_crown'
-    | 'gear_helm';
+    | 'gear_helm'
+    | 'dragon_horns'
+    | 'shadow_elf'
+    | 'oni_mask'
+    | 'star_crown'
+    | 'plague_beak'
+    | 'valkyrie_wing'
+    | 'necro_crown'
+    | 'titan_helm'
+    | 'crimson_veil'
+    | 'eclipse_halo';
   eyeColor: string;
 }
 
@@ -45,6 +55,17 @@ const CLASS_PALETTES: Record<ClassId, ClassPaletteConfig> = {
   riftwalker: { robeDark: '#211133', robeLight: '#3c1e5c', trim: '#c084fc', accent: '#a855f7', staff: '#f3e8ff' },
   sky: { robeDark: '#132a3b', robeLight: '#224b69', trim: '#e0f2fe', accent: '#7dd3fc', staff: '#ffffff' },
   dulahan: { robeDark: '#1c1017', robeLight: '#451424', trim: '#94a3b8', accent: '#e11d48', staff: '#fda4af' },
+  // 10 New Expansion Classes
+  hydromancer: { robeDark: '#0b2533', robeLight: '#164e63', trim: '#67e8f9', accent: '#06b6d4', staff: '#cffafe' },
+  frostweaver: { robeDark: '#112236', robeLight: '#1e3a5f', trim: '#e0f2fe', accent: '#67e8f9', staff: '#ffffff' },
+  tempest_caller: { robeDark: '#142038', robeLight: '#233a66', trim: '#fde047', accent: '#38bdf8', staff: '#bae6fd' },
+  inquisitor: { robeDark: '#2e1d0f', robeLight: '#593617', trim: '#fef08a', accent: '#f59e0b', staff: '#fffbeb' },
+  plague_doctor: { robeDark: '#162411', robeLight: '#29421d', trim: '#bef264', accent: '#84cc16', staff: '#d9f99d' },
+  blood_mage: { robeDark: '#2e0811', robeLight: '#5c1022', trim: '#fda4af', accent: '#e11d48', staff: '#ffe4e6' },
+  spellblade: { robeDark: '#14223b', robeLight: '#264170', trim: '#cbd5e1', accent: '#60a5fa', staff: '#e2e8f0' },
+  gravity_lord: { robeDark: '#1d1030', robeLight: '#3a1f61', trim: '#e879f9', accent: '#a855f7', staff: '#f5d0fe' },
+  astral_herald: { robeDark: '#2b122b', robeLight: '#521f52', trim: '#fde68a', accent: '#f472b6', staff: '#fdf2f8' },
+  void_emperor: { robeDark: '#120821', robeLight: '#29114a', trim: '#f3d078', accent: '#c084fc', staff: '#ffffff' },
   god_of_guardians: { robeDark: '#3d2d10', robeLight: '#73551c', trim: '#fff8eb', accent: '#f3d078', staff: '#ffffff' },
 };
 
@@ -61,6 +82,17 @@ const VESSEL_CONFIGS: Record<SubjectId, VesselPaletteConfig> = {
   void_wraith: { headType: 'void_mask', eyeColor: '#c084fc' },
   frost_revenant: { headType: 'frost_crown', eyeColor: '#7dd3fc' },
   clockwork_automaton: { headType: 'gear_helm', eyeColor: '#fde047' },
+  // 10 New Expansion Races
+  draconian: { headType: 'dragon_horns', eyeColor: '#fde047' },
+  shadow_elf: { headType: 'shadow_elf', eyeColor: '#c084fc' },
+  abyssal_oni: { headType: 'oni_mask', eyeColor: '#fef08a' },
+  starborn: { headType: 'star_crown', eyeColor: '#ffffff' },
+  plague_bearer: { headType: 'plague_beak', eyeColor: '#bef264' },
+  iron_valkyrie: { headType: 'valkyrie_wing', eyeColor: '#38bdf8' },
+  necrolord: { headType: 'necro_crown', eyeColor: '#6ee7b7' },
+  storm_titan: { headType: 'titan_helm', eyeColor: '#38bdf8' },
+  flesh_weaver: { headType: 'crimson_veil', eyeColor: '#fff1f2' },
+  eclipse_fiend: { headType: 'eclipse_halo', eyeColor: '#ff5c6c' },
 };
 
 const HEAD_MATRICES: Record<VesselPaletteConfig['headType'], string[]> = {
@@ -136,6 +168,66 @@ const HEAD_MATRICES: Record<VesselPaletteConfig['headType'], string[]> = {
     '..GKEEEEKG..',
     '..KGGGGGGK..',
   ],
+  dragon_horns: [
+    '.O........O.',
+    'OOKOOOOOOKOO',
+    '..KOBBBBOK..',
+    '..KOKEEKKK..',
+  ],
+  shadow_elf: [
+    '...PPPPPP...',
+    'PKKKDDDDKKKP',
+    '..KDBBBBDK..',
+    '..KDKEEKKK..',
+  ],
+  oni_mask: [
+    '.H..RRRR..H.',
+    '.HKRRRRRRKH.',
+    '..KRKEEKPK..',
+    '..KHHKKHHK..',
+  ],
+  star_crown: [
+    '..W.W..W.W..',
+    '..KPPPPPPK..',
+    '..KPKEEKPK..',
+    '..KDBBBBDK..',
+  ],
+  plague_beak: [
+    '....KKKK....',
+    '...KVVVVKK..',
+    '..KVKEEKHH..',
+    '...KVKKHH...',
+  ],
+  valkyrie_wing: [
+    '.W........W.',
+    'WWKRRRRRRKWW',
+    '..KRKEEEKR..',
+    '..KRRRRRRK..',
+  ],
+  necro_crown: [
+    '..V.V..V.V..',
+    '..KVDDDDVK..',
+    '..KDKEEKDK..',
+    '..KHHKKHHK..',
+  ],
+  titan_helm: [
+    '..I.GGGG.I..',
+    '.IGRRRRRRGI.',
+    '..KRKEEEKR..',
+    '..KGGGGGGK..',
+  ],
+  crimson_veil: [
+    '....OOOO....',
+    '..KOOOOOOK..',
+    '..KOKEEKOK..',
+    '..KDDDDDDK..',
+  ],
+  eclipse_halo: [
+    '..GGGGGGGG..',
+    '.G.KKKKKK.G.',
+    '..KKKEEKPK..',
+    '...KGGGGK...',
+  ],
 };
 
 // 4-frame walk & cast animation matrices (12x8 body)
@@ -187,113 +279,120 @@ const BODY_FRAMES: string[][] = [
  * Uses SpriteBaker to pre-bake crisp outlined sprites for every Vessel + Class combination.
  */
 export class PlayerSpriteManager {
-  private framesMap = new Map<string, HTMLCanvasElement[]>();
-  private flashMap = new Map<string, HTMLCanvasElement[]>();
+  private static sharedFramesMap = new Map<string, HTMLCanvasElement[]>();
+  private static sharedFlashMap = new Map<string, HTMLCanvasElement[]>();
   private readonly PIXEL_SCALE = 3;
 
   constructor() {
-    this.bakeAllPlayerSheets();
+    // Only pre-bake the default starter character (< 1ms) so startup never blocks the main thread.
+    // All other Vessel + Class + Berserk combinations are baked lazily on demand and cached globally.
+    this.ensureSheet('human', 'wizard', false);
   }
 
   private getKey(subject: SubjectId, charClass: ClassId, berserk: boolean): string {
     return `${subject}_${charClass}_${berserk ? 'berserk' : 'normal'}`;
   }
 
-  private bakeAllPlayerSheets(): void {
-    const subjects: SubjectId[] = Object.keys(VESSEL_CONFIGS) as SubjectId[];
-    const classes: ClassId[] = Object.keys(CLASS_PALETTES) as ClassId[];
-    const states = [false, true];
+  private ensureSheet(subject: SubjectId, charClass: ClassId, berserk: boolean): void {
+    const key = this.getKey(subject, charClass, berserk);
+    if (PlayerSpriteManager.sharedFramesMap.has(key)) return;
 
-    for (const subject of subjects) {
-      for (const charClass of classes) {
-        for (const berserk of states) {
-          const key = this.getKey(subject, charClass, berserk);
-          const cls = CLASS_PALETTES[charClass] || CLASS_PALETTES.wizard;
-          const vsl = VESSEL_CONFIGS[subject] || VESSEL_CONFIGS.human;
+    const cls = CLASS_PALETTES[charClass] || CLASS_PALETTES.wizard;
+    const vsl = VESSEL_CONFIGS[subject] || VESSEL_CONFIGS.human;
 
-          const palette: Record<string, string> = {
-            K: '#090705',
-            D: berserk ? '#4a120f' : cls.robeDark,
-            B: berserk ? '#8f2622' : cls.robeLight,
-            T: berserk ? '#f3d078' : cls.trim,
-            S: berserk ? '#fff5e4' : cls.staff,
-            E: berserk ? '#fff5e4' : vsl.eyeColor,
-            H: '#d6cbb8',
-            G: '#c89d54',
-            O: '#c95b1e',
-            V: '#4a7a44',
-            W: '#fff5e4',
-            I: '#7dd3fc',
-            R: '#78716c',
-            P: '#7e22ce',
-          };
+    const palette: Record<string, string> = {
+      K: '#090705',
+      D: berserk ? '#4a120f' : cls.robeDark,
+      B: berserk ? '#8f2622' : cls.robeLight,
+      T: berserk ? '#f3d078' : cls.trim,
+      S: berserk ? '#fff5e4' : cls.staff,
+      E: berserk ? '#fff5e4' : vsl.eyeColor,
+      H: '#d6cbb8',
+      G: '#c89d54',
+      O: '#c95b1e',
+      V: '#4a7a44',
+      W: '#fff5e4',
+      I: '#7dd3fc',
+      R: '#78716c',
+      P: '#7e22ce',
+    };
 
-          const head = HEAD_MATRICES[vsl.headType];
-          const bakedFrames = BODY_FRAMES.map((body, idx) => {
-            if (charClass === 'dulahan') {
-              const flameShift = idx % 2 === 0;
-              const headlessTop = flameShift
-                ? [
-                    '............',
-                    '.....SS.....',
-                    '....SEES....',
-                    '...TKKKKT...',
-                  ]
-                : [
-                    '.....S......',
-                    '....SEES....',
-                    '....SSSS....',
-                    '...TKKKKT...',
-                  ];
-              const lanternArmRow4 = idx % 2 === 0 ? 'K.KDBBBBDK.S' : '..KDBBBBDKSS';
-              const lanternArmRow5 = idx % 2 === 0 ? 'E.KDDDDDDK..' : '..KDDDDDDKKE';
-              const lanternArmRow6 = idx % 2 === 0 ? 'K.KDBBBBDK..' : '..KDBBBBDKEK';
-              const dulahanMatrix = [
-                ...headlessTop,
-                'TTKDBBBBDKTT',
-                lanternArmRow4,
-                lanternArmRow5,
-                lanternArmRow6,
-                '..KDBBBBDK..',
-                '.KDDDDDDDDK.',
-                body[6],
-                body[7],
-              ];
-              return SpriteBaker.bake(dulahanMatrix, palette, this.PIXEL_SCALE, '#090705');
-            }
-            const frameMatrix = [...head, ...body].map((r) => r);
-            // Celestial wing motifs for Angel, Sky, God of Guardians, or Seraphic Vessel
-            if (
-              charClass === 'angel' ||
-              charClass === 'sky' ||
-              charClass === 'god_of_guardians' ||
-              subject === 'seraph_vessel'
-            ) {
-              const wingChar = charClass === 'god_of_guardians' ? 'G' : 'W';
-              frameMatrix[4] = wingChar + frameMatrix[4].slice(1, 11) + wingChar;
-              frameMatrix[5] = wingChar + frameMatrix[5].slice(1, 11) + wingChar;
-              if (charClass === 'god_of_guardians') {
-                frameMatrix[0] = '..G.GGGG.G..';
-              }
-            } else if (subject === 'scholar' && idx % 2 === 1) {
-              frameMatrix[4] = frameMatrix[4].slice(0, 11) + 'G';
-              frameMatrix[5] = frameMatrix[5].slice(0, 11) + 'S';
-            } else if (subject === 'vampire') {
-              frameMatrix[4] = 'O' + frameMatrix[4].slice(1, 11) + 'O';
-            } else if (subject === 'clockwork_automaton' && idx % 2 === 0) {
-              frameMatrix[6] = 'G' + frameMatrix[6].slice(1, 11) + 'G';
-            } else if ((charClass === 'astronomer' || charClass === 'bishop') && idx % 2 === 0) {
-              frameMatrix[0] = 'G' + frameMatrix[0].slice(1);
-            }
-            return SpriteBaker.bake(frameMatrix, palette, this.PIXEL_SCALE, '#090705');
-          });
-
-          const bakedFlashes = bakedFrames.map((f) => SpriteBaker.bakeHitFlash(f, '#fff5e4'));
-          this.framesMap.set(key, bakedFrames);
-          this.flashMap.set(key, bakedFlashes);
-        }
+    const head = HEAD_MATRICES[vsl.headType];
+    const bakedFrames = BODY_FRAMES.map((body, idx) => {
+      if (charClass === 'dulahan') {
+        const flameShift = idx % 2 === 0;
+        const headlessTop = flameShift
+          ? [
+              '............',
+              '.....SS.....',
+              '....SEES....',
+              '...TKKKKT...',
+            ]
+          : [
+              '.....S......',
+              '....SEES....',
+              '....SSSS....',
+              '...TKKKKT...',
+            ];
+        const lanternArmRow4 = idx % 2 === 0 ? 'K.KDBBBBDK.S' : '..KDBBBBDKSS';
+        const lanternArmRow5 = idx % 2 === 0 ? 'E.KDDDDDDK..' : '..KDDDDDDKKE';
+        const lanternArmRow6 = idx % 2 === 0 ? 'K.KDBBBBDK..' : '..KDBBBBDKEK';
+        const dulahanMatrix = [
+          ...headlessTop,
+          'TTKDBBBBDKTT',
+          lanternArmRow4,
+          lanternArmRow5,
+          lanternArmRow6,
+          '..KDBBBBDK..',
+          '.KDDDDDDDDK.',
+          body[6],
+          body[7],
+        ];
+        return SpriteBaker.bake(dulahanMatrix, palette, this.PIXEL_SCALE, '#090705');
       }
-    }
+      const frameMatrix = [...head, ...body].map((r) => r);
+      // Celestial wing motifs for Angel, Sky, God of Guardians, or Seraphic Vessel
+      if (
+        charClass === 'angel' ||
+        charClass === 'sky' ||
+        charClass === 'god_of_guardians' ||
+        charClass === 'astral_herald' ||
+        subject === 'seraph_vessel' ||
+        subject === 'iron_valkyrie'
+      ) {
+        const wingChar =
+          charClass === 'god_of_guardians' || charClass === 'astral_herald'
+            ? 'G'
+            : subject === 'iron_valkyrie'
+            ? 'R'
+            : 'W';
+        frameMatrix[4] = wingChar + frameMatrix[4].slice(1, 11) + wingChar;
+        frameMatrix[5] = wingChar + frameMatrix[5].slice(1, 11) + wingChar;
+        if (charClass === 'god_of_guardians') {
+          frameMatrix[0] = '..G.GGGG.G..';
+        }
+      } else if (subject === 'scholar' && idx % 2 === 1) {
+        frameMatrix[4] = frameMatrix[4].slice(0, 11) + 'G';
+        frameMatrix[5] = frameMatrix[5].slice(0, 11) + 'S';
+      } else if (subject === 'vampire' || subject === 'flesh_weaver') {
+        frameMatrix[4] = 'O' + frameMatrix[4].slice(1, 11) + 'O';
+      } else if (subject === 'clockwork_automaton' && idx % 2 === 0) {
+        frameMatrix[6] = 'G' + frameMatrix[6].slice(1, 11) + 'G';
+      } else if (
+        (charClass === 'astronomer' ||
+          charClass === 'bishop' ||
+          charClass === 'void_emperor' ||
+          charClass === 'inquisitor') &&
+        idx % 2 === 0
+      ) {
+        frameMatrix[0] = 'G' + frameMatrix[0].slice(1);
+      }
+      return SpriteBaker.bake(frameMatrix, palette, this.PIXEL_SCALE, '#090705');
+    });
+
+    const bakedFlashes = bakedFrames.map((f) => SpriteBaker.bakeHitFlash(f, '#fff5e4'));
+    PlayerSpriteManager.sharedFramesMap.set(key, bakedFrames);
+    PlayerSpriteManager.sharedFlashMap.set(key, bakedFlashes);
   }
 
   public getFrameCanvas(
@@ -303,10 +402,13 @@ export class PlayerSpriteManager {
     frame: number,
     isHit: boolean = false
   ): HTMLCanvasElement | undefined {
+    this.ensureSheet(subject, charClass, berserk);
     const key = this.getKey(subject, charClass, berserk);
     const list = isHit
-      ? this.flashMap.get(key) || this.flashMap.get(this.getKey('human', 'wizard', false))
-      : this.framesMap.get(key) || this.framesMap.get(this.getKey('human', 'wizard', false));
+      ? PlayerSpriteManager.sharedFlashMap.get(key) ||
+        PlayerSpriteManager.sharedFlashMap.get(this.getKey('human', 'wizard', false))
+      : PlayerSpriteManager.sharedFramesMap.get(key) ||
+        PlayerSpriteManager.sharedFramesMap.get(this.getKey('human', 'wizard', false));
     if (!list || list.length === 0) return undefined;
     return list[Math.abs(frame) % list.length];
   }

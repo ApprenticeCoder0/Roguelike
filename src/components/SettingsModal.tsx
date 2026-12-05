@@ -78,11 +78,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <GrimoireFolio
-      title="Tome of Options"
+      title="Tomo de Opções"
       subtitle="Calibração de Áudio, Combate, HUD e Atalhos"
       icon={<PixelGearIcon className="w-6 h-6" />}
       onClose={onClose}
-      closeLabel="Close Settings"
+      closeLabel="Fechar Opções"
       maxWidthClass="max-w-xl"
     >
       <GrimoireTabNav<SettingsTab>

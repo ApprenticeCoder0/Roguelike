@@ -26,6 +26,62 @@
       },
       "required": ["uid", "bestWave", "totalKills", "achievementsUnlocked", "updatedAt"]
     },
+    "UserRaceProgression": {
+      "title": "UserRaceProgression",
+      "description": "Server-validated-by-rules PII-free progression metrics used to derive superior race and class unlocks.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bestWave": {
+          "type": "number"
+        },
+        "totalKills": {
+          "type": "number"
+        },
+        "bossesSlain": {
+          "type": "number"
+        },
+        "bestSurvivalSeconds": {
+          "type": "number"
+        },
+        "fusionsForged": {
+          "type": "number"
+        },
+        "totalChests": {
+          "type": "number"
+        },
+        "deathWavesSurvived": {
+          "type": "number"
+        },
+        "achievementsUnlocked": {
+          "type": "number"
+        },
+        "dungeonClears": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "bestWave",
+        "totalKills",
+        "bossesSlain",
+        "bestSurvivalSeconds",
+        "fusionsForged",
+        "totalChests",
+        "deathWavesSurvived",
+        "achievementsUnlocked",
+        "dungeonClears",
+        "updatedAt"
+      ]
+    },
     "AdminRole": {
       "title": "AdminRole",
       "description": "Server/Console-managed administrator registry granting verified evolution privileges.",
@@ -77,18 +133,260 @@
         "matchesCount": {
           "type": "number"
         },
+        "hasMatchDetails": {
+          "type": "boolean"
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time"
         }
       },
       "required": ["uid", "tag", "displayName", "monstersSlain", "totalDamageDealt", "bestWave", "matchesCount", "updatedAt"]
+    },
+    "FeaturedRunRecord": {
+      "title": "FeaturedRunRecord",
+      "description": "Public PII-free build and combat summary stored under a leaderboard entry for Global Ranking profile inspection.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["monstersSlain", "totalDamageDealt", "bestWave", "latest"]
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["infinite", "dungeon"]
+        },
+        "characterClass": {
+          "type": "string",
+          "maxLength": 48
+        },
+        "subject": {
+          "type": "string",
+          "maxLength": 48
+        },
+        "waveReached": {
+          "type": "number"
+        },
+        "durationSeconds": {
+          "type": "number"
+        },
+        "monstersSlain": {
+          "type": "number"
+        },
+        "totalDamageDealt": {
+          "type": "number"
+        },
+        "avgDps": {
+          "type": "number"
+        },
+        "bossesSlain": {
+          "type": "number"
+        },
+        "highestHit": {
+          "type": "number"
+        },
+        "levelReached": {
+          "type": "number"
+        },
+        "chestsOpened": {
+          "type": "number"
+        },
+        "deathWavesSurvived": {
+          "type": "number"
+        },
+        "activeSpells": {
+          "type": "array"
+        },
+        "fusedSpells": {
+          "type": "array"
+        },
+        "items": {
+          "type": "array"
+        },
+        "activePassives": {
+          "type": "array"
+        },
+        "activeSkill": {
+          "type": "object"
+        },
+        "recordedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "category",
+        "mode",
+        "characterClass",
+        "subject",
+        "waveReached",
+        "durationSeconds",
+        "monstersSlain",
+        "totalDamageDealt",
+        "avgDps",
+        "bossesSlain",
+        "highestHit",
+        "levelReached",
+        "chestsOpened",
+        "deathWavesSurvived",
+        "activeSpells",
+        "fusedSpells",
+        "items",
+        "activePassives",
+        "recordedAt"
+      ]
+    },
+    "ServerStatusConfig": {
+      "title": "ServerStatusConfig",
+      "description": "Public operational banner status configurable exclusively by verified administrators.",
+      "type": "object",
+      "properties": {
+        "updating": {
+          "type": "boolean"
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["updating", "message", "updatedAt"]
+    },
+    "UserAchievements": {
+      "title": "UserAchievements",
+      "description": "Cloud-synced individual achievements, lifetime metrics, and starting shard bonuses bound to a verified Google account.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "version": {
+          "type": "number"
+        },
+        "metrics": {
+          "type": "object",
+          "properties": {
+            "total_kills": { "type": "number" },
+            "total_chests": { "type": "number" },
+            "best_wave": { "type": "number" },
+            "best_survival_seconds": { "type": "number" },
+            "bosses_slain": { "type": "number" },
+            "death_waves_survived": { "type": "number" },
+            "divine_chests_opened": { "type": "number" },
+            "black_market_trades": { "type": "number" },
+            "spirits_contracted": { "type": "number" },
+            "undead_raised": { "type": "number" },
+            "berserker_triggers": { "type": "number" },
+            "fusions_forged": { "type": "number" },
+            "ember_wyrm_slain": { "type": "number" }
+          },
+          "required": [
+            "total_kills",
+            "total_chests",
+            "best_wave",
+            "best_survival_seconds",
+            "bosses_slain",
+            "death_waves_survived",
+            "divine_chests_opened",
+            "black_market_trades",
+            "spirits_contracted",
+            "undead_raised",
+            "berserker_triggers",
+            "fusions_forged",
+            "ember_wyrm_slain"
+          ]
+        },
+        "unlockedIds": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "version", "metrics", "unlockedIds", "updatedAt"]
+    },
+    "UserDungeonSave": {
+      "title": "UserDungeonSave",
+      "description": "Cloud-synced Solo Dungeon expedition progress, cleared regions, relics, bosses, and discovered evolutions.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "version": {
+          "type": "number"
+        },
+        "expeditionsCompleted": { "type": "number" },
+        "expeditionsAttempted": { "type": "number" },
+        "regionsCleared": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "discoveredEvolutions": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "discoveredRelics": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "bossesDefeated": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "bestSoloScore": { "type": "number" },
+        "bestCoopScore": { "type": "number" },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "version",
+        "expeditionsCompleted",
+        "expeditionsAttempted",
+        "regionsCleared",
+        "discoveredEvolutions",
+        "discoveredRelics",
+        "bossesDefeated",
+        "bestSoloScore",
+        "bestCoopScore",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProgress" },
       "description": "PII-free progression stats owned exclusively by the authenticated user."
+    },
+    "/progression/{userId}": {
+      "schema": { "$ref": "#/entities/UserRaceProgression" },
+      "description": "PII-free monotonic progression counters owned exclusively by verified non-anonymous accounts."
+    },
+    "/userAchievements/{userId}": {
+      "schema": { "$ref": "#/entities/UserAchievements" },
+      "description": "Owner-only monotonic achievement unlocks and lifetime counters bound to verified Google accounts."
+    },
+    "/userDungeonSaves/{userId}": {
+      "schema": { "$ref": "#/entities/UserDungeonSave" },
+      "description": "Owner-only monotonic Dungeon expedition save bound to verified Google accounts."
     },
     "/admins/{userId}": {
       "schema": { "$ref": "#/entities/AdminRole" },
@@ -97,6 +395,14 @@
     "/leaderboard/{userId}": {
       "schema": { "$ref": "#/entities/LeaderboardEntry" },
       "description": "Publicly readable PII-free Global Ranking entry writable only by matching non-anonymous verified users."
+    },
+    "/leaderboard/{userId}/runs/{runKey}": {
+      "schema": { "$ref": "#/entities/FeaturedRunRecord" },
+      "description": "Publicly readable PII-free featured match build snapshots belonging to a registered leaderboard entry."
+    },
+    "/appConfig/{configId}": {
+      "schema": { "$ref": "#/entities/ServerStatusConfig" },
+      "description": "Public operational banner document at /appConfig/status editable strictly by verified admins."
     }
   }
 }

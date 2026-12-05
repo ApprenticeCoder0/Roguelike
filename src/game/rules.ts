@@ -57,8 +57,25 @@ export function getEnemyXpReward(
   if (tier === 'boss') return Math.round(45 + Math.min(40, wave * 2.5));
   if (tier === 'elite') return 14;
   if (tier === 'miniboss' || type === 'goliath') return 7;
-  if (type === 'bulwark' || type === 'summoner' || type === 'soul_drainer') return 3;
-  if (type === 'artillery' || type === 'plague_carrier' || type === 'rift_hunter') return 2;
+  if (
+    type === 'bulwark' ||
+    type === 'summoner' ||
+    type === 'soul_drainer' ||
+    type === 'slag_titan' ||
+    type === 'dread_sentinel'
+  ) {
+    return 3;
+  }
+  if (
+    type === 'artillery' ||
+    type === 'plague_carrier' ||
+    type === 'rift_hunter' ||
+    type === 'thorn_stalker' ||
+    type === 'umbral_reaver' ||
+    type === 'void_eye'
+  ) {
+    return 2;
+  }
   return 1;
 }
 

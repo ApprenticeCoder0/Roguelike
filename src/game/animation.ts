@@ -41,6 +41,13 @@ export const ENEMY_ANIM_CONFIG: Record<string, EnemyAnimationData> = {
   blood_thrall: { walkFrames: 4, deathFrames: 4, frameDuration: 0.13 },
   star_wraith: { walkFrames: 4, deathFrames: 4, frameDuration: 0.14 },
   chrono_gear: { walkFrames: 4, deathFrames: 4, frameDuration: 0.16 },
+  // 6 New Monster Race Archetypes
+  blight_hound: { walkFrames: 4, deathFrames: 4, frameDuration: 0.12 },
+  thorn_stalker: { walkFrames: 4, deathFrames: 4, frameDuration: 0.15 },
+  umbral_reaver: { walkFrames: 4, deathFrames: 4, frameDuration: 0.12 },
+  slag_titan: { walkFrames: 4, deathFrames: 4, frameDuration: 0.19 },
+  void_eye: { walkFrames: 4, deathFrames: 4, frameDuration: 0.15 },
+  dread_sentinel: { walkFrames: 4, deathFrames: 4, frameDuration: 0.16 },
   // 16 Bosses (6 existing + 10 Mirror HTML 5-frame)
   boss: { walkFrames: 4, deathFrames: 5, frameDuration: 0.18 },
   iron_colossus: { walkFrames: 4, deathFrames: 5, frameDuration: 0.20 },
@@ -185,6 +192,42 @@ const ENEMY_MATRICES: Record<string, string[][]> = {
     ['..G.G..G.G..', '.GDDDDDDDDG.', 'GDMGGGGGGMDG', 'GDMPEEEEPDMG', 'GDMMMMMMMMDG', '.GDDDDDDDDG.', '..GDDDDDDG..', '..DD....DD..'],
     ['...GG..GG...', '.GDDDDDDDDG.', 'GDMGGGGGGMDG', 'GDMPEEEEPDMG', 'GDMMMMMMMMDG', '.GDDDDDDDDG.', '..GDDDDDDG..', '.DD......DD.'],
   ],
+  blight_hound: [
+    ['..D......D..', '.DLLLLLLLLD.', 'DMMPEEEEMMMD', 'DMMFFFFFFMMD', '.DDDDDDDDDD.', '.D.DD..DD.D.', 'D..........D'],
+    ['...D....D...', '.DLLLLLLLLD.', 'DMMPEEEEMMMD', 'DMMFFFFFFMMD', '.DDDDDDDDDD.', '..DD....DD..', '..D......D..'],
+    ['..D......D..', '.DLLLLLLLLD.', 'DMMPEEEEMMMD', 'DMMFFFFFFMMD', '.DDDDDDDDDD.', '.D.DD..DD.D.', 'D..........D'],
+    ['....D..D....', '.DLLLLLLLLD.', 'DMMPEEEEMMMD', 'DMMFFFFFFMMD', '.DDDDDDDDDD.', '..DD....DD..', '...D....D...'],
+  ],
+  thorn_stalker: [
+    ['..C..LL..C..', '.CCDLLLLDCC.', '..DLLLLLLD..', '.CDMPEEPDMC.', '.CDMMMMMMDC.', '..CDDDDDDC..', '...CDDDDC...', '..DD....DD..'],
+    ['...C.LL.C...', '.CCDLLLLDCC.', '..DLLLLLLD..', '.CDMPEEPDMC.', '..DMMMMMMD..', '.CCDDDDDDCC.', '...CDDDDC...', '...DD..DD...'],
+    ['..C..LL..C..', '.CCDLLLLDCC.', '..DLLLLLLD..', '.CDMPEEPDMC.', '.CDMMMMMMDC.', '..CDDDDDDC..', '...CDDDDC...', '..DD....DD..'],
+    ['.C...LL...C.', '.CCDLLLLDCC.', '..DLLLLLLD..', '.CDMPEEPDMC.', '..DMMMMMMD..', '.CCDDDDDDCC.', '...CDDDDC...', '....DDDD....'],
+  ],
+  umbral_reaver: [
+    ['....CCCC....', '...CDDDDC...', '..CDLLLLDC..', '..DMPEEPDM..', '.CCMMMMMMCC.', 'C..DMMMMD..C', 'C..CDDDDC..C', '...DD..DD...'],
+    ['....CCCC....', '...CDDDDC...', '..CDLLLLDC..', '..DMPEEPDM..', '..CMMMMMMC..', '.C.DMMMMD.C.', '...CDDDDC...', '....DDDD....'],
+    ['....CCCC....', '...CDDDDC...', '..CDLLLLDC..', '..DMPEEPDM..', '.CCMMMMMMCC.', 'C..DMMMMD..C', 'C..CDDDDC..C', '...DD..DD...'],
+    ['....CCCC....', '...CDDDDC...', '..CDLLLLDC..', '..DMPEEPDM..', '..CMMMMMMC..', '.C.DMMMMD.C.', '..CCDDDDCC..', '..DD....DD..'],
+  ],
+  slag_titan: [
+    ['..GGGGGGGG..', '.GDDDDDDDDG.', 'GDMMFFFFMMDG', 'GDMPEEEEPDMG', 'GDMMMMMMMMDG', 'GDDFFFFFFDDG', '.DDDDDDDDDD.', '..DDD..DDD..'],
+    ['............', '..GGGGGGGG..', '.GDDDDDDDDG.', 'GDMMFFFFMMDG', 'GDMPEEEEPDMG', 'GDMMMMMMMMDG', 'GDDFFFFFFDDG', '.DDDDDDDDDD.'],
+    ['..GGGGGGGG..', '.GDDDDDDDDG.', 'GDMMFFFFMMDG', 'GDMPEEEEPDMG', 'GDMMMMMMMMDG', 'GDDFFFFFFDDG', '.DDDDDDDDDD.', '...DD..DD...'],
+    ['............', '..GGGGGGGG..', '.GDDDDDDDDG.', 'GDMMFFFFMMDG', 'GDMPEEEEPDMG', 'GDMMMMMMMMDG', 'GDDFFFFFFDDG', '..DDD..DDD..'],
+  ],
+  void_eye: [
+    ['....CCCC....', '..CCDDDDCC..', '.CDLLLLLLDC.', 'CDLLPEEPDLDC', 'CDLLPEEPDLDC', '.CDLLLLLLDC.', '..CCDDDDCC..', '....C..C....'],
+    ['...C....C...', '..CCDDDDCC..', '.CDLLLLLLDC.', 'CDLLPEEPDLDC', 'CDLLPEEPDLDC', '.CDLLLLLLDC.', '..CCDDDDCC..', '...C....C...'],
+    ['....CCCC....', '..CCDDDDCC..', '.CDLLLLLLDC.', 'CDLLPEEPDLDC', 'CDLLPEEPDLDC', '.CDLLLLLLDC.', '..CCDDDDCC..', '.....CC.....'],
+    ['..C......C..', '..CCDDDDCC..', '.CDLLLLLLDC.', 'CDLLPEEPDLDC', 'CDLLPEEPDLDC', '.CDLLLLLLDC.', '..CCDDDDCC..', '...C....C...'],
+  ],
+  dread_sentinel: [
+    ['..GG....GG..', '.GDDDDDDDDG.', 'GDMLLLLLLMDG', 'GDMPPEEPPMDG', 'GDMCCCCCCMDG', 'GDDDDDDDDDDG', '..DMMMMMMD..', '..DDD..DDD..'],
+    ['...G....G...', '.GDDDDDDDDG.', 'GDMLLLLLLMDG', 'GDMPPEEPPMDG', 'GDMCCCCCCMDG', 'GDDDDDDDDDDG', '..DMMMMMMD..', '...DD..DD...'],
+    ['..GG....GG..', '.GDDDDDDDDG.', 'GDMLLLLLLMDG', 'GDMPPEEPPMDG', 'GDMCCCCCCMDG', 'GDDDDDDDDDDG', '..DMMMMMMD..', '..DDD..DDD..'],
+    ['.G........G.', '.GDDDDDDDDG.', 'GDMLLLLLLMDG', 'GDMPPEEPPMDG', 'GDMCCCCCCMDG', 'GDDDDDDDDDDG', '..DMMMMMMD..', '.DDD....DDD.'],
+  ],
   boss: [
     ['HH........HH', 'SHH......HHS', '.SHDDDDDDHS.', '..DMMMMMMD..', '.DMLLMMLLMD.', 'DMLFFMMFFLMD', 'DMMFWMMWFMMD', 'DMMMMMMMMMMD', 'DDMMMMMMMMDD', 'D.DMMFFMMD.D', '..DMM..MMD..', '.DDDD..DDDD.'],
     ['HH........HH', '.HH......HH.', '.SHDDDDDDHS.', '..DMMMMMMD..', '.DMLLMMLLMD.', 'DMLFFMMFFLMD', 'DMMFWMMWFMMD', 'DMMMMMMMMMMD', 'DDMMMMMMMMDD', '.DDMMFFMMDD.', '..DMM..MMD..', '..DDD..DDD..'],
@@ -212,6 +255,12 @@ const ENEMY_PALETTES: Record<string, { palette: Record<string, string>; pixelSca
   blood_thrall: { palette: { D: '#2e0b10', M: '#6e141e', L: '#b82535', C: '#ff5c6c', E: '#fff3b0', P: '#090705' }, pixelScale: 3.0, glow: null, hpColor: '#ff5c6c' },
   star_wraith: { palette: { D: '#1c1836', M: '#312a5c', L: '#534896', C: '#4dd2ff', G: '#d957c8', E: '#fff3b0', P: '#090705' }, pixelScale: 3.1, glow: null, hpColor: '#d957c8' },
   chrono_gear: { palette: { D: '#4a3520', M: '#8c6222', G: '#d9a74a', E: '#58c4d6', P: '#090705' }, pixelScale: 3.2, glow: null, hpColor: '#d9a74a' },
+  blight_hound: { palette: { D: '#1a2e05', M: '#3f6212', L: '#84cc16', F: '#bef264', E: '#fde047', P: '#090705' }, pixelScale: 3.0, glow: null, hpColor: '#a3e635' },
+  thorn_stalker: { palette: { D: '#052e16', M: '#15803d', L: '#4ade80', C: '#a855f7', E: '#fde047', P: '#090705' }, pixelScale: 3.1, glow: null, hpColor: '#22c55e' },
+  umbral_reaver: { palette: { D: '#111827', M: '#312e81', L: '#6366f1', C: '#a5b4fc', E: '#f43f5e', P: '#090705' }, pixelScale: 3.1, glow: null, hpColor: '#6366f1' },
+  slag_titan: { palette: { G: '#451a03', D: '#292524', M: '#7c2d12', F: '#fb923c', E: '#fef08a', P: '#090705' }, pixelScale: 3.4, glow: null, hpColor: '#fb923c' },
+  void_eye: { palette: { D: '#3b0764', L: '#c084fc', C: '#ec4899', E: '#fef08a', P: '#090705' }, pixelScale: 3.1, glow: null, hpColor: '#ec4899' },
+  dread_sentinel: { palette: { G: '#cbd5e1', D: '#1e293b', M: '#334155', L: '#64748b', C: '#34d399', E: '#5eead4', P: '#090705' }, pixelScale: 3.3, glow: null, hpColor: '#34d399' },
   elite: { palette: { D: '#2d1b36', M: '#4e315c', L: '#7d5491', E: '#d94e47', C: '#c89d54' }, pixelScale: 4.0, glow: 'rgba(125, 84, 145, 0.22)', hpColor: '#c89d54' },
   goliath: { palette: { D: '#261d17', M: '#45352b', L: '#634d3f', F: '#c95b1e', Y: '#e6b345' }, pixelScale: 5.5, glow: 'rgba(201, 91, 30, 0.25)', hpColor: '#d96b27' },
   boss: { palette: { H: '#e8dcc8', S: '#9e8f7a', D: '#38100e', M: '#6e201c', L: '#9e322c', F: '#e69d45', W: '#fff5e4' }, pixelScale: 7.0, glow: 'rgba(158, 50, 44, 0.30)', hpColor: '#c43c35' },
@@ -262,16 +311,16 @@ interface BakedEnemySet {
 }
 
 export class SpriteSheetManager {
-  private sets = new Map<string, BakedEnemySet>();
-  private auraCache = new Map<string, HTMLCanvasElement>();
+  private static sharedSets = new Map<string, BakedEnemySet>();
+  private static sharedAuraCache = new Map<string, HTMLCanvasElement>();
 
   constructor() {
-    this.bakeAllSheets();
+    this.getOrBakeSet('crawler');
   }
 
   private getAuraCanvas(glowColor: string, auraR: number): HTMLCanvasElement {
     const key = `${glowColor}_${auraR}`;
-    let cached = this.auraCache.get(key);
+    const cached = SpriteSheetManager.sharedAuraCache.get(key);
     if (cached) return cached;
     const size = Math.max(8, auraR * 2);
     const off = document.createElement('canvas');
@@ -285,35 +334,37 @@ export class SpriteSheetManager {
       octx.fillStyle = grad;
       octx.fillRect(0, 0, size, size);
     }
-    this.auraCache.set(key, off);
+    SpriteSheetManager.sharedAuraCache.set(key, off);
     return off;
   }
 
-  private bakeAllSheets(): void {
-    const keys = Object.keys(ENEMY_PALETTES);
-    for (const key of keys) {
+  private getOrBakeSet(spriteKey: string): BakedEnemySet | undefined {
+    const cached = SpriteSheetManager.sharedSets.get(spriteKey);
+    if (cached) return cached;
+
+    if (spriteKey in ENEMY_PALETTES) {
       const matrices =
-        ENEMY_MATRICES[key] ||
-        (key === 'iron_colossus'
+        ENEMY_MATRICES[spriteKey] ||
+        (spriteKey === 'iron_colossus'
           ? ENEMY_MATRICES.bulwark
-          : key === 'brood_matriarch'
+          : spriteKey === 'brood_matriarch'
           ? ENEMY_MATRICES.spitter
-          : key === 'storm_tyrant'
+          : spriteKey === 'storm_tyrant'
           ? ENEMY_MATRICES.boss
-          : key === 'grave_sovereign'
+          : spriteKey === 'grave_sovereign'
           ? ENEMY_MATRICES.summoner
-          : key === 'rift_stalker'
+          : spriteKey === 'rift_stalker'
           ? ENEMY_MATRICES.rift_hunter
           : ENEMY_MATRICES.boss);
 
-      const cfg = ENEMY_PALETTES[key];
+      const cfg = ENEMY_PALETTES[spriteKey];
       const walk = matrices.map((m) => SpriteBaker.bake(m, cfg.palette, cfg.pixelScale, '#090705'));
       const flash = walk.map((f) => SpriteBaker.bakeHitFlash(f, '#fff5e4'));
       const frozen = walk.map((f) => SpriteBaker.bakeTinted(f, '#7eb4cc', 0.52));
       const burning = walk.map((f) => SpriteBaker.bakeTinted(f, '#e07a2c', 0.45));
-      const death = this.bakeDeathFrames(walk[0], key, cfg.hpColor);
+      const death = this.bakeDeathFrames(walk[0], spriteKey, cfg.hpColor);
 
-      this.sets.set(key, {
+      const set: BakedEnemySet = {
         walk,
         flash,
         frozen,
@@ -321,12 +372,13 @@ export class SpriteSheetManager {
         death,
         glow: cfg.glow,
         hpColor: cfg.hpColor,
-      });
+      };
+      SpriteSheetManager.sharedSets.set(spriteKey, set);
+      return set;
     }
 
-    // Bake all 10 32-bit 48x48 5-frame Bosses directly from Mirror HTML sprite builders
-    const mirrorKeys = Object.keys(MIRROR_BOSS_AURA) as MirrorBossKey[];
-    for (const bossKey of mirrorKeys) {
+    if (spriteKey in MIRROR_BOSS_AURA) {
+      const bossKey = spriteKey as MirrorBossKey;
       const meta = MIRROR_BOSS_AURA[bossKey];
       const walk = buildMirrorBossFrames(bossKey);
       const flash = walk.map((f) => SpriteBaker.bakeHitFlash(f, '#fff5e4'));
@@ -334,7 +386,7 @@ export class SpriteSheetManager {
       const burning = walk.map((f) => SpriteBaker.bakeTinted(f, '#e07a2c', 0.45));
       const death = this.bakeDeathFrames(walk[0], bossKey, meta.hpColor);
 
-      this.sets.set(bossKey, {
+      const set: BakedEnemySet = {
         walk,
         flash,
         frozen,
@@ -342,12 +394,13 @@ export class SpriteSheetManager {
         death,
         glow: meta.glow,
         hpColor: meta.hpColor,
-      });
+      };
+      SpriteSheetManager.sharedSets.set(bossKey, set);
+      return set;
     }
 
-    // Bake the 6 exclusive Dungeon 48x48 5-frame pixel-art sprites
-    const dungeonKeys = Object.keys(DUNGEON_SPRITE_AURA) as DungeonSpriteKey[];
-    for (const dungeonKey of dungeonKeys) {
+    if (spriteKey in DUNGEON_SPRITE_AURA) {
+      const dungeonKey = spriteKey as DungeonSpriteKey;
       const meta = DUNGEON_SPRITE_AURA[dungeonKey];
       const walk = buildDungeonSpriteFrames(dungeonKey);
       const flash = walk.map((f) => SpriteBaker.bakeHitFlash(f, '#fff5e4'));
@@ -355,7 +408,7 @@ export class SpriteSheetManager {
       const burning = walk.map((f) => SpriteBaker.bakeTinted(f, '#e07a2c', 0.45));
       const death = this.bakeDeathFrames(walk[0], dungeonKey, meta.hpColor);
 
-      this.sets.set(dungeonKey, {
+      const set: BakedEnemySet = {
         walk,
         flash,
         frozen,
@@ -363,8 +416,12 @@ export class SpriteSheetManager {
         death,
         glow: meta.glow,
         hpColor: meta.hpColor,
-      });
+      };
+      SpriteSheetManager.sharedSets.set(dungeonKey, set);
+      return set;
     }
+
+    return SpriteSheetManager.sharedSets.get('crawler');
   }
 
   private bakeDeathFrames(
@@ -422,7 +479,7 @@ export class SpriteSheetManager {
     bossArchetype?: BossArchetype
   ): void {
     const spriteKey = tier === 'boss' ? bossArchetype || 'boss' : type;
-    const set = this.sets.get(spriteKey) || this.sets.get('crawler');
+    const set = this.getOrBakeSet(spriteKey) || this.getOrBakeSet('crawler');
     if (!set) return;
 
     let spr: HTMLCanvasElement;

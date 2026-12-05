@@ -53,7 +53,7 @@ export const DungeonChestModal: React.FC<{
 }> = ({ modal, onSelect }) => (
   <GrimoireFolio
     title={modal.chestLabelPt}
-    subtitle="Escolha 1 recompensa individual (em Co-op cada jogador recebe sua própria escolha)"
+    subtitle="Escolha 1 recompensa para sua expedição"
     icon={<Package className="w-5 h-5 text-[#f3d078]" />}
     maxWidthClass="max-w-4xl"
     zIndexClass="z-50"

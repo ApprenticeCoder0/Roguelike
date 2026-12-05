@@ -4,6 +4,7 @@ import type { User } from 'firebase/auth';
 import {
   fetchGlobalLeaderboard,
   fetchPlayerMatchDetails,
+  flushPendingRankingRuns,
   type PublicPlayerMatchProfileDto,
   type RankingEntryDto,
   type RankingSortField,
@@ -53,6 +54,9 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
 
   const loadBoard = useCallback(async () => {
     setLoading(true);
+    if (authUser && !authUser.isAnonymous && authUser.emailVerified) {
+      await flushPendingRankingRuns(authUser).catch(() => undefined);
+    }
     const data = await fetchGlobalLeaderboard(authUser, sortBy);
     setEntries(data.entries);
     setTotalPlayers(data.totalPlayers);
@@ -148,9 +152,9 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
             )
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-2 w-full">
-              <span className="font-pixel text-lg text-[#fca5a5]">
+              <span className="font-pixel text-lg text-[#e8dcc8]">
                 {me?.reason ||
-                  'Entre com uma conta Google verificada para registrar suas partidas no Ranking Global (convidados não são aceitos).'}
+                  'Ranking público aberto a todos! Entre com uma conta Google verificada para registrar suas partidas, conquistas e personagens na nuvem.'}
               </span>
               <button
                 type="button"

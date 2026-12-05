@@ -107,6 +107,9 @@ export function evaluateGroupPower(players: DungeonPlayerState[]): {
       p.archetypeId === 'angel' ||
       p.archetypeId === 'shaman' ||
       p.archetypeId === 'sky' ||
+      p.archetypeId === 'hydromancer' ||
+      p.archetypeId === 'frostweaver' ||
+      p.archetypeId === 'plague_doctor' ||
       p.evolutionId === 'high_bishop' ||
       p.evolutionId === 'archangel'
   );
@@ -115,7 +118,10 @@ export function evaluateGroupPower(players: DungeonPlayerState[]): {
       p.archetypeId === 'demigod' ||
       p.archetypeId === 'magma_mage' ||
       p.archetypeId === 'artificer' ||
-      p.archetypeId === 'pyromancer'
+      p.archetypeId === 'pyromancer' ||
+      p.archetypeId === 'spellblade' ||
+      p.archetypeId === 'inquisitor' ||
+      p.archetypeId === 'blood_mage'
   );
   const hasSupportSynergy = pool.length > 1 && hasSupport && hasFrontline;
 

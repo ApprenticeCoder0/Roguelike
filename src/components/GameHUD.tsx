@@ -408,7 +408,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                         className="w-2.5 h-2.5 border border-[#090705] inline-block shrink-0"
                         style={{ backgroundColor: def.color }}
                       />
-                      {def.name}
+                      {def.namePt || def.name}
                     </span>
                     <span className="text-[#f3d078] tabular-nums">{dps} DPS</span>
                   </div>
@@ -509,7 +509,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 <button
                   key={spell.id}
                   onClick={onOpenEncyclopedia}
-                  title={`${def.name} (Lv.${spell.level})\nInfusões: ${
+                  title={`${def.namePt || def.name} (Lv.${spell.level})\nInfusões: ${
                     infusions.join(', ') || 'Nenhuma'
                   }`}
                   className={`relative w-9 h-9 sm:w-10 sm:h-10 bg-[#0b0806] flex items-center justify-center shrink-0 border-[3px] cursor-pointer ${

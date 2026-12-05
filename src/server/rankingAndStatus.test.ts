@@ -345,8 +345,8 @@ describe('UserProgressionManager — Server-Side Superior Race Validation', () =
 
     // Completing vampire threshold via verified match outcome unlocks vampire server-side
     const step2 = prog.recordMatchOutcome(uid, {
-      waveReached: 11,
-      monstersSlainAdd: 400,
+      waveReached: 12,
+      monstersSlainAdd: 600,
       bossesSlainAdd: 1,
       durationSeconds: 320,
       fusionsForgedAdd: 1,
@@ -367,10 +367,12 @@ describe('UserProgressionManager — Server-Side Superior Race Validation', () =
     const adminUid = 'uid_admin_tulio';
     const adminProg = prog.getUserProgression(adminUid, true);
     assert.equal(adminProg.isAdmin, true);
-    assert.equal(adminProg.unlockedRaces.length, 12);
-    assert.equal(adminProg.unlockedClasses.length, 19);
+    assert.equal(adminProg.unlockedRaces.length, 22);
+    assert.equal(adminProg.unlockedClasses.length, 29);
     assert.equal(prog.isRaceAllowedForUser(adminUid, 'void_wraith', true), true);
+    assert.equal(prog.isRaceAllowedForUser(adminUid, 'eclipse_fiend', true), true);
     assert.equal(prog.isClassAllowedForUser(adminUid, 'dulahan', true), true);
+    assert.equal(prog.isClassAllowedForUser(adminUid, 'void_emperor', true), true);
     assert.equal(prog.isClassAllowedForUser(adminUid, 'god_of_guardians', true), true);
 
     // Confirm regular user remains strictly locked after admin check

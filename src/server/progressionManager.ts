@@ -107,11 +107,15 @@ export class UserProgressionManager {
     }
   }
 
-  public getUserProgression(uid: string, isAdmin: boolean = false): ProgressionSyncResult {
+  public getUserProgression(
+    uid: string,
+    isAdmin: boolean = false,
+    unlockedAchievementIds?: readonly string[]
+  ): ProgressionSyncResult {
     const existing = this.records.get(uid);
     const metrics = existing ? existing.metrics : { ...EMPTY_RACE_PROGRESS };
-    const unlockedRaces = getUnlockedRaceIds(metrics, isAdmin);
-    const unlockedClasses = getUnlockedClassIds(metrics, isAdmin);
+    const unlockedRaces = getUnlockedRaceIds(metrics, isAdmin, unlockedAchievementIds);
+    const unlockedClasses = getUnlockedClassIds(metrics, isAdmin, unlockedAchievementIds);
     return {
       isAdmin,
       metrics,
@@ -119,8 +123,8 @@ export class UserProgressionManager {
       unlockedClasses,
       newlyUnlocked: [],
       newlyUnlockedClasses: [],
-      races: evaluateAllRaces(metrics),
-      classes: evaluateAllClasses(metrics, isAdmin),
+      races: evaluateAllRaces(metrics, unlockedAchievementIds),
+      classes: evaluateAllClasses(metrics, isAdmin, unlockedAchievementIds),
       updatedAt: existing?.updatedAt || new Date().toISOString(),
     };
   }
@@ -128,20 +132,22 @@ export class UserProgressionManager {
   public isRaceAllowedForUser(
     uid: string | null | undefined,
     subjectId: SubjectId,
-    isAdmin: boolean = false
+    isAdmin: boolean = false,
+    unlockedAchievementIds?: readonly string[]
   ): boolean {
     if (isAdmin) return true;
     if (!isSuperiorRace(subjectId)) return true;
     if (!uid) return false;
     const existing = this.records.get(uid);
     const metrics = existing ? existing.metrics : EMPTY_RACE_PROGRESS;
-    return evaluateRaceUnlock(subjectId, metrics).unlocked;
+    return evaluateRaceUnlock(subjectId, metrics, unlockedAchievementIds).unlocked;
   }
 
   public isClassAllowedForUser(
     uid: string | null | undefined,
     classId: ClassId,
-    isAdmin: boolean = false
+    isAdmin: boolean = false,
+    unlockedAchievementIds?: readonly string[]
   ): boolean {
     if (isAdmin) return true;
     if (isAdminOnlyClass(classId)) return false;
@@ -149,7 +155,7 @@ export class UserProgressionManager {
     if (!uid) return false;
     const existing = this.records.get(uid);
     const metrics = existing ? existing.metrics : EMPTY_RACE_PROGRESS;
-    return evaluateClassUnlock(classId, metrics, false).unlocked;
+    return evaluateClassUnlock(classId, metrics, false, unlockedAchievementIds).unlocked;
   }
 
   /**
@@ -160,14 +166,17 @@ export class UserProgressionManager {
   public syncVerifiedMetrics(
     uid: string,
     incoming: Partial<RaceProgressSnapshot>,
-    isAdmin: boolean = false
+    isAdmin: boolean = false,
+    unlockedAchievementIds?: readonly string[]
   ): ProgressionSyncResult {
     const prev = this.records.get(uid);
     const prevUnlockedRaces = new Set<SubjectId>(
-      prev ? prev.unlockedRaces : getUnlockedRaceIds(EMPTY_RACE_PROGRESS, false)
+      prev ? prev.unlockedRaces : getUnlockedRaceIds(EMPTY_RACE_PROGRESS, false, unlockedAchievementIds)
     );
     const prevUnlockedClasses = new Set<ClassId>(
-      prev?.unlockedClasses ? prev.unlockedClasses : getUnlockedClassIds(EMPTY_RACE_PROGRESS, false)
+      prev?.unlockedClasses
+        ? prev.unlockedClasses
+        : getUnlockedClassIds(EMPTY_RACE_PROGRESS, false, unlockedAchievementIds)
     );
     const prevMetrics = prev ? prev.metrics : EMPTY_RACE_PROGRESS;
     const incomingSanitized = sanitizeRaceProgressSnapshot(incoming);
@@ -183,8 +192,8 @@ export class UserProgressionManager {
     }
     const nextMetrics = mergeRaceProgressMax(prevMetrics, incomingSanitized);
 
-    const persistedRaces = getUnlockedRaceIds(nextMetrics, false);
-    const persistedClasses = getUnlockedClassIds(nextMetrics, false);
+    const persistedRaces = getUnlockedRaceIds(nextMetrics, false, unlockedAchievementIds);
+    const persistedClasses = getUnlockedClassIds(nextMetrics, false, unlockedAchievementIds);
     const newlyUnlocked = persistedRaces.filter((id) => !prevUnlockedRaces.has(id));
     const newlyUnlockedClasses = persistedClasses.filter((id) => !prevUnlockedClasses.has(id));
     const nowIso = new Date().toISOString();
@@ -201,12 +210,12 @@ export class UserProgressionManager {
     return {
       isAdmin,
       metrics: nextMetrics,
-      unlockedRaces: getUnlockedRaceIds(nextMetrics, isAdmin),
-      unlockedClasses: getUnlockedClassIds(nextMetrics, isAdmin),
+      unlockedRaces: getUnlockedRaceIds(nextMetrics, isAdmin, unlockedAchievementIds),
+      unlockedClasses: getUnlockedClassIds(nextMetrics, isAdmin, unlockedAchievementIds),
       newlyUnlocked,
       newlyUnlockedClasses,
-      races: evaluateAllRaces(nextMetrics),
-      classes: evaluateAllClasses(nextMetrics, isAdmin),
+      races: evaluateAllRaces(nextMetrics, unlockedAchievementIds),
+      classes: evaluateAllClasses(nextMetrics, isAdmin, unlockedAchievementIds),
       updatedAt: nowIso,
     };
   }
@@ -227,14 +236,17 @@ export class UserProgressionManager {
       dungeonClearsAdd?: number;
       achievementsUnlocked?: number;
     },
-    isAdmin: boolean = false
+    isAdmin: boolean = false,
+    unlockedAchievementIds?: readonly string[]
   ): ProgressionSyncResult {
     const prev = this.records.get(uid);
     const prevUnlockedRaces = new Set<SubjectId>(
-      prev ? prev.unlockedRaces : getUnlockedRaceIds(EMPTY_RACE_PROGRESS, false)
+      prev ? prev.unlockedRaces : getUnlockedRaceIds(EMPTY_RACE_PROGRESS, false, unlockedAchievementIds)
     );
     const prevUnlockedClasses = new Set<ClassId>(
-      prev?.unlockedClasses ? prev.unlockedClasses : getUnlockedClassIds(EMPTY_RACE_PROGRESS, false)
+      prev?.unlockedClasses
+        ? prev.unlockedClasses
+        : getUnlockedClassIds(EMPTY_RACE_PROGRESS, false, unlockedAchievementIds)
     );
     const base = prev ? prev.metrics : EMPTY_RACE_PROGRESS;
 
@@ -257,8 +269,8 @@ export class UserProgressionManager {
       ),
     });
 
-    const persistedRaces = getUnlockedRaceIds(merged, false);
-    const persistedClasses = getUnlockedClassIds(merged, false);
+    const persistedRaces = getUnlockedRaceIds(merged, false, unlockedAchievementIds);
+    const persistedClasses = getUnlockedClassIds(merged, false, unlockedAchievementIds);
     const newlyUnlocked = persistedRaces.filter((id) => !prevUnlockedRaces.has(id));
     const newlyUnlockedClasses = persistedClasses.filter((id) => !prevUnlockedClasses.has(id));
     const nowIso = new Date().toISOString();
@@ -275,12 +287,12 @@ export class UserProgressionManager {
     return {
       isAdmin,
       metrics: merged,
-      unlockedRaces: getUnlockedRaceIds(merged, isAdmin),
-      unlockedClasses: getUnlockedClassIds(merged, isAdmin),
+      unlockedRaces: getUnlockedRaceIds(merged, isAdmin, unlockedAchievementIds),
+      unlockedClasses: getUnlockedClassIds(merged, isAdmin, unlockedAchievementIds),
       newlyUnlocked,
       newlyUnlockedClasses,
-      races: evaluateAllRaces(merged),
-      classes: evaluateAllClasses(merged, isAdmin),
+      races: evaluateAllRaces(merged, unlockedAchievementIds),
+      classes: evaluateAllClasses(merged, isAdmin, unlockedAchievementIds),
       updatedAt: nowIso,
     };
   }

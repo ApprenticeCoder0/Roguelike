@@ -714,11 +714,16 @@ export function getWaveDifficultyProfile(
 
   const archetypePool: EnemyArchetype[] = ['crawler', 'stalker'];
   if (w >= 2) archetypePool.push('spitter', 'leaper', 'blood_thrall');
-  if (w >= 3) archetypePool.push('bulwark', 'artillery', 'brood_weaver');
+  if (w >= 3) archetypePool.push('bulwark', 'artillery', 'brood_weaver', 'blight_hound');
   if (w >= 4) archetypePool.push('plague_carrier', 'frost_sentinel');
+  if (w >= 5) archetypePool.push('thorn_stalker');
   if (w >= 6) archetypePool.push('rift_hunter', 'summoner', 'fallen_acolyte');
   if (w >= 7) archetypePool.push('soul_drainer', 'goliath', 'chrono_gear');
+  if (w >= 8) archetypePool.push('dread_sentinel');
   if (w >= 9) archetypePool.push('star_wraith');
+  if (w >= 10) archetypePool.push('umbral_reaver');
+  if (w >= 12) archetypePool.push('slag_titan');
+  if (w >= 14) archetypePool.push('void_eye');
 
   const isBossWave = isScheduledBossWave(w, bossInterval);
   let bossArchetype: BossArchetype | undefined;

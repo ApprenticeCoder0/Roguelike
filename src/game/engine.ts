@@ -577,8 +577,22 @@ export class GameEngine {
     this.needsStaticRender = true;
   };
 
+  private boundInputKeyDown?: (e: KeyboardEvent) => void;
+  private boundInputKeyUp?: (e: KeyboardEvent) => void;
+  private boundWindowBlur?: () => void;
+  private boundPointerDown?: (e: PointerEvent) => void;
+  private boundPointerMove?: (e: PointerEvent) => void;
+  private boundPointerUp?: (e: PointerEvent) => void;
+
   private setupInputs() {
-    window.addEventListener('keydown', (e) => {
+    this.boundInputKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement
+      ) {
+        return;
+      }
       this.keysHeld.add(e.code);
       if (e.code === 'KeyM') {
         sound.toggleMute();
@@ -592,20 +606,21 @@ export class GameEngine {
         e.preventDefault();
         this.onOpenGrimoireTrigger();
       }
-    });
+    };
 
-    window.addEventListener('keyup', (e) => {
+    this.boundInputKeyUp = (e: KeyboardEvent) => {
       this.keysHeld.delete(e.code);
-    });
+    };
 
-    window.addEventListener('blur', () => {
+    this.boundWindowBlur = () => {
       this.keysHeld.clear();
       this.virtualJoystick.active = false;
+      this.virtualJoystick.pointerId = -1;
       this.virtualJoystick.vx = 0;
       this.virtualJoystick.vy = 0;
-    });
+    };
 
-    const onPointerDown = (e: PointerEvent) => {
+    this.boundPointerDown = (e: PointerEvent) => {
       if (this.gameState !== 'playing' || !this.virtualJoystickEnabled) return;
       if (this.virtualJoystick.active) return;
       this.virtualJoystick.active = true;
@@ -618,7 +633,7 @@ export class GameEngine {
       this.virtualJoystick.vy = 0;
     };
 
-    const onPointerMove = (e: PointerEvent) => {
+    this.boundPointerMove = (e: PointerEvent) => {
       if (!this.virtualJoystick.active || (this.virtualJoystick.pointerId !== -1 && e.pointerId !== this.virtualJoystick.pointerId)) return;
       this.virtualJoystick.currentX = e.clientX;
       this.virtualJoystick.currentY = e.clientY;
@@ -636,7 +651,7 @@ export class GameEngine {
       }
     };
 
-    const onPointerUp = (e: PointerEvent) => {
+    this.boundPointerUp = (e: PointerEvent) => {
       if (this.virtualJoystick.pointerId === -1 || e.pointerId === this.virtualJoystick.pointerId) {
         this.virtualJoystick.active = false;
         this.virtualJoystick.pointerId = -1;
@@ -645,10 +660,13 @@ export class GameEngine {
       }
     };
 
-    this.canvas.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerUp);
-    window.addEventListener('pointercancel', onPointerUp);
+    window.addEventListener('keydown', this.boundInputKeyDown);
+    window.addEventListener('keyup', this.boundInputKeyUp);
+    window.addEventListener('blur', this.boundWindowBlur);
+    this.canvas.addEventListener('pointerdown', this.boundPointerDown);
+    window.addEventListener('pointermove', this.boundPointerMove);
+    window.addEventListener('pointerup', this.boundPointerUp);
+    window.addEventListener('pointercancel', this.boundPointerUp);
   }
 
   public startNewGame(
@@ -904,6 +922,11 @@ export class GameEngine {
   public pauseGame() {
     if (this.gameState === 'playing') {
       this.gameState = 'paused';
+      this.keysHeld.clear();
+      this.virtualJoystick.active = false;
+      this.virtualJoystick.pointerId = -1;
+      this.virtualJoystick.vx = 0;
+      this.virtualJoystick.vy = 0;
       this.needsStaticRender = true;
       document.body.dataset.state = 'paused';
       sound.stopAmbient();
@@ -1717,6 +1740,175 @@ export class GameEngine {
         });
         sound.playFlashShock();
         this.triggerCameraShake(11);
+        break;
+      }
+      case 'hydromancer': {
+        this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + Math.round(this.stats.maxHp * 0.10));
+        for (let i = 0; i < 10; i++) {
+          const a = (i / 10) * Math.PI * 2 + this.player.facingAngle;
+          this.playerProjectiles.push({
+            x: this.player.x,
+            y: this.player.y,
+            vx: Math.cos(a) * 480,
+            vy: Math.sin(a) * 480,
+            radius: 15 * this.stats.sizeMultiplier,
+            damage: dmgBase.damage * 1.15,
+            isCrit: dmgBase.isCrit,
+            pierce: 5,
+            life: 1.5,
+            maxLife: 1.5,
+            spellId: 'tsunami',
+            color: '#06b6d4',
+            glowColor: '#67e8f9',
+          });
+        }
+        this.spatialHash.queryRadius(this.player.x, this.player.y, 190 * this.stats.sizeMultiplier, (e) => {
+          if (e.hp > 0 && !e.isDying) this.applyFreeze(e, 1.8);
+        });
+        sound.playFreeze();
+        break;
+      }
+      case 'frostweaver': {
+        this.stats.maxShield = Math.max(this.stats.maxShield, 55);
+        this.stats.shield = Math.min(this.stats.maxShield + 55, this.stats.shield + 55);
+        const burstRadius = 230 * this.stats.sizeMultiplier;
+        this.createExplosion(this.player.x, this.player.y, burstRadius, preCritSkillDmg * 1.2, '#67e8f9', '#cffafe', 'permafrost_field');
+        this.spatialHash.queryRadius(this.player.x, this.player.y, burstRadius, (e) => {
+          if (e.hp > 0 && !e.isDying) this.applyFreeze(e, 2.8);
+        });
+        sound.playFreeze();
+        break;
+      }
+      case 'tempest_caller': {
+        this.skyWindBuffTimer = Math.max(this.skyWindBuffTimer, 3.5);
+        const targets = this.getClosestEnemies(this.player.x, this.player.y, 460, 10);
+        for (const t of targets) {
+          this.createLightningStrike(this.player.x, this.player.y, t.x, t.y, '#38bdf8');
+          this.damageEnemy(t, dmgBase.damage * 1.2, dmgBase.isCrit, this.player.x, this.player.y, 60, 'chain_arc');
+          this.applyShock(t, 2.0, dmgBase.damage * 0.32);
+        }
+        sound.playLightning();
+        break;
+      }
+      case 'inquisitor': {
+        const candidates = this.getClosestEnemies(this.player.x, this.player.y, 520, 18).sort((a, b) => {
+          const ap = a.tier === 'boss' ? 3 : a.tier === 'miniboss' ? 2 : a.tier === 'elite' ? 1 : 0;
+          const bp = b.tier === 'boss' ? 3 : b.tier === 'miniboss' ? 2 : b.tier === 'elite' ? 1 : 0;
+          return bp - ap;
+        });
+        const targets = candidates.slice(0, 6);
+        for (const t of targets) {
+          this.createLightningStrike(t.x, t.y - 340, t.x, t.y, '#f59e0b');
+          this.damageEnemy(t, dmgBase.damage * 1.45, true, this.player.x, this.player.y, 85, 'flash_shock');
+        }
+        sound.playFlashShock();
+        this.triggerCameraShake(9);
+        break;
+      }
+      case 'plague_doctor': {
+        this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + Math.round(this.stats.maxHp * 0.12));
+        const cluster = this.getDensestCluster(this.player.x, this.player.y, 420);
+        for (let i = 0; i < 3; i++) {
+          const fx = i === 0 ? cluster.x : this.player.x + Math.cos(i * 2.1 + this.player.facingAngle) * 145;
+          const fy = i === 0 ? cluster.y : this.player.y + Math.sin(i * 2.1 + this.player.facingAngle) * 145;
+          this.createExplosion(fx, fy, 125 * this.stats.sizeMultiplier, preCritSkillDmg * 1.3, '#84cc16', '#bef264', 'electric_zone');
+          this.spatialHash.queryRadius(fx, fy, 130 * this.stats.sizeMultiplier, (e) => {
+            if (e.hp > 0 && !e.isDying) e.slowTimer = Math.max(e.slowTimer, 3.0);
+          });
+        }
+        sound.playHealthPickup();
+        break;
+      }
+      case 'blood_mage': {
+        this.demigodEmpowerTimer = Math.max(this.demigodEmpowerTimer, 4.0);
+        this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + Math.round(this.stats.maxHp * 0.08));
+        this.createExplosion(this.player.x, this.player.y, 185 * this.stats.sizeMultiplier, preCritSkillDmg * 1.55, '#e11d48', '#f97316', 'incineration');
+        sound.playFireball();
+        this.triggerCameraShake(11);
+        break;
+      }
+      case 'spellblade': {
+        this.stats.maxShield = Math.max(this.stats.maxShield, 50);
+        this.stats.shield = Math.min(this.stats.maxShield + 50, this.stats.shield + 50);
+        this.createExplosion(this.player.x, this.player.y, 145 * this.stats.sizeMultiplier, preCritSkillDmg * 1.25, '#60a5fa', '#e0f2fe', 'phantom_blades');
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2 + this.player.facingAngle;
+          this.playerProjectiles.push({
+            x: this.player.x,
+            y: this.player.y,
+            vx: Math.cos(a) * 560,
+            vy: Math.sin(a) * 560,
+            radius: 12 * this.stats.sizeMultiplier,
+            damage: dmgBase.damage * 1.1,
+            isCrit: dmgBase.isCrit,
+            pierce: 4,
+            life: 1.35,
+            maxLife: 1.35,
+            spellId: 'phantom_blades',
+            color: '#60a5fa',
+            glowColor: '#bfdbfe',
+          });
+        }
+        sound.playFlashShock();
+        break;
+      }
+      case 'gravity_lord': {
+        const cluster = this.getDensestCluster(this.player.x, this.player.y, 440);
+        this.spatialHash.queryRadius(cluster.x, cluster.y, 210, (e) => {
+          if (e.hp > 0 && !e.isDying && e.tier !== 'boss') {
+            e.x += (cluster.x - e.x) * 0.45;
+            e.y += (cluster.y - e.y) * 0.45;
+          }
+        });
+        this.createExplosion(cluster.x, cluster.y, 190 * this.stats.sizeMultiplier, preCritSkillDmg * 1.75, '#a855f7', '#e9d5ff', 'gravity_well');
+        sound.playLaser();
+        this.triggerCameraShake(12);
+        break;
+      }
+      case 'astral_herald': {
+        const targets = this.getClosestEnemies(this.player.x, this.player.y, 480, 5);
+        for (let i = 0; i < 5; i++) {
+          const tx = targets[i]?.x ?? this.player.x + Math.cos(i * 1.25) * 190;
+          const ty = targets[i]?.y ?? this.player.y + Math.sin(i * 1.25) * 190;
+          this.createExplosion(tx, ty, 120 * this.stats.sizeMultiplier, preCritSkillDmg * 1.35, '#f472b6', '#fbcfe8', 'blizzard');
+        }
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          this.playerProjectiles.push({
+            x: this.player.x,
+            y: this.player.y,
+            vx: Math.cos(a) * 470,
+            vy: Math.sin(a) * 470,
+            radius: 11 * this.stats.sizeMultiplier,
+            damage: dmgBase.damage * 0.95,
+            isCrit: dmgBase.isCrit,
+            pierce: 3,
+            life: 2.0,
+            maxLife: 2.0,
+            spellId: 'blizzard',
+            color: '#f472b6',
+            glowColor: '#fdf2f8',
+            isHoming: true,
+            targetEnemyId: targets[i % Math.max(1, targets.length)]?.id,
+          });
+        }
+        sound.playFusionChime();
+        break;
+      }
+      case 'void_emperor': {
+        this.stats.maxShield = Math.max(this.stats.maxShield, 80);
+        this.stats.shield = Math.min(this.stats.maxShield + 80, this.stats.shield + 80);
+        this.createExplosion(this.player.x, this.player.y, 200 * this.stats.sizeMultiplier, preCritSkillDmg * 1.8, '#818cf8', '#c084fc', 'chronos_rift');
+        this.spatialHash.queryRadius(this.player.x, this.player.y, 320, (e) => {
+          if (e.hp > 0 && !e.isDying) e.slowTimer = Math.max(e.slowTimer, 3.0);
+        });
+        const targets = this.getClosestEnemies(this.player.x, this.player.y, 500, 6);
+        for (const t of targets) {
+          this.createLightningStrike(this.player.x, this.player.y, t.x, t.y, '#818cf8');
+          this.damageEnemy(t, dmgBase.damage * 1.4, true, this.player.x, this.player.y, 90, 'chronos_rift');
+        }
+        sound.playFusionChime();
+        this.triggerCameraShake(13);
         break;
       }
     }
@@ -3927,9 +4119,11 @@ export class GameEngine {
         }
       }
 
-      // Elite Modifier: Regeneration
+      // Elite Modifier: Regeneration & Abyssal Flora natural regeneration
       if (!enemy.isDying && enemy.burningTimer <= 0 && enemy.eliteModifiers?.includes('regeneration')) {
         enemy.hp = Math.min(enemy.maxHp, enemy.hp + enemy.maxHp * 0.02 * dt);
+      } else if (!enemy.isDying && enemy.burningTimer <= 0 && enemy.race === 'abyssal_flora') {
+        enemy.hp = Math.min(enemy.maxHp, enemy.hp + enemy.maxHp * 0.015 * dt);
       }
 
       enemy.x += enemy.knockbackX * dt;
@@ -4364,6 +4558,133 @@ export class GameEngine {
             color: '#d9a74a',
             coreColor: '#58c4d6',
           });
+        }
+        break;
+      }
+
+      case 'blight_hound': {
+        enemy.x += moveVx * effectiveSpeed * 1.22 * dt;
+        enemy.y += moveVy * effectiveSpeed * 1.22 * dt;
+        break;
+      }
+
+      case 'thorn_stalker': {
+        if (dist > 260) {
+          enemy.x += moveVx * effectiveSpeed * dt;
+          enemy.y += moveVy * effectiveSpeed * dt;
+        } else if (dist < 150) {
+          enemy.x -= moveVx * effectiveSpeed * 0.75 * dt;
+          enemy.y -= moveVy * effectiveSpeed * 0.75 * dt;
+        }
+        enemy.shootCooldown = (enemy.shootCooldown ?? 2.6) - dt;
+        if (enemy.shootCooldown <= 0 && dist < 460) {
+          enemy.shootCooldown = 2.9 * cadence;
+          const a = Math.atan2(dy, dx);
+          this.enemyProjectiles.push({
+            x: enemy.x,
+            y: enemy.y,
+            vx: Math.cos(a) * 190 * projSpeedMult,
+            vy: Math.sin(a) * 190 * projSpeedMult,
+            radius: 6,
+            damage: enemy.damage,
+            life: 3.4,
+            kind: 'spore',
+            color: '#22c55e',
+            coreColor: '#bef264',
+          });
+        }
+        break;
+      }
+
+      case 'umbral_reaver': {
+        if (enemy.telegraphTimer && enemy.telegraphTimer > 0) {
+          enemy.telegraphTimer -= dt;
+          if (enemy.telegraphTimer <= 0 && enemy.targetX !== undefined && enemy.targetY !== undefined) {
+            const lx = enemy.targetX - enemy.x;
+            const ly = enemy.targetY - enemy.y;
+            const ld = Math.hypot(lx, ly) || 1;
+            const dashDist = Math.min(200, ld);
+            enemy.x += (lx / ld) * dashDist;
+            enemy.y += (ly / ld) * dashDist;
+            enemy.telegraphType = undefined;
+          }
+        } else {
+          enemy.x += moveVx * effectiveSpeed * dt;
+          enemy.y += moveVy * effectiveSpeed * dt;
+          enemy.abilityCooldown = (enemy.abilityCooldown ?? 3.6) - dt;
+          if (enemy.abilityCooldown <= 0 && dist < 260 && dist > 60) {
+            enemy.abilityCooldown = 4.2 * cadence;
+            enemy.telegraphType = 'leap';
+            enemy.telegraphTimer = 0.5;
+            enemy.targetX = this.player.x;
+            enemy.targetY = this.player.y;
+          }
+        }
+        break;
+      }
+
+      case 'slag_titan': {
+        enemy.x += moveVx * effectiveSpeed * 0.88 * dt;
+        enemy.y += moveVy * effectiveSpeed * 0.88 * dt;
+        break;
+      }
+
+      case 'void_eye': {
+        if (dist > 340) {
+          enemy.x += moveVx * effectiveSpeed * dt;
+          enemy.y += moveVy * effectiveSpeed * dt;
+        } else if (dist < 200) {
+          enemy.x -= moveVx * effectiveSpeed * 0.8 * dt;
+          enemy.y -= moveVy * effectiveSpeed * 0.8 * dt;
+        }
+        enemy.shootCooldown = (enemy.shootCooldown ?? 3.0) - dt;
+        if (enemy.shootCooldown <= 0 && dist < 540) {
+          enemy.shootCooldown = 3.4 * cadence;
+          const a = Math.atan2(dy, dx);
+          const spd = 165 * projSpeedMult;
+          this.enemyProjectiles.push({
+            x: enemy.x,
+            y: enemy.y,
+            vx: Math.cos(a) * spd,
+            vy: Math.sin(a) * spd,
+            speed: spd,
+            radius: 7,
+            damage: enemy.damage,
+            life: 3.8,
+            maxLife: 3.8,
+            kind: 'cosmic',
+            behavior: 'homing',
+            color: '#ec4899',
+            coreColor: '#fdf4ff',
+          });
+        }
+        break;
+      }
+
+      case 'dread_sentinel': {
+        if (dist > 290) {
+          enemy.x += moveVx * effectiveSpeed * dt;
+          enemy.y += moveVy * effectiveSpeed * dt;
+        }
+        enemy.shootCooldown = (enemy.shootCooldown ?? 3.0) - dt;
+        if (enemy.shootCooldown <= 0 && dist < 480) {
+          enemy.shootCooldown = 3.4 * cadence;
+          const baseA = Math.atan2(dy, dx);
+          for (const off of [-0.12, 0.12]) {
+            const a = baseA + off;
+            this.enemyProjectiles.push({
+              x: enemy.x,
+              y: enemy.y,
+              vx: Math.cos(a) * 195 * projSpeedMult,
+              vy: Math.sin(a) * 195 * projSpeedMult,
+              radius: 6,
+              damage: Math.round(enemy.damage * 0.88),
+              life: 3.3,
+              kind: 'cursed',
+              color: '#34d399',
+              coreColor: '#99f6e4',
+            });
+          }
         }
         break;
       }
@@ -5574,18 +5895,32 @@ export class GameEngine {
       }
 
       // Plague Carrier leaves toxic pool on death; Brood Weaver drops web snare; Explosive Elite detonates
-      if (enemy.type === 'plague_carrier') {
+      if (enemy.type === 'plague_carrier' || enemy.type === 'blight_hound') {
         this.hazardZones.push({
           id: this.nextHazardId++,
           kind: 'poison_pool',
           x: enemy.x,
           y: enemy.y,
-          radius: 44,
-          life: 4.5,
-          maxLife: 4.5,
+          radius: enemy.type === 'blight_hound' ? 34 : 44,
+          life: enemy.type === 'blight_hound' ? 3.5 : 4.5,
+          maxLife: enemy.type === 'blight_hound' ? 3.5 : 4.5,
           warmupTimer: 0.4,
           tickTimer: 0.5,
           damage: 12 + this.currentWave,
+        });
+      }
+      if (enemy.type === 'slag_titan') {
+        this.hazardZones.push({
+          id: this.nextHazardId++,
+          kind: 'fire_patch',
+          x: enemy.x,
+          y: enemy.y,
+          radius: 42,
+          life: 4.0,
+          maxLife: 4.0,
+          warmupTimer: 0.45,
+          tickTimer: 0.5,
+          damage: 14 + this.currentWave,
         });
       }
       if (enemy.type === 'brood_weaver' && Math.random() < 0.45) {
@@ -5806,6 +6141,48 @@ export class GameEngine {
     }
   }
 
+  private buildRunSummary(): RunSummary {
+    const classDef = CLASSES[this.selectedClass];
+    return {
+      mode: 'infinite',
+      survivedTime: this.runTime,
+      enemiesSlain: this.kills,
+      bossesSlain: this.bossesSlain,
+      waveReached: this.currentWave,
+      levelReached: this.player.level,
+      chestsOpened: this.chestsOpened,
+      activeSpells: this.activeSpells.map((s) => ({
+        ...s,
+        infusions: s.infusions ? [...s.infusions] : undefined,
+      })),
+      fusedSpells: [...this.fusedSpells],
+      artifacts: [...this.artifacts],
+      inventory: [...this.inventory],
+      activePassives: this.activePassives.map((p) => ({ ...p })),
+      activeSkill: classDef?.activeSkill
+        ? {
+            id: classDef.activeSkill.id,
+            namePt: classDef.activeSkill.namePt,
+            cooldown: this.activeSkillMaxCooldown,
+          }
+        : undefined,
+      totalDamage: this.totalDamageDealt,
+      avgDps: this.runTime > 0 ? Math.round(this.totalDamageDealt / this.runTime) : 0,
+      highestSingleHit: this.highestSingleHit,
+      subject: this.selectedSubject,
+      characterClass: this.selectedClass,
+      deathWavesSurvived: this.deathWavesSurvived,
+      sandboxTainted: this.isSandboxTainted,
+    };
+  }
+
+  public extractActiveRunSummary(): RunSummary | null {
+    if (this.gameState !== 'playing' && this.gameState !== 'paused') {
+      return null;
+    }
+    return this.buildRunSummary();
+  }
+
   private handleGameOver() {
     this.gameState = 'gameover';
     document.body.dataset.state = 'gameover';
@@ -5816,35 +6193,7 @@ export class GameEngine {
     });
 
     if (this.onGameOverTrigger) {
-      const classDef = CLASSES[this.selectedClass];
-      this.onGameOverTrigger({
-        mode: 'infinite',
-        survivedTime: this.runTime,
-        enemiesSlain: this.kills,
-        bossesSlain: this.bossesSlain,
-        waveReached: this.currentWave,
-        levelReached: this.player.level,
-        chestsOpened: this.chestsOpened,
-        activeSpells: this.activeSpells.map((s) => ({ ...s, infusions: s.infusions ? [...s.infusions] : undefined })),
-        fusedSpells: [...this.fusedSpells],
-        artifacts: [...this.artifacts],
-        inventory: [...this.inventory],
-        activePassives: this.activePassives.map((p) => ({ ...p })),
-        activeSkill: classDef?.activeSkill
-          ? {
-              id: classDef.activeSkill.id,
-              namePt: classDef.activeSkill.namePt,
-              cooldown: this.activeSkillMaxCooldown,
-            }
-          : undefined,
-        totalDamage: this.totalDamageDealt,
-        avgDps: this.runTime > 0 ? Math.round(this.totalDamageDealt / this.runTime) : 0,
-        highestSingleHit: this.highestSingleHit,
-        subject: this.selectedSubject,
-        characterClass: this.selectedClass,
-        deathWavesSurvived: this.deathWavesSurvived,
-        sandboxTainted: this.isSandboxTainted,
-      });
+      this.onGameOverTrigger(this.buildRunSummary());
     }
   }
 
@@ -6020,6 +6369,50 @@ export class GameEngine {
         color = '#2b1b47';
         glowColor = '#d957c8';
         break;
+      case 'blight_hound':
+        baseHp = 46;
+        speed = 132;
+        damage = 15;
+        color = '#3f6212';
+        glowColor = '#a3e635';
+        break;
+      case 'thorn_stalker':
+        baseHp = 66;
+        speed = 86;
+        damage = 17;
+        color = '#15803d';
+        glowColor = '#22c55e';
+        break;
+      case 'umbral_reaver':
+        baseHp = 72;
+        speed = 122;
+        damage = 22;
+        color = '#312e81';
+        glowColor = '#6366f1';
+        break;
+      case 'slag_titan':
+        baseHp = 155;
+        speed = 64;
+        damage = 25;
+        armorRatio = 0.28;
+        color = '#7c2d12';
+        glowColor = '#fb923c';
+        break;
+      case 'void_eye':
+        baseHp = 78;
+        speed = 90;
+        damage = 23;
+        color = '#3b0764';
+        glowColor = '#ec4899';
+        break;
+      case 'dread_sentinel':
+        baseHp = 120;
+        speed = 72;
+        damage = 22;
+        armorRatio = 0.25;
+        color = '#1e293b';
+        glowColor = '#34d399';
+        break;
       case 'goliath':
         baseHp = 320;
         speed = 54;
@@ -6059,7 +6452,12 @@ export class GameEngine {
     let finalSpeed = speed * profile.speedMultiplier * arena.enemySpeedMult * aggMult;
 
     let eliteModifiers: EliteModifier[] | undefined;
-    let shieldHp = race === 'frostkin' ? Math.round(hp * 0.25) : 0;
+    let shieldHp =
+      race === 'frostkin'
+        ? Math.round(hp * 0.25)
+        : type === 'dread_sentinel'
+        ? Math.round(hp * 0.18)
+        : 0;
     if (tier === 'elite') {
       eliteModifiers = rollEliteModifiers(profile.maxEliteModifiers);
       if (eliteModifiers.includes('haste')) finalSpeed *= 1.32;
@@ -7042,5 +7440,15 @@ export class GameEngine {
     }
     sound.stopAmbient();
     window.removeEventListener('resize', this.handleResize);
+    if (this.boundInputKeyDown) window.removeEventListener('keydown', this.boundInputKeyDown);
+    if (this.boundInputKeyUp) window.removeEventListener('keyup', this.boundInputKeyUp);
+    if (this.boundWindowBlur) window.removeEventListener('blur', this.boundWindowBlur);
+    if (this.boundPointerDown) this.canvas.removeEventListener('pointerdown', this.boundPointerDown);
+    if (this.boundPointerMove) window.removeEventListener('pointermove', this.boundPointerMove);
+    if (this.boundPointerUp) {
+      window.removeEventListener('pointerup', this.boundPointerUp);
+      window.removeEventListener('pointercancel', this.boundPointerUp);
+    }
+    this.keysHeld.clear();
   }
 }
