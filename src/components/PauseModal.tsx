@@ -30,6 +30,7 @@ interface PauseModalProps {
   onOpenEncyclopedia: () => void;
   onOpenMarket: () => void;
   onOpenSettings?: () => void;
+  onOpenTutorial?: () => void;
 }
 
 export const PauseModal: React.FC<PauseModalProps> = ({
@@ -46,6 +47,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   onOpenEncyclopedia,
   onOpenMarket,
   onOpenSettings,
+  onOpenTutorial,
 }) => {
   const [activeTab, setActiveTab] = React.useState<'stats' | 'magics' | 'artifacts'>('stats');
 
@@ -85,16 +87,16 @@ export const PauseModal: React.FC<PauseModalProps> = ({
 
       <div className="flex-1 min-h-0 overflow-y-auto pr-1 mb-4">
         {activeTab === 'stats' && (
-          <div className="instrument-bar grid grid-cols-2 gap-x-5 gap-y-2 font-pixel text-lg text-[#e8dcc8] p-4">
-            <div className="flex items-center justify-between border-b border-[#241b15] pb-1">
-              <span className="flex items-center gap-1.5 text-[#c43c35]">
-                <PixelSpellGlyph kind="heart" color="#c43c35" className="w-4 h-4" /> HP
+          <div className="instrument-bar grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-2 font-pixel text-lg text-[#e8dcc8] p-3 sm:p-4">
+            <div className="flex items-center justify-between gap-2 border-b border-[#241b15] pb-1 min-w-0">
+              <span className="flex items-center gap-1.5 text-[#c43c35] min-w-0 truncate">
+                <PixelSpellGlyph kind="heart" color="#c43c35" className="w-4 h-4 shrink-0" /> HP
               </span>
-              <span className="font-bold tabular-nums">
+              <span className="font-bold tabular-nums shrink-0">
                 {Math.round(stats.hp)}/{Math.round(stats.maxHp)}
               </span>
             </div>
-            <div className="flex items-center justify-between border-b border-[#241b15] pb-1">
+            <div className="flex items-center justify-between gap-2 border-b border-[#241b15] pb-1 min-w-0">
               <span className="flex items-center gap-1.5 text-[#7dd3fc]">
                 <PixelSpellGlyph kind="shield" color="#7dd3fc" className="w-4 h-4" /> Escudo
               </span>
@@ -167,26 +169,26 @@ export const PauseModal: React.FC<PauseModalProps> = ({
               return (
                 <div
                   key={s.id}
-                  className="codex-folio-spine p-2.5 flex items-center justify-between"
+                  className="codex-folio-spine p-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2"
                   style={{ borderLeftWidth: '4px', borderLeftColor: def.color || '#c89d54' }}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1 basis-[170px]">
                     <PixelSpellGlyph
                       kind={def.tag || def.icon || 'arcane'}
                       color={def.color}
-                      className="w-5 h-5"
+                      className="w-5 h-5 shrink-0"
                     />
-                    <div>
-                      <div className="font-pixel-ui text-xs font-bold text-[#e8dcc8]">
+                    <div className="min-w-0 flex-1">
+                      <div className="font-pixel-ui text-xs font-bold text-[#e8dcc8] break-words">
                         {def.namePt} · {def.isFusion ? 'Fusão' : `Lv.${s.level}`}
                       </div>
-                      <div className="font-pixel text-base text-[#9e8f7a] uppercase leading-none mt-0.5">
+                      <div className="font-pixel text-base text-[#9e8f7a] uppercase leading-none mt-0.5 truncate">
                         Magia · {def.tag}
                       </div>
                     </div>
                   </div>
 
-                  <div className="text-right font-pixel shrink-0">
+                  <div className="text-right font-pixel shrink-0 ml-auto">
                     <div className="text-lg text-[#f3d078] leading-none tabular-nums">{dps} DPS</div>
                     <div className="text-sm text-[#9e8f7a] tabular-nums">
                       {Math.round(s.totalDamageDealt || 0)} total
@@ -214,15 +216,15 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                     className="deed-tablet p-2.5"
                     style={{ borderLeftWidth: '4px', borderLeftColor: '#f3d078' }}
                   >
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="font-pixel-ui text-xs font-bold text-[#f3d078]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                      <span className="font-pixel-ui text-xs font-bold text-[#f3d078] break-words">
                         {item.namePt} (+{item.level}/{item.maxLevel}) · Stack {stackCount}/{maxStacks}
                       </span>
-                      <span className="font-pixel text-sm uppercase text-[#9e8f7a]">
+                      <span className="font-pixel text-sm uppercase text-[#9e8f7a] shrink-0">
                         Baú {item.originChestTier}
                       </span>
                     </div>
-                    <div className="font-pixel text-base text-[#e8dcc8] leading-tight">
+                    <div className="font-pixel text-base text-[#e8dcc8] leading-tight break-words">
                       {item.descriptionPt}
                     </div>
                   </div>
@@ -240,7 +242,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
           CONTINUAR NO ABISMO
         </SealPrimaryButton>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
           <button
             onClick={() => {
               triggerUiTick('select');
@@ -262,6 +264,18 @@ export const PauseModal: React.FC<PauseModalProps> = ({
             <PixelGrimoireIcon className="w-3.5 h-3.5" />
             <span>Grimório</span>
           </button>
+
+          {onOpenTutorial && (
+            <button
+              onClick={() => {
+                triggerUiTick('select');
+                onOpenTutorial();
+              }}
+              className="py-2.5 pixel-btn-stone border-[#4e9a67] font-pixel-ui text-xs font-bold text-[#7ac78f] cursor-pointer flex items-center justify-center gap-1.5"
+            >
+              <span>Guia</span>
+            </button>
+          )}
 
           {onOpenSettings && (
             <button

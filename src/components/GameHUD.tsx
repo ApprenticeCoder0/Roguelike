@@ -19,6 +19,7 @@ import { ActiveSpell, Artifact } from '../game/types';
 import { HudSnapshot } from '../game/engine';
 import { BASE_SPELLS } from '../game/spells';
 import { sound } from '../game/audio';
+import { triggerUiTick } from './grimoire/AbyssalPrimitives';
 
 interface GameHUDProps {
   snapshot: HudSnapshot;
@@ -50,6 +51,12 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   const [isMuted, setIsMuted] = useState(sound.getMuted());
   const [showDpsMeter, setShowDpsMeter] = useState(false);
 
+  React.useEffect(() => {
+    return sound.subscribeSettings((settings) => {
+      setIsMuted(settings.isMuted);
+    });
+  }, []);
+
   const {
     stats,
     time: runTime,
@@ -65,12 +72,27 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     deathEvent,
     classResource,
     isGamepad: isGamepadConnected,
+    gamepadVendor = 'generic',
   } = snapshot;
+
+  const isPlayStationPad = gamepadVendor === 'playstation';
+  const skillPrompt = isGamepadConnected ? (isPlayStationPad ? '[△/R2]' : '[Y/RT]') : '[ESP]';
+  const marketPrompt = isGamepadConnected ? (isPlayStationPad ? '[L1]' : '[LB]') : '[K]';
+  const grimoirePrompt = isGamepadConnected ? (isPlayStationPad ? '[R1]' : '[RB]') : 'LAB';
+  const padBadgeLabel =
+    gamepadVendor === 'playstation'
+      ? 'PS'
+      : gamepadVendor === 'xbox'
+      ? 'XBOX'
+      : gamepadVendor === 'nintendo'
+      ? 'SW'
+      : 'PAD';
 
   const handleToggleMute = (e: React.MouseEvent) => {
     e.stopPropagation();
     const muted = sound.toggleMute();
     setIsMuted(muted);
+    if (!muted) triggerUiTick('toggle');
   };
 
   const formatTime = (secs: number) => {
@@ -88,9 +110,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     : 0;
 
   return (
-    <div className="fixed inset-0 pointer-events-none select-none z-20 flex flex-col justify-between">
+    <div className="fixed inset-0 pointer-events-none select-none z-20 flex flex-col justify-between overflow-hidden max-w-full">
       {/* --- FULL-WIDTH TOP SEGMENTED GOLD PIXEL XP BAR --- */}
-      <div className="w-full">
+      <div className="w-full max-w-full min-w-0">
         <div className="w-full h-4 bg-[#0a0806] border-b-4 border-[#4a392d] overflow-hidden">
           <div
             className="h-full xp-bar-pixel transition-all duration-150"
@@ -99,11 +121,11 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
 
         {/* --- TOP HUD BAR --- */}
-        <div className="w-full flex flex-wrap sm:flex-nowrap items-start justify-between gap-1.5 sm:gap-2 px-2 pt-2 sm:px-5 sm:pt-3">
+        <div className="w-full max-w-full min-w-0 flex flex-wrap sm:flex-nowrap items-start justify-between gap-1.5 sm:gap-2 px-2 pt-2 sm:px-5 sm:pt-3">
           {/* TOP LEFT: Level, HP, Shield & Berserker's Instinct Cluster */}
-          <div className="flex flex-col items-start gap-1.5">
-            <div className="flex flex-wrap items-start gap-1.5 sm:gap-2">
-              <div className="pixel-box px-2 py-1.5 sm:px-3 sm:py-2 flex flex-col gap-1">
+          <div className="flex flex-col items-start gap-1.5 min-w-0 max-w-full">
+            <div className="flex flex-wrap items-start gap-1.5 sm:gap-2 max-w-full">
+              <div className="pixel-box px-2 py-1.5 sm:px-3 sm:py-2 flex flex-col gap-1 max-w-full">
                 <div className="flex items-center justify-between gap-2 sm:gap-3">
                   <span className="font-pixel-title text-[9px] sm:text-[10px] text-[#f3d078] leading-none">
                     LV.{level}
@@ -116,7 +138,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   </span>
                 </div>
 
-                <div className="w-28 sm:w-48 h-3 sm:h-3.5 bg-[#1a0908] border-[3px] border-[#4a392d] overflow-hidden relative">
+                <div className="w-24 sm:w-48 max-w-full h-3 sm:h-3.5 bg-[#1a0908] border-[3px] border-[#4a392d] overflow-hidden relative">
                   <div
                     className="h-full bg-[#c43c35] transition-all duration-100"
                     style={{
@@ -127,7 +149,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 </div>
 
                 {stats.maxShield > 0 && (
-                  <div className="w-28 sm:w-48 h-2 bg-[#0b131e] border-2 border-[#334155] overflow-hidden">
+                  <div className="w-24 sm:w-48 max-w-full h-2 bg-[#0b131e] border-2 border-[#334155] overflow-hidden">
                     <div
                       className="h-full bg-[#38bdf8] transition-all duration-100"
                       style={{ width: `${shieldPct}%` }}
@@ -137,9 +159,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </div>
 
               {isGamepadConnected && (
-                <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 pixel-box font-pixel-title text-[9px] text-[#f3d078]">
-                  <Gamepad2 className="w-3.5 h-3.5 text-[#c89d54]" />
-                  <span>PAD</span>
+                <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 pixel-box font-pixel-title text-[9px] text-[#7ac78f] border-[#4e9a67]">
+                  <Gamepad2 className="w-3.5 h-3.5 text-[#7ac78f]" />
+                  <span>{padBadgeLabel}</span>
                 </div>
               )}
             </div>
@@ -176,8 +198,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           </div>
 
           {/* TOP CENTER: Survival Timer, Wave Counter & Active Death Event */}
-          <div className="flex flex-col items-center gap-1.5 shrink-0">
-            <div className="pixel-box px-2.5 py-1.5 sm:px-4 sm:py-2 text-center">
+          <div className="flex flex-col items-center gap-1.5 shrink-0 max-w-full min-w-0">
+            <div className="pixel-box px-2.5 py-1.5 sm:px-4 sm:py-2 text-center max-w-full">
               <div className="font-pixel-title text-xs sm:text-base text-[#e8dcc8] tabular-nums leading-none mb-1">
                 {formatTime(runTime)}
               </div>
@@ -189,7 +211,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             {snapshot.chaos?.active && (
               <div
                 data-testid="chaos-hud-badge"
-                className="px-2.5 py-1 border-2 border-[#c084fc] bg-[#1e0b2e]/95 font-pixel-title text-[7px] sm:text-[8px] text-[#f3e8ff] flex flex-wrap items-center justify-center gap-1.5"
+                className="px-2.5 py-1 border-2 border-[#c084fc] bg-[#1e0b2e]/95 font-pixel-title text-[7px] sm:text-[8px] text-[#f3e8ff] flex flex-wrap items-center justify-center gap-1.5 max-w-full"
               >
                 <span className="text-[#c084fc]">CHAOS</span>
                 <span>· CLASSE/RAÇA ×{snapshot.chaos.baseStatsMultiplier}</span>
@@ -206,14 +228,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
             {deathEvent?.active && (
               <div
-                className={`px-3 py-1 border-[3px] font-pixel-title text-[8px] sm:text-[9px] flex items-center gap-2 ${
+                className={`px-3 py-1 border-[3px] font-pixel-title text-[8px] sm:text-[9px] flex items-center gap-2 max-w-full ${
                   deathEvent.isHighLevel
                     ? 'bg-[#4a0e0e] border-[#f3d078] text-[#fff5e4]'
                     : 'bg-[#2e1042] border-[#c084fc] text-[#f3e8ff]'
                 }`}
               >
                 <Skull className="w-3.5 h-3.5 text-[#ef4444] shrink-0" />
-                <span>
+                <span className="truncate">
                   {deathEvent.namePt.toUpperCase()} ({Math.ceil(deathEvent.remainingTime)}S)
                 </span>
               </div>
@@ -221,7 +243,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           </div>
 
           {/* TOP RIGHT: Slain, Abyssal Shards, Black Market & Controls */}
-          <div className="flex items-center gap-1 sm:gap-1.5 pointer-events-auto flex-wrap justify-end">
+          <div className="flex items-center gap-1 sm:gap-1.5 pointer-events-auto flex-wrap justify-end max-w-full ml-auto sm:ml-0">
             <div className="pixel-box px-2 py-1.5 sm:px-2.5 sm:py-2 flex items-center gap-1">
               <Skull className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#c89d54]" />
               <span className="font-pixel-title text-[9px] sm:text-[10px] text-[#f3d078] tabular-nums leading-none">
@@ -230,7 +252,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             </div>
 
             <button
-              onClick={onOpenMarket}
+              onClick={() => {
+                triggerUiTick('select');
+                onOpenMarket();
+              }}
               title="Mercado Negro [K]"
               aria-label="Abrir Mercado Negro"
               className="px-2 py-1.5 sm:px-2.5 sm:py-2 pixel-btn-stone border-[#9c6ba6] hover:border-[#c084fc] text-[#e9d5ff] cursor-pointer flex items-center gap-1.5"
@@ -239,11 +264,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               <span className="font-pixel-title text-[8px] sm:text-[9px] tabular-nums">
                 {abyssalShards}
               </span>
-              <span className="hidden lg:inline font-pixel-title text-[8px] text-[#9e8f7a]">[K]</span>
+              <span className="hidden lg:inline font-pixel-title text-[8px] text-[#9e8f7a]">{marketPrompt}</span>
             </button>
 
             <button
-              onClick={() => setShowDpsMeter(!showDpsMeter)}
+              onClick={() => {
+                triggerUiTick('toggle');
+                setShowDpsMeter(!showDpsMeter);
+              }}
               title="Medidor de DPS"
               aria-label="Medidor de DPS"
               className={`p-1.5 sm:p-2 pixel-btn-stone cursor-pointer ${
@@ -254,13 +282,16 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             </button>
 
             <button
-              onClick={onOpenEncyclopedia}
+              onClick={() => {
+                triggerUiTick('select');
+                onOpenEncyclopedia();
+              }}
               title="Grimório Arcano [B]"
               aria-label="Abrir Grimório Arcano"
               className="p-1.5 sm:p-2 pixel-btn-stone text-[#f3d078] cursor-pointer flex items-center gap-1"
             >
               <BookOpen className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-              <span className="hidden md:inline font-pixel-title text-[9px] text-[#e8dcc8]">LAB</span>
+              <span className="hidden md:inline font-pixel-title text-[9px] text-[#e8dcc8]">{grimoirePrompt}</span>
             </button>
 
             <button
@@ -289,7 +320,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             )}
 
             <button
-              onClick={onPause}
+              onClick={() => {
+                triggerUiTick('select');
+                onPause();
+              }}
               title="Pausar [Esc / P]"
               aria-label="Pausar Jogo"
               className="p-1.5 sm:p-2 pixel-btn-stone cursor-pointer"
@@ -301,7 +335,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
         {/* --- BOSS HEALTH BAR (COMPACT TOP-PINNED, NEVER BLOCKS CENTER ARENA) --- */}
         {activeBoss && (
-          <div className="w-full max-w-[330px] sm:max-w-[460px] mx-auto px-2 mt-1.5 pointer-events-none space-y-1">
+          <div className="w-full max-w-[calc(100vw-1rem)] sm:max-w-[460px] mx-auto px-2 mt-1.5 pointer-events-none space-y-1">
             <div className="pixel-box-crimson px-2.5 py-1.5">
               <div className="flex items-center justify-between gap-2 mb-1">
                 <div className="font-pixel-title text-[9px] sm:text-[10px] text-[#f3d078] flex items-center gap-1.5 min-w-0">
@@ -383,7 +417,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
       {/* --- REAL-TIME DPS METER POPOVER --- */}
       {showDpsMeter && (
-        <div className="absolute top-24 right-4 w-64 pixel-box-gold p-3 pointer-events-auto">
+        <div className="absolute top-24 left-2 right-2 sm:left-auto sm:right-4 w-auto sm:w-64 max-w-[calc(100vw-1rem)] pixel-box-gold p-3 pointer-events-auto">
           <div className="flex items-center justify-between border-b-2 border-[#362920] pb-1.5 mb-2">
             <span className="font-pixel-title text-[9px] text-[#f3d078]">SPELL DPS</span>
             <span className="font-pixel text-base text-[#9e8f7a]">
@@ -427,13 +461,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       )}
 
       {/* --- BOTTOM HUD BAR: Relics, Class Controls, Active Skill & Spells --- */}
-      <div className="w-full flex flex-col lg:flex-row items-center justify-between gap-2 px-3 pb-3 sm:px-5 sm:pb-4">
+      <div className="w-full max-w-full flex flex-col lg:flex-row items-center justify-between gap-2 px-2 pb-2 sm:px-5 sm:pb-4">
         {/* Left: Relic Badges & Class Resource / Special Buttons */}
-        <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2 pointer-events-auto">
-          <div className="pixel-box px-2.5 py-1.5 flex items-center gap-2 font-pixel-title text-[8px] sm:text-[9px]">
-            <Shield className="w-3.5 h-3.5 text-[#c89d54]" />
-            <span className="text-[#9e8f7a]">{classResource.resourceLabel}:</span>
-            <span className="text-[#f3d078] tabular-nums">
+        <div className="flex flex-wrap items-center justify-center lg:justify-start gap-1.5 sm:gap-2 pointer-events-auto max-w-full">
+          <div className="pixel-box px-2.5 py-1.5 flex items-center gap-2 font-pixel-title text-[8px] sm:text-[9px] max-w-full">
+            <Shield className="w-3.5 h-3.5 text-[#c89d54] shrink-0" />
+            <span className="text-[#9e8f7a] truncate">{classResource.resourceLabel}:</span>
+            <span className="text-[#f3d078] tabular-nums shrink-0">
               {classResource.resourceValue}/{classResource.resourceMax}
             </span>
           </div>
@@ -441,9 +475,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           {classResource.classId === 'elementalist' && (
             <button
               onClick={onOpenSpiritContracts}
-              className="px-2.5 py-1.5 pixel-btn-crimson border-[#f97316] font-pixel-title text-[8px] sm:text-[9px] text-[#fff8eb] flex items-center gap-1.5 cursor-pointer"
+              className="px-2.5 py-1.5 pixel-btn-crimson border-[#f97316] font-pixel-title text-[8px] sm:text-[9px] text-[#fff8eb] flex items-center gap-1.5 cursor-pointer max-w-full"
             >
-              <Sparkles className="w-3.5 h-3.5 text-[#f3d078]" />
+              <Sparkles className="w-3.5 h-3.5 text-[#f3d078] shrink-0" />
               <span>CONTRATOS ({classResource.spiritCount || 0})</span>
             </button>
           )}
@@ -451,10 +485,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           {classResource.canEvolveToGod && (
             <button
               onClick={onEvolveGod}
-              className="px-2.5 py-1.5 bg-[#5c1916] border-[3px] border-[#fff5e4] hover:bg-[#8f2622] font-pixel-title text-[8px] sm:text-[9px] text-[#f3d078] flex items-center gap-1.5 cursor-pointer"
+              className="px-2.5 py-1.5 bg-[#5c1916] border-[3px] border-[#fff5e4] hover:bg-[#8f2622] font-pixel-title text-[8px] sm:text-[9px] text-[#f3d078] flex items-center gap-1.5 cursor-pointer max-w-full"
             >
-              <Crown className="w-3.5 h-3.5 text-[#fff5e4]" />
-              <span>ASCENDER: DEUS DOS GUARDIÕES</span>
+              <Crown className="w-3.5 h-3.5 text-[#fff5e4] shrink-0" />
+              <span className="truncate">ASCENDER: DEUS DOS GUARDIÕES</span>
             </button>
           )}
 
@@ -474,12 +508,12 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
 
         {/* Center/Right: Active Class Skill Button + Active Spells Bar */}
-        <div className="flex flex-wrap items-center justify-center gap-2 pointer-events-auto">
+        <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 pointer-events-auto max-w-full">
           <button
             onClick={onTriggerActiveSkill}
             disabled={!classResource.activeSkillReady}
             title={`${classResource.activeSkillName} [ESPAÇO / Q]`}
-            className={`px-3 py-2 border-[3px] font-pixel-title text-[8px] sm:text-[9px] flex items-center gap-1.5 ${
+            className={`px-2.5 sm:px-3 py-1.5 sm:py-2 border-[3px] font-pixel-title text-[8px] sm:text-[9px] flex items-center gap-1.5 max-w-full ${
               classResource.activeSkillReady
                 ? 'pixel-btn-crimson text-[#fff8eb] cursor-pointer'
                 : 'bg-[#120e0b] border-[#362920] text-[#9e8f7a] cursor-not-allowed'
@@ -490,15 +524,15 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 classResource.activeSkillReady ? 'text-[#f3d078]' : 'text-[#6e5644]'
               }`}
             />
-            <span className="max-w-[140px] truncate">{classResource.activeSkillName}</span>
-            <span className="px-1 py-0.5 bg-[#090705] border border-[#4a392d] tabular-nums text-[8px] text-[#f3d078]">
+            <span className="max-w-[125px] sm:max-w-[155px] truncate">{classResource.activeSkillName}</span>
+            <span className="px-1 py-0.5 bg-[#090705] border border-[#4a392d] tabular-nums text-[8px] text-[#f3d078] shrink-0">
               {classResource.activeSkillReady
-                ? '[ESP]'
+                ? skillPrompt
                 : `${Math.ceil(classResource.activeSkillCooldown)}s`}
             </span>
           </button>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 pixel-box px-2.5 py-1.5 sm:px-3 sm:py-2">
+          <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 pixel-box px-2 py-1.5 sm:px-3 sm:py-2 max-w-full">
             {activeSpells.map((spell) => {
               const def = BASE_SPELLS[spell.id];
               if (!def) return null;

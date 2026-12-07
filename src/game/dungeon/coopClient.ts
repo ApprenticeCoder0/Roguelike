@@ -1,6 +1,8 @@
 import { DungeonSimulation } from './simulation';
 import { renderDungeonSnapshot } from './renderer';
 import { DUNGEON_ARCHETYPES } from './archetypes';
+import { sound } from '../audio';
+import { GamepadManager, type GamepadSnapshot } from '../gamepad';
 import type {
   ClassEvolutionId,
   CoopLobbyRoomState,
@@ -150,11 +152,15 @@ export class DungeonCanvasController {
   public coopClient: CoopSocketClient | null = null;
   public localPlayerId = 'solo_player';
   public paused = false;
+  private endedSoundPlayed = false;
 
   private keysDown = new Set<string>();
   private mouseX = 0;
   private mouseY = 0;
   private mouseDown = false;
+  private padManager = new GamepadManager();
+  private lastGamepadAimAngle = 0;
+  public onTogglePause?: () => void;
   private onSnapshotUpdate: (snapshot: DungeonRunSnapshot, localPlayerId: string) => void;
 
   private boundKeyDown: (e: KeyboardEvent) => void;
@@ -248,7 +254,9 @@ export class DungeonCanvasController {
     this.coopClient = null;
     this.localPlayerId = 'solo_player';
     this.paused = false;
+    this.endedSoundPlayed = false;
     this.boundResize();
+    sound.startAmbient(params.regionId);
     this.soloSim = new DungeonSimulation({
       runId: `solo_${Date.now()}`,
       sessionMode: 'solo',
@@ -275,6 +283,7 @@ export class DungeonCanvasController {
     this.coopClient = client;
     this.localPlayerId = client.playerId;
     this.paused = false;
+    this.endedSoundPlayed = false;
     this.boundResize();
     this.startLoop();
   }
@@ -291,7 +300,12 @@ export class DungeonCanvasController {
     this.rafId = requestAnimationFrame(frame);
   }
 
-  private readInput(): { moveX: number; moveY: number; aimAngle: number; attack: boolean } {
+  private readInput(pad?: GamepadSnapshot): {
+    moveX: number;
+    moveY: number;
+    aimAngle: number;
+    attack: boolean;
+  } {
     let mx = 0;
     let my = 0;
     if (this.keysDown.has('KeyA') || this.keysDown.has('ArrowLeft')) mx -= 1;
@@ -299,16 +313,64 @@ export class DungeonCanvasController {
     if (this.keysDown.has('KeyW') || this.keysDown.has('ArrowUp')) my -= 1;
     if (this.keysDown.has('KeyS') || this.keysDown.has('ArrowDown')) my += 1;
 
+    if (pad?.connected && pad.isMoving) {
+      mx = pad.moveX;
+      my = pad.moveY;
+    }
+
     const w = this.canvas.width || 1280;
     const h = this.canvas.height || 720;
-    const aimAngle = Math.atan2(this.mouseY - h / 2, this.mouseX - w / 2);
-    const attack = this.mouseDown || this.keysDown.has('KeyJ') || mx !== 0 || my !== 0;
+    let aimAngle = Math.atan2(this.mouseY - h / 2, this.mouseX - w / 2);
+    if (pad?.connected) {
+      if (Math.hypot(pad.rx, pad.ry) > 0.2) {
+        aimAngle = Math.atan2(pad.ry, pad.rx);
+        this.lastGamepadAimAngle = aimAngle;
+      } else if (pad.isMoving && !this.mouseDown) {
+        aimAngle = Math.atan2(pad.moveY, pad.moveX);
+        this.lastGamepadAimAngle = aimAngle;
+      } else if (!this.mouseDown && this.lastGamepadAimAngle !== 0) {
+        aimAngle = this.lastGamepadAimAngle;
+      }
+    }
+
+    const attack =
+      this.mouseDown ||
+      this.keysDown.has('KeyJ') ||
+      Boolean(pad?.connected && pad.buttonX) ||
+      mx !== 0 ||
+      my !== 0;
     return { moveX: mx, moveY: my, aimAngle, attack };
   }
 
   private tick(dt: number): void {
-    const input = this.readInput();
-    let activeSnap: DungeonRunSnapshot | null = null;
+    const pad = this.padManager.poll(dt);
+    let activeSnap: DungeonRunSnapshot | null =
+      this.soloSim?.state || this.coopClient?.latestSnapshot || null;
+    const localP = activeSnap
+      ? activeSnap.players.find((p) => p.id === this.localPlayerId) || activeSnap.players[0]
+      : null;
+    const hasOpenModal = Boolean(
+      !activeSnap ||
+        activeSnap.status !== 'playing' ||
+        (localP &&
+          (localP.pendingLevelUps.length > 0 ||
+            localP.pendingChestModal ||
+            (localP.pendingAscensionModal && localP.pendingAscensionModal.length > 0) ||
+            localP.pendingRoomModal))
+    );
+
+    if (pad.connected) {
+      if (pad.pressedPause && !hasOpenModal) {
+        this.onTogglePause?.();
+      } else if (!this.paused && !hasOpenModal) {
+        if (pad.pressedSkill) this.triggerSkill();
+        if (pad.pressedConfirm) this.interact();
+        if (pad.pressedL1) this.useConsumable(0);
+        if (pad.pressedR1) this.useConsumable(1);
+      }
+    }
+
+    const input = this.readInput(pad);
 
     if (this.soloSim) {
       if (!this.paused) {
@@ -331,6 +393,20 @@ export class DungeonCanvasController {
     }
 
     if (activeSnap) {
+      if (activeSnap.status === 'playing') {
+        sound.setAmbientBiome(activeSnap.regionId);
+        if (!this.paused && (input.moveX !== 0 || input.moveY !== 0)) {
+          sound.playFootstep();
+        }
+      } else if (!this.endedSoundPlayed) {
+        this.endedSoundPlayed = true;
+        sound.stopAmbient();
+        if (activeSnap.status === 'victory') {
+          sound.playVictory();
+        } else {
+          sound.playGameOver();
+        }
+      }
       renderDungeonSnapshot(
         this.ctx,
         this.canvas.width,
@@ -434,5 +510,6 @@ export class DungeonCanvasController {
     window.removeEventListener('resize', this.boundResize);
     this.keysDown.clear();
     this.mouseDown = false;
+    sound.stopAmbient();
   }
 }

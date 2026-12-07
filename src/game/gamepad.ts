@@ -1,72 +1,168 @@
 /**
  * Fluid Gamepad & Input Abstraction for Magic Survival
- * Supports Xbox, PlayStation, Switch & Standard Gamepads with smooth 360-degree analog movement,
- * debounced menu navigation (D-pad & sticks), and tactical action buttons.
+ * Supports Xbox, PlayStation (PS4 DualShock / PS5 DualSense), Nintendo Switch & Generic USB/BT pads
+ * with smooth 360-degree analog movement, non-standard POV hat decoding (axes[9]),
+ * Right Stick aiming/scrolling, bumpers/triggers, and per-instance edge detection.
  */
+
+export type GamepadVendor = 'playstation' | 'xbox' | 'nintendo' | 'generic';
 
 export interface GamepadSnapshot {
   connected: boolean;
   name: string;
-  // Movement vector (-1 to 1)
+  vendor: GamepadVendor;
+  // Left Stick / D-Pad movement vector (-1 to 1)
   moveX: number;
   moveY: number;
   isMoving: boolean;
-  // Button states
-  buttonA: boolean; // Confirm / Select card
-  buttonB: boolean; // Cancel / Close / Back
-  buttonX: boolean; // Grimoire / Detail
-  buttonY: boolean; // Options
-  buttonStart: boolean; // Pause / Resume
-  buttonSelect: boolean; // Grimoire / Map
+  // Right Stick analog vector (-1 to 1)
+  rx: number;
+  ry: number;
+  // Face & Shoulder Button states
+  buttonA: boolean; // Xbox A / PS Cross (✕) / Switch B
+  buttonB: boolean; // Xbox B / PS Circle (○) / Switch A
+  buttonX: boolean; // Xbox X / PS Square (□) / Switch Y
+  buttonY: boolean; // Xbox Y / PS Triangle (△) / Switch X
+  buttonL1: boolean; // LB / L1
+  buttonR1: boolean; // RB / R1
+  buttonL2: boolean; // LT / L2
+  buttonR2: boolean; // RT / R2
+  buttonStart: boolean; // Menu / Options / +
+  buttonSelect: boolean; // View / Share / Create / -
   // D-Pad navigation
   dpadUp: boolean;
   dpadDown: boolean;
   dpadLeft: boolean;
   dpadRight: boolean;
-  // Discrete pulse events for menu navigation (fired only on press, with repeat rate)
+  // Discrete pulse events (edge-triggered, isolated per GamepadManager instance)
   pressedConfirm: boolean;
   pressedCancel: boolean;
   pressedPause: boolean;
   pressedGrimoire: boolean;
+  pressedSkill: boolean;
+  pressedL1: boolean;
+  pressedR1: boolean;
+  pressedL2: boolean;
+  pressedR2: boolean;
+  pressedX: boolean;
   navUp: boolean;
   navDown: boolean;
   navLeft: boolean;
   navRight: boolean;
 }
 
+export function detectGamepadVendor(id: string): GamepadVendor {
+  const lower = (id || '').toLowerCase();
+  if (
+    lower.includes('xbox') ||
+    lower.includes('xinput') ||
+    lower.includes('microsoft') ||
+    lower.includes('045e')
+  ) {
+    return 'xbox';
+  }
+  if (
+    lower.includes('nintendo') ||
+    lower.includes('joy-con') ||
+    lower.includes('pro controller') ||
+    lower.includes('057e')
+  ) {
+    return 'nintendo';
+  }
+  if (
+    lower.includes('dualsense') ||
+    lower.includes('dualshock') ||
+    lower.includes('playstation') ||
+    lower.includes('sony') ||
+    lower.includes('054c') ||
+    lower.includes('wireless controller')
+  ) {
+    return 'playstation';
+  }
+  return 'generic';
+}
+
+/**
+ * Decodes HID POV Hat axis values (commonly axes[9] on non-standard DualSense / DualShock / generic USB drivers)
+ * into 4-way D-Pad booleans. Neutral values (> 1.1 or NaN, e.g. DualSense 3.2857) return all false.
+ */
+export function decodePovHatAxis(hat: number): {
+  up: boolean;
+  down: boolean;
+  left: boolean;
+  right: boolean;
+} {
+  if (!Number.isFinite(hat) || hat < -1.08 || hat > 1.08) {
+    return { up: false, down: false, left: false, right: false };
+  }
+  // Standard 8-way POV mapping on [-1, +1]:
+  // -1.00 = Up, -0.714 = Up-Right, -0.428 = Right, -0.143 = Down-Right,
+  // +0.143 = Down, +0.428 = Down-Left, +0.714 = Left, +1.00 = Up-Left
+  const up = hat <= -0.57 || hat >= 0.85;
+  const right = hat >= -0.86 && hat <= -0.02;
+  const down = hat >= -0.29 && hat <= 0.57;
+  const left = hat >= 0.28 && hat <= 1.08;
+  return { up, down, left, right };
+}
+
 export class GamepadManager {
   private lastButtons: boolean[] = [];
+  private lastPov: { up: boolean; down: boolean; left: boolean; right: boolean } = {
+    up: false,
+    down: false,
+    left: false,
+    right: false,
+  };
   private navRepeatTimer: number = 0;
   private readonly DEADZONE = 0.18;
+  private readonly RIGHT_STICK_DEADZONE = 0.2;
   private isConnected: boolean = false;
   private controllerName: string = '';
+  private controllerVendor: GamepadVendor = 'generic';
 
   constructor() {
     if (typeof window !== 'undefined') {
       window.addEventListener('gamepadconnected', (e) => {
         this.isConnected = true;
         this.controllerName = e.gamepad.id || 'Gamepad';
+        this.controllerVendor = detectGamepadVendor(e.gamepad.id || '');
       });
       window.addEventListener('gamepaddisconnected', () => {
         const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
-        const anyActive = Array.from(gamepads).some((g) => g !== null && g.connected);
-        this.isConnected = anyActive;
-        if (!anyActive) this.controllerName = '';
+        const active = Array.from(gamepads).find((g) => g !== null && g.connected);
+        this.isConnected = Boolean(active);
+        this.controllerName = active?.id || '';
+        this.controllerVendor = active ? detectGamepadVendor(active.id || '') : 'generic';
       });
     }
+  }
+
+  public getLastVendor(): GamepadVendor {
+    return this.controllerVendor;
+  }
+
+  public isGamepadConnected(): boolean {
+    return this.isConnected;
   }
 
   public poll(dt: number = 0.016): GamepadSnapshot {
     const snapshot: GamepadSnapshot = {
       connected: false,
       name: '',
+      vendor: 'generic',
       moveX: 0,
       moveY: 0,
       isMoving: false,
+      rx: 0,
+      ry: 0,
       buttonA: false,
       buttonB: false,
       buttonX: false,
       buttonY: false,
+      buttonL1: false,
+      buttonR1: false,
+      buttonL2: false,
+      buttonR2: false,
       buttonStart: false,
       buttonSelect: false,
       dpadUp: false,
@@ -77,6 +173,12 @@ export class GamepadManager {
       pressedCancel: false,
       pressedPause: false,
       pressedGrimoire: false,
+      pressedSkill: false,
+      pressedL1: false,
+      pressedR1: false,
+      pressedL2: false,
+      pressedR2: false,
+      pressedX: false,
       navUp: false,
       navDown: false,
       navLeft: false,
@@ -98,46 +200,92 @@ export class GamepadManager {
 
     if (!pad) {
       this.isConnected = false;
+      this.controllerVendor = 'generic';
+      this.lastButtons = [];
       return snapshot;
     }
 
+    const vendor = detectGamepadVendor(pad.id || '');
     this.isConnected = true;
+    this.controllerName = pad.id || 'Gamepad';
+    this.controllerVendor = vendor;
+
     snapshot.connected = true;
+    snapshot.vendor = vendor;
     snapshot.name = pad.id.replace(/\([^)]*\)/g, '').trim() || 'Gamepad';
 
-    // 1. Analog Stick Movement (Axes 0 & 1)
-    let stickX = pad.axes[0] || 0;
-    let stickY = pad.axes[1] || 0;
+    // 1. Left Analog Stick Movement (Axes 0 & 1)
+    const stickX = pad.axes[0] || 0;
+    const stickY = pad.axes[1] || 0;
     const mag = Math.hypot(stickX, stickY);
 
     if (mag > this.DEADZONE) {
-      // Smooth radial deadzone normalization
       const normalizedMag = Math.min(1.0, (mag - this.DEADZONE) / (1.0 - this.DEADZONE));
       snapshot.moveX = (stickX / mag) * normalizedMag;
       snapshot.moveY = (stickY / mag) * normalizedMag;
       snapshot.isMoving = true;
     }
 
-    // 2. Buttons
+    // 2. Right Analog Stick Aim / Scroll (Axes 2 & 3, fallback axes 2 & 5 on some non-standard pads)
+    const rStickX = pad.axes[2] || 0;
+    const rStickY =
+      pad.mapping !== 'standard' && pad.axes.length >= 6 && Math.abs(pad.axes[3] || 0) < 0.05
+        ? pad.axes[5] || pad.axes[3] || 0
+        : pad.axes[3] || 0;
+    const rMag = Math.hypot(rStickX, rStickY);
+    if (rMag > this.RIGHT_STICK_DEADZONE) {
+      const rNorm = Math.min(1.0, (rMag - this.RIGHT_STICK_DEADZONE) / (1.0 - this.RIGHT_STICK_DEADZONE));
+      snapshot.rx = (rStickX / rMag) * rNorm;
+      snapshot.ry = (rStickY / rMag) * rNorm;
+    }
+
+    // 3. Buttons (Standard W3C layout + analog triggers)
     const btn = (idx: number) => {
       const b = pad!.buttons[idx];
-      return !!(b && (typeof b === 'object' ? b.pressed : b === 1.0));
+      if (!b) return false;
+      if (typeof b === 'object') {
+        return Boolean(b.pressed || (typeof b.value === 'number' && b.value > 0.35));
+      }
+      return b === 1.0;
     };
 
-    snapshot.buttonA = btn(0); // A / Cross
-    snapshot.buttonB = btn(1); // B / Circle
-    snapshot.buttonX = btn(2); // X / Square
-    snapshot.buttonY = btn(3); // Y / Triangle
-    snapshot.buttonSelect = btn(8); // Back / Share
-    snapshot.buttonStart = btn(9); // Start / Options
+    snapshot.buttonA = btn(0); // A / Cross (✕)
+    snapshot.buttonB = btn(1); // B / Circle (○)
+    snapshot.buttonX = btn(2); // X / Square (□)
+    snapshot.buttonY = btn(3); // Y / Triangle (△)
+    snapshot.buttonL1 = btn(4); // LB / L1
+    snapshot.buttonR1 = btn(5); // RB / R1
+    snapshot.buttonL2 = btn(6); // LT / L2
+    snapshot.buttonR2 = btn(7); // RT / R2
+    snapshot.buttonSelect = btn(8); // View / Share / Create
+    snapshot.buttonStart = btn(9); // Menu / Options / Start
 
-    // D-Pad buttons
-    snapshot.dpadUp = btn(12);
-    snapshot.dpadDown = btn(13);
-    snapshot.dpadLeft = btn(14);
-    snapshot.dpadRight = btn(15);
+    // D-Pad standard buttons (12..15) + non-standard POV hat axes[9] fallback (DualSense / DualShock Linux/HID)
+    let dUp = btn(12);
+    let dDown = btn(13);
+    let dLeft = btn(14);
+    let dRight = btn(15);
 
-    // If D-Pad is pressed, it can also drive movement
+    if (
+      pad.mapping !== 'standard' &&
+      !dUp &&
+      !dDown &&
+      !dLeft &&
+      !dRight &&
+      pad.axes.length >= 10
+    ) {
+      const pov = decodePovHatAxis(pad.axes[9]);
+      dUp = pov.up;
+      dDown = pov.down;
+      dLeft = pov.left;
+      dRight = pov.right;
+    }
+
+    snapshot.dpadUp = dUp;
+    snapshot.dpadDown = dDown;
+    snapshot.dpadLeft = dLeft;
+    snapshot.dpadRight = dRight;
+
     if (snapshot.dpadUp) snapshot.moveY = -1;
     if (snapshot.dpadDown) snapshot.moveY = 1;
     if (snapshot.dpadLeft) snapshot.moveX = -1;
@@ -152,47 +300,55 @@ export class GamepadManager {
       snapshot.isMoving = true;
     }
 
-    // 3. Discrete Pulse Trigger for Menu Navigation
-    const isJustPressed = (btnIdx: number) => {
-      const current = btn(btnIdx);
-      const prev = this.lastButtons[btnIdx] || false;
-      return current && !prev;
-    };
+    // 4. Discrete Edge-Triggered Pulses
+    const isJustPressed = (btnIdx: number) => btn(btnIdx) && !this.lastButtons[btnIdx];
 
     snapshot.pressedConfirm = isJustPressed(0);
     snapshot.pressedCancel = isJustPressed(1);
+    snapshot.pressedX = isJustPressed(2);
+    snapshot.pressedL1 = isJustPressed(4);
+    snapshot.pressedR1 = isJustPressed(5);
+    snapshot.pressedL2 = isJustPressed(6);
+    snapshot.pressedR2 = isJustPressed(7);
     snapshot.pressedPause = isJustPressed(9);
-    snapshot.pressedGrimoire = isJustPressed(8) || isJustPressed(2);
+    snapshot.pressedGrimoire = isJustPressed(8) || isJustPressed(5);
+    snapshot.pressedSkill = isJustPressed(3) || isJustPressed(7);
 
-    // Menu Navigation Repeat Logic (Stick / D-pad)
+    // 5. Menu Navigation Repeat Logic (Stick / D-pad / POV hat)
     this.navRepeatTimer -= dt;
-    const isNavUp = snapshot.dpadUp || stickY < -0.6;
-    const isNavDown = snapshot.dpadDown || stickY > 0.6;
-    const isNavLeft = snapshot.dpadLeft || stickX < -0.6;
-    const isNavRight = snapshot.dpadRight || stickX > 0.6;
+    const isNavUp = snapshot.dpadUp || stickY < -0.58;
+    const isNavDown = snapshot.dpadDown || stickY > 0.58;
+    const isNavLeft = snapshot.dpadLeft || stickX < -0.58;
+    const isNavRight = snapshot.dpadRight || stickX > 0.58;
 
-    if (this.navRepeatTimer <= 0) {
+    const freshPov =
+      (dUp && !this.lastPov.up) ||
+      (dDown && !this.lastPov.down) ||
+      (dLeft && !this.lastPov.left) ||
+      (dRight && !this.lastPov.right);
+
+    if (this.navRepeatTimer <= 0 || freshPov) {
       if (isNavUp) {
         snapshot.navUp = true;
-        this.navRepeatTimer = 0.22;
+        this.navRepeatTimer = 0.2;
       } else if (isNavDown) {
         snapshot.navDown = true;
-        this.navRepeatTimer = 0.22;
+        this.navRepeatTimer = 0.2;
       } else if (isNavLeft) {
         snapshot.navLeft = true;
-        this.navRepeatTimer = 0.22;
+        this.navRepeatTimer = 0.2;
       } else if (isNavRight) {
         snapshot.navRight = true;
-        this.navRepeatTimer = 0.22;
+        this.navRepeatTimer = 0.2;
       }
     } else if (!isNavUp && !isNavDown && !isNavLeft && !isNavRight) {
       this.navRepeatTimer = 0;
     }
 
-    // Save previous button states
     for (let i = 0; i < pad.buttons.length; i++) {
       this.lastButtons[i] = btn(i);
     }
+    this.lastPov = { up: dUp, down: dDown, left: dLeft, right: dRight };
 
     return snapshot;
   }

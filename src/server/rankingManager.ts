@@ -241,10 +241,10 @@ export function sanitizeFeaturedMatchSnapshot(
     : 'human';
 
   const durationSeconds = Math.max(1, clampInt(input.durationSeconds, 1, 864000));
-  const monstersSlain = Math.max(0, clampInt(input.monstersSlain, 0, 250000));
-  const totalDamageDealt = Math.max(0, clampInt(input.totalDamageDealt, 0, 5_000_000_000));
+  const monstersSlain = Math.max(0, clampInt(input.monstersSlain, 0, 1_000_000));
+  const totalDamageDealt = Math.max(0, clampInt(input.totalDamageDealt, 0, 50_000_000_000));
   const waveReached = Math.max(1, clampInt(input.bestWave, 1, 1000));
-  const avgDps = Math.max(0, Math.round(totalDamageDealt / Math.max(1, durationSeconds)));
+  const avgDps = Math.max(0, Math.min(50_000_000, Math.round(totalDamageDealt / Math.max(1, durationSeconds))));
 
   const activeSpells: FeaturedMatchSpellSnapshot[] = Array.isArray(d.activeSpells)
     ? d.activeSpells
@@ -261,7 +261,7 @@ export function sanitizeFeaturedMatchSnapshot(
             : undefined,
           totalDamageDealt:
             typeof s.totalDamageDealt === 'number'
-              ? clampInt(s.totalDamageDealt, 0, 5_000_000_000)
+              ? clampInt(s.totalDamageDealt, 0, 50_000_000_000)
               : undefined,
         }))
     : [];
@@ -314,11 +314,11 @@ export function sanitizeFeaturedMatchSnapshot(
     monstersSlain,
     totalDamageDealt,
     avgDps,
-    bossesSlain: clampInt(d.bossesSlain, 0, 200),
-    highestHit: clampInt(d.highestHit, 0, 500_000_000),
-    levelReached: clampInt(d.levelReached ?? 1, 1, 500),
-    chestsOpened: clampInt(d.chestsOpened, 0, 500),
-    deathWavesSurvived: clampInt(d.deathWavesSurvived, 0, 100),
+    bossesSlain: clampInt(d.bossesSlain, 0, 2000),
+    highestHit: clampInt(d.highestHit, 0, 5_000_000_000),
+    levelReached: clampInt(d.levelReached ?? 1, 1, 2000),
+    chestsOpened: clampInt(d.chestsOpened, 0, 5000),
+    deathWavesSurvived: clampInt(d.deathWavesSurvived, 0, 1000),
     activeSpells,
     fusedSpells,
     items,
@@ -357,12 +357,59 @@ export function derivePublicTag(uid: string): string {
   return `#${digest.slice(0, 4).toUpperCase()}`;
 }
 
+const RESERVED_SERVER_DISPLAY_TOKENS = new Set<string>([
+  'admin',
+  'adm',
+  'administrador',
+  'administrator',
+  'gm',
+  'gamemaster',
+  'mod',
+  'moderador',
+  'moderator',
+  'staff',
+  'suporte',
+  'support',
+  'dev',
+  'developer',
+  'desenvolvedor',
+  'sistema',
+  'system',
+  'oficial',
+  'official',
+  'owner',
+  'dono',
+  'fundador',
+  'founder',
+  'root',
+  'bot',
+  'servidor',
+  'server',
+]);
+
 export function sanitizeDisplayName(raw: unknown): string {
   if (typeof raw !== 'string') return 'Sobrevivente';
   // Strip email-like strings to ensure zero PII leaks into leaderboard
   const candidate = raw.includes('@') ? raw.split('@')[0] : raw;
-  const cleaned = candidate.replace(/[^\p{L}\p{N}_\- ]/gu, '').trim().slice(0, 18);
-  return cleaned.length >= 2 ? cleaned : 'Sobrevivente';
+  const cleaned = candidate
+    .replace(/[^\p{L}\p{N}_\- ]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 18);
+  if (cleaned.length < 2) return 'Sobrevivente';
+  const normalized = cleaned
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  const tokens = normalized.split(/[\s_-]+/).filter(Boolean);
+  if (
+    tokens.some(
+      (t) => RESERVED_SERVER_DISPLAY_TOKENS.has(t) || RESERVED_SERVER_DISPLAY_TOKENS.has(t.replace(/\d+$/g, ''))
+    )
+  ) {
+    return 'Sobrevivente';
+  }
+  return cleaned;
 }
 
 export function validateMatchPlausibility(input: MatchSubmissionInput): {
@@ -388,15 +435,23 @@ export function validateMatchPlausibility(input: MatchSubmissionInput): {
   if (monstersSlain < 0 || totalDamageDealt < 0 || bestWave < 1 || durationSeconds < 1) {
     return { ok: false, reason: 'Métricas fora dos limites mínimos.' };
   }
-  if (bestWave > 1000 || monstersSlain > 250000 || totalDamageDealt > 5_000_000_000) {
+  if (bestWave > 1000 || monstersSlain > 1_000_000 || totalDamageDealt > 50_000_000_000) {
     return { ok: false, reason: 'Valores de partida excedem os limites plausíveis do jogo.' };
   }
-  // Plausibility ceiling: max kills/sec <= 45, max DPS ceiling <= 250k/sec averaged over run
   const effectiveDur = Math.max(10, durationSeconds);
-  if (monstersSlain > effectiveDur * 45 + 120) {
+  const maxKillsPerSec = bestWave >= 25 ? 80 : 45;
+  if (monstersSlain > effectiveDur * maxKillsPerSec + 120) {
     return { ok: false, reason: 'Taxa de abates incompatível com a duração da partida.' };
   }
-  if (totalDamageDealt > effectiveDur * 250000 + 150000) {
+  const maxAvgDps =
+    bestWave >= 40
+      ? 15_000_000
+      : bestWave >= 25
+      ? 4_000_000
+      : bestWave >= 15
+      ? 1_200_000
+      : 250_000;
+  if (totalDamageDealt > effectiveDur * maxAvgDps + 150_000) {
     return { ok: false, reason: 'Dano total incompatível com os limites balanceados do jogo.' };
   }
   if (

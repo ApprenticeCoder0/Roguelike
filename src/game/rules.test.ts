@@ -1175,4 +1175,260 @@ test('CHAOS Arena: doubles ONLY Race+Class base deltas without doubling passives
   assert.equal(enemy.maxHp, 1300);
 });
 
+test('Eclipse Sovereign Arquimago do 9º Círculo surpasses all bosses in stats and sets 10-frame aura config', async () => {
+  const { BOSS_DEFINITIONS } = await import('./waves');
+  const { ENEMY_ANIM_CONFIG, MIRROR_BOSS_AURA } = await import('./animation');
+
+  const es = BOSS_DEFINITIONS.eclipse_sovereign;
+  assert.equal(es.tierRoman, 'APEX SUPREMO • 9º CÍRCULO');
+  assert.equal(es.baseHp, 68000);
+  assert.equal(es.speed, 92);
+  assert.equal(es.damage, 118);
+  assert.equal(es.dmgMult, 3.8);
+  assert.ok(es.primaryNamePt.includes('Lâminas do Eclipse') && es.primaryNamePt.includes('Estrela do Juízo'));
+  assert.ok(es.specialNamePt.includes('Runas de Detonação') && es.specialNamePt.includes('Chuva de Monólitos'));
+
+  for (const [id, def] of Object.entries(BOSS_DEFINITIONS)) {
+    if (id === 'eclipse_sovereign') continue;
+    assert.ok(es.baseHp > def.baseHp, `eclipse_sovereign baseHp must exceed ${id}`);
+    assert.ok(es.speed > def.speed, `eclipse_sovereign speed must exceed ${id}`);
+    assert.ok(es.damage > def.damage, `eclipse_sovereign damage must exceed ${id}`);
+    assert.ok(es.dmgMult > def.dmgMult, `eclipse_sovereign dmgMult must exceed ${id}`);
+  }
+
+  assert.deepEqual(ENEMY_ANIM_CONFIG.eclipse_sovereign, {
+    walkFrames: 10,
+    deathFrames: 5,
+    frameDuration: 0.085,
+  });
+  assert.deepEqual(MIRROR_BOSS_AURA.eclipse_sovereign, {
+    glow: 'rgba(255, 42, 122, 0.38)',
+    hpColor: '#ff387d',
+  });
+});
+
+test('Summon Classes Rework: computeSummonAllyDamage scales with attack, amplify, level, and summonDamageMult', async () => {
+  const { computeSummonAllyDamage, createInitialStats } = await import('./rules');
+  const { CLASSES, ELEMENTALIST_CONTRACTS } = await import('./subjects');
+
+  const wiz = createInitialStats('human', 'wizard');
+  const elem = createInitialStats('human', 'elementalist');
+  const sum = createInitialStats('human', 'summoner');
+  const lich = createInitialStats('human', 'lich');
+  const art = createInitialStats('human', 'artificer');
+  const chrono = createInitialStats('human', 'chronomancer');
+
+  assert.ok(elem.summonDamageMult >= 1.45);
+  assert.ok(lich.summonDamageMult >= 1.35);
+  assert.ok(art.summonDamageMult >= 1.35);
+  assert.ok(sum.summonDamageMult >= 1.3 && sum.bonusSummonCap >= 1);
+  assert.ok(chrono.summonDamageMult >= 1.2 && chrono.summonDurationMult >= 1.25);
+
+  const lv1Dmg = computeSummonAllyDamage(100, wiz, 1);
+  const lv10ElemDmg = computeSummonAllyDamage(100, elem, 10, 1.25);
+  assert.ok(lv1Dmg >= 100);
+  assert.ok(lv10ElemDmg > lv1Dmg * 2.2, `Expected strong late-game summon scaling, got ${lv10ElemDmg}`);
+
+  assert.ok((CLASSES.lich.activeSkill?.cooldown || 99) <= 9);
+  assert.ok((CLASSES.summoner.activeSkill?.cooldown || 99) <= 8);
+  assert.ok((CLASSES.elementalist.activeSkill?.cooldown || 99) <= 8);
+  assert.ok((CLASSES.artificer.activeSkill?.cooldown || 99) <= 9);
+
+  const godSpirit = ELEMENTALIST_CONTRACTS.find((c) => c.id === 'god_of_spirits');
+  assert.ok(godSpirit && godSpirit.damage >= 500);
+});
+
+test('Accessibility & Account Preferences: sanitizeUserPreferences, mergeUserPreferences, and FONT_SCALE_OPTIONS', async () => {
+  const {
+    DEFAULT_USER_PREFERENCES,
+    FONT_SCALE_FACTORS,
+    FONT_SCALE_OPTIONS,
+    mergeUserPreferences,
+    sanitizeFontScale,
+    sanitizeUserPreferences,
+  } = await import('./uiSettings');
+
+  assert.equal(FONT_SCALE_OPTIONS.length, 4);
+  assert.equal(FONT_SCALE_FACTORS.normal, 1.0);
+  assert.equal(FONT_SCALE_FACTORS.xxlarge, 1.45);
+  assert.equal(sanitizeFontScale('invalid_preset'), 'normal');
+  assert.equal(sanitizeFontScale('xlarge'), 'xlarge');
+
+  const dirty = sanitizeUserPreferences({
+    selectedSubject: 'nonexistent_race' as never,
+    selectedClass: 'nonexistent_class' as never,
+    selectedArenaId: 'unknown_arena' as never,
+    fontScale: 'large',
+    tutorialCompleted: true,
+    updatedAtMs: -50,
+  });
+  assert.equal(dirty.selectedSubject, 'human');
+  assert.equal(dirty.selectedClass, 'wizard');
+  assert.equal(dirty.selectedArenaId, 'basalt_ruins');
+  assert.equal(dirty.fontScale, 'large');
+  assert.equal(dirty.tutorialCompleted, true);
+  assert.equal(dirty.updatedAtMs, 0);
+
+  const localOld = sanitizeUserPreferences({
+    ...DEFAULT_USER_PREFERENCES,
+    fontScale: 'normal',
+    tutorialCompleted: true,
+    updatedAtMs: 100,
+  });
+  const remoteNew = sanitizeUserPreferences({
+    ...DEFAULT_USER_PREFERENCES,
+    fontScale: 'xxlarge',
+    tutorialCompleted: false,
+    updatedAtMs: 200,
+  });
+  const merged = mergeUserPreferences(localOld, remoteNew);
+  assert.equal(merged.fontScale, 'xxlarge');
+  assert.equal(merged.tutorialCompleted, true);
+});
+
+test('Gamepad Compatibility: detects Xbox, PlayStation DualSense/DualShock, Switch & decodes POV axes[9]', async () => {
+  const { decodePovHatAxis, detectGamepadVendor } = await import('./gamepad');
+
+  assert.equal(
+    detectGamepadVendor('DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)'),
+    'playstation'
+  );
+  assert.equal(detectGamepadVendor('Sony Interactive Entertainment Wireless Controller'), 'playstation');
+  assert.equal(detectGamepadVendor('Xbox Wireless Controller (Vendor: 045e Product: 0b13)'), 'xbox');
+  assert.equal(detectGamepadVendor('Nintendo Switch Pro Controller (Vendor: 057e Product: 2009)'), 'nintendo');
+  assert.equal(detectGamepadVendor('USB Generic Arcade Stick'), 'generic');
+
+  // Neutral resting value on Linux DualSense (3.2857) must NOT trigger any D-Pad direction
+  assert.deepEqual(decodePovHatAxis(3.2857), { up: false, down: false, left: false, right: false });
+  assert.deepEqual(decodePovHatAxis(Number.NaN), { up: false, down: false, left: false, right: false });
+
+  // Cardinal POV directions
+  assert.deepEqual(decodePovHatAxis(-1.0), { up: true, down: false, left: false, right: false });
+  assert.deepEqual(decodePovHatAxis(-0.4285), { up: false, down: false, left: false, right: true });
+  assert.deepEqual(decodePovHatAxis(0.1428), { up: false, down: true, left: false, right: false });
+  assert.deepEqual(decodePovHatAxis(0.7142), { up: false, down: false, left: true, right: false });
+});
+
+test('Tutorial Catalog: covers all 4 onboarding chapters cleanly', async () => {
+  const { TUTORIAL_CHAPTERS } = await import('./tutorialData');
+  assert.equal(TUTORIAL_CHAPTERS.length, 4);
+  for (const ch of TUTORIAL_CHAPTERS) {
+    assert.ok(ch.headlinePt.length > 0);
+    assert.ok(ch.cards.length >= 2);
+  }
+});
+
+test('Admin Sandbox isolation: isAdminOnlyClass returns true ONLY for god_of_guardians', async () => {
+  const { CLASSES } = await import('./subjects');
+  const { isAdminOnlyClass } = await import('./raceProgression');
+  const allClassIds = Object.keys(CLASSES) as Array<keyof typeof CLASSES>;
+  assert.equal(allClassIds.length, 29);
+
+  for (const cid of allClassIds) {
+    if (cid === 'god_of_guardians') {
+      assert.equal(isAdminOnlyClass(cid), true);
+    } else {
+      assert.equal(isAdminOnlyClass(cid), false, `Class ${cid} must NOT be admin-only sandboxed`);
+    }
+  }
+});
+
+test('Account Persistence Round-Trip: achievements, dungeon save, progression, and match build payloads stay within Firestore bounds', async () => {
+  const {
+    sanitizeUserAchievementsPayload,
+    parseUserAchievementsDoc,
+    sanitizeUserDungeonSavePayload,
+    parseUserDungeonSaveDoc,
+    sanitizeFeaturedRunPayload,
+    clampProgressionToFirestoreBounds,
+  } = await import('./firestoreHelpers');
+  const { ACHIEVEMENT_METRIC_KEYS, reconcileAchievementsState } = await import('./achievements');
+
+  const achPayload = sanitizeUserAchievementsPayload('uid_test_1', {
+    version: 1,
+    metrics: {
+      total_kills: 2500,
+      total_chests: 35,
+      best_wave: 28,
+      best_survival_seconds: 1200,
+      bosses_slain: 12,
+      death_waves_survived: 4,
+      divine_chests_opened: 3,
+      black_market_trades: 9,
+      spirits_contracted: 5,
+      undead_raised: 60,
+      berserker_triggers: 2,
+      fusions_forged: 4,
+      ember_wyrm_slain: 1,
+    },
+    unlockedIds: [],
+    unlockedAt: {},
+  });
+  assert.equal(Object.keys(achPayload.metrics).length, ACHIEVEMENT_METRIC_KEYS.length);
+  assert.ok(achPayload.unlockedIds.length > 0 && achPayload.unlockedIds.length <= 100);
+  const parsedAch = parseUserAchievementsDoc(achPayload as unknown as Record<string, unknown>);
+  assert.ok(parsedAch);
+  assert.equal(parsedAch.metrics.best_wave, 28);
+  assert.deepEqual(
+    reconcileAchievementsState(parsedAch).unlockedIds.sort(),
+    [...achPayload.unlockedIds].sort()
+  );
+
+  const dPayload = sanitizeUserDungeonSavePayload('uid_test_1', {
+    version: 1,
+    expeditionsCompleted: 3,
+    expeditionsAttempted: 5,
+    regionsCleared: ['buried_catacombs'],
+    discoveredEvolutions: ['archwizard'],
+    discoveredRelics: ['relic_1'],
+    bossesDefeated: ['boss_crypt'],
+    bestSoloScore: 14500,
+    bestCoopScore: 0,
+  });
+  const parsedDungeon = parseUserDungeonSaveDoc(dPayload as unknown as Record<string, unknown>);
+  assert.ok(parsedDungeon);
+  assert.equal(parsedDungeon.expeditionsCompleted, 3);
+  assert.equal(parsedDungeon.bestSoloScore, 14500);
+
+  const feat = sanitizeFeaturedRunPayload('uid_test_1', 'bestWave', {
+    runId: 'run_123',
+    monstersSlain: 2500,
+    totalDamageDealt: 1_500_000,
+    bestWave: 28,
+    durationSeconds: 1200,
+    mode: 'infinite',
+    matchDetails: {
+      characterClass: 'sky',
+      subject: 'human',
+      bossesSlain: 5,
+      highestHit: 42000,
+      levelReached: 34,
+      chestsOpened: 10,
+      deathWavesSurvived: 3,
+      activeSpells: [{ id: 'fireball', level: 7, infusions: ['aoe_expansion'], totalDamageDealt: 500000 }],
+      fusedSpells: ['demon_equation'],
+      items: [{ id: 'ruby_ring', namePt: 'Anel Rubi', level: 3, rarity: 'rare', kind: 'artifact' }],
+      activePassives: [{ id: 'intelligence', level: 4 }],
+      activeSkill: { id: 'sky_judgment', namePt: 'Julgamento Celeste', cooldown: 12 },
+    },
+  });
+  assert.equal(feat.characterClass, 'sky');
+  assert.equal(feat.waveReached, 28);
+  assert.equal(feat.fusedSpells[0], 'demon_equation');
+
+  const prog = clampProgressionToFirestoreBounds({
+    bestWave: 28,
+    totalKills: 2500,
+    bossesSlain: 12,
+    bestSurvivalSeconds: 1200,
+    fusionsForged: 4,
+    totalChests: 35,
+    deathWavesSurvived: 4,
+    achievementsUnlocked: achPayload.unlockedIds.length,
+    dungeonClears: 3,
+  });
+  assert.equal(prog.dungeonClears, 3);
+  assert.equal(prog.achievementsUnlocked, achPayload.unlockedIds.length);
+});
+
 

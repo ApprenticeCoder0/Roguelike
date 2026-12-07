@@ -65,9 +65,10 @@ export const BlackMarketModal: React.FC<BlackMarketModalProps> = ({
   const handleUpgrade = (item: InventoryItem) => {
     const res = onUpgradeItem(item.uid);
     if (res.success) {
-      triggerUiTick('toggle');
+      triggerUiTick('coin');
       setFeedback(`${item.namePt} fortalecido por ${res.shardsSpent} Fragmentos!`);
     } else {
+      triggerUiTick('cancel');
       setFeedback(`Falha: ${res.reason || 'Não foi possível melhorar.'}`);
     }
   };
@@ -75,9 +76,10 @@ export const BlackMarketModal: React.FC<BlackMarketModalProps> = ({
   const handleRecycle = (item: InventoryItem) => {
     const res = onRecycleItem(item.uid);
     if (res.success) {
-      triggerUiTick('select');
+      triggerUiTick('coin');
       setFeedback(`${item.namePt} reciclado por +${res.shardsGained} Fragmentos Abissais.`);
     } else {
+      triggerUiTick('cancel');
       setFeedback(`Falha: ${res.reason || 'Não foi possível reciclar.'}`);
     }
   };
@@ -86,9 +88,10 @@ export const BlackMarketModal: React.FC<BlackMarketModalProps> = ({
     const def = BLACK_MARKET_SERVICES[service];
     const res = onBuyService(service);
     if (res.success) {
-      triggerUiTick('toggle');
+      triggerUiTick('coin');
       setFeedback(`${def.namePt} ativado!`);
     } else {
+      triggerUiTick('cancel');
       setFeedback(`Falha: ${res.reason || 'Indisponível nesta onda.'}`);
     }
   };
@@ -137,26 +140,26 @@ export const BlackMarketModal: React.FC<BlackMarketModalProps> = ({
               key={srvId}
               onClick={() => handleService(srvId)}
               disabled={!canBuy}
-              className={`soul-pact-plate p-3 flex items-center justify-between gap-2 transition-colors ${
+              className={`soul-pact-plate p-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 transition-colors min-w-0 ${
                 canBuy ? 'cursor-pointer' : 'opacity-50 cursor-not-allowed'
               }`}
               style={{ borderColor: canBuy ? def.color : undefined }}
             >
-              <div className="flex items-center gap-2.5 text-left min-w-0">
+              <div className="flex items-center gap-2.5 text-left min-w-0 flex-1 basis-[170px]">
                 <PixelSpellGlyph kind={iconKind} color={def.color} className="w-5 h-5 shrink-0" />
-                <div className="min-w-0">
-                  <div className="font-pixel-ui text-xs font-bold text-[#e8dcc8] truncate">
+                <div className="min-w-0 flex-1">
+                  <div className="font-pixel-ui text-xs font-bold text-[#e8dcc8] break-words">
                     {def.namePt}{' '}
                     <span className="text-[10px] text-[#9e8f7a]">
                       ({used}/{def.maxUsesPerWave})
                     </span>
                   </div>
-                  <div className="font-pixel text-base text-[#9e8f7a] leading-tight">
+                  <div className="font-pixel text-base text-[#9e8f7a] leading-tight break-words">
                     {def.descriptionPt}
                   </div>
                 </div>
               </div>
-              <span className="font-pixel-ui text-xs font-bold text-[#c084fc] shrink-0">
+              <span className="font-pixel-ui text-xs font-bold text-[#c084fc] shrink-0 ml-auto">
                 {capReached ? 'LIMITE' : `${cost} Frag`}
               </span>
             </button>
@@ -221,7 +224,7 @@ export const BlackMarketModal: React.FC<BlackMarketModalProps> = ({
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <button
                     onClick={() => handleUpgrade(item)}
                     disabled={isMaxed || abyssalShards < upgradeCost}

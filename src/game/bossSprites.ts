@@ -871,45 +871,103 @@ function buildEntropyWeaverFrames(): HTMLCanvasElement[] {
   });
 }
 
-// UH6: SOLARIUS (SOBERANO DO ECLIPSE)
+// UH6: SOLARIUS (ARQUIMAGO DO 9º CÍRCULO — APEX SUPREMO)
 function buildEclipseSovereignFrames(): HTMLCanvasElement[] {
   const pal = {
-    K: '#090705',
-    D: '#1f1215',
-    O: '#7c2d12',
-    F: '#ea580c',
-    G: '#facc15',
-    Y: '#fef08a',
-    W: '#ffffff',
-    P: '#c084fc',
+    K: '#210924',
+    C: '#59163d',
+    M: '#9e0e47',
+    B: '#d9165f',
+    N: '#ff387d',
+    W: '#ffe8f3',
+    P: '#6e3482',
+    L: '#9c59b6',
+    D: '#3d1547',
+    H: '#e8cde8',
+    G: '#ffe46b',
+    Y: '#fff9d6',
+    O: '#ff9e2c',
+    R: '#4a3d42',
   };
-  return [0, 1, 2, 3, 4].map((f) => {
-    const by = 5 + [0, -1, -2, -1, 0][f];
-    const rayRot = ((Math.PI * 2) / 5) * f;
+  return [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((f) => {
+    const by = 4 + [0, -1, -1, -2, -2, -1, 0, 1, 1, 0][f];
+    const sleeveLift = [0, -1, -2, -2, -3, -2, -1, 0, 1, 0][f];
+    const robeSway = [-1, -1, 0, 1, 1, 1, 0, -1, -1, 0][f];
     const grid = Array.from({ length: 48 }, () => Array(48).fill('.'));
     const { set, rect } = makeHelper(grid);
-    // Solar Eclipse Corona Ring Behind Head
-    for (let a = 0; a < 32; a++) {
-      const rad = ((Math.PI * 2) / 32) * a + rayRot * 0.25;
-      const rx = 24 + Math.cos(rad) * 16;
-      const ry = by + 14 + Math.sin(rad) * 16;
-      set(rx, ry, a % 4 === 0 ? 'Y' : a % 2 === 0 ? 'F' : 'G');
+
+    // Golden Crescent Behind Body (#ffe46b, #fff9d6, #ff9e2c)
+    for (let y = -16; y <= 16; y++) {
+      for (let x = -17; x <= 17; x++) {
+        const dOut = Math.hypot(x, y);
+        const dIn = Math.hypot(x, y + 3);
+        if (dOut <= 16.5 && dIn >= 13.0 && y > -12) {
+          set(24 + x, by + 17 + y, dOut > 15.2 ? 'O' : dIn < 14.0 ? 'Y' : 'G');
+        }
+      }
     }
-    // Sovereign Eclipse Visage (Black Sun)
-    rect(19, by + 4, 10, 9, 'G');
-    rect(20, by + 5, 8, 7, 'K');
-    rect(22, by + 7, 4, 3, 'F');
-    set(23, by + 8, 'W');
-    // Sovereign Robes & Dual Eclipse Armor
-    for (let r = 0; r < 24; r++) {
-      const hw = Math.min(15, 7 + Math.floor(r * 0.36));
-      rect(24 - hw, by + 14 + r, hw * 2, 1, r % 4 === 0 ? 'O' : 'D');
-      set(24 - hw, by + 14 + r, 'G');
-      set(24 + hw - 1, by + 14 + r, 'P');
+
+    // 6 Orbiting Stone Fragments (#4a3d42)
+    for (let d = 0; d < 6; d++) {
+      const ang = ((Math.PI * 2) / 6) * d + f * 0.21;
+      const dx = Math.round(24 + Math.cos(ang) * 19);
+      const dy = Math.round(by + 19 + Math.sin(ang) * 9);
+      set(dx, dy, 'R');
+      if (d % 2 === 0) set(dx + 1, dy, 'K');
     }
-    rect(22, by + 15, 4, 18, 'G');
-    rect(23, by + 18, 2, 12, 'Y');
-    return bake48Grid(grid, pal, 2.35);
+
+    // 3-Point Dark Magenta Crown, Front Gem & Glowing Vertical Visor
+    rect(23, by + 1, 2, 4, 'C');
+    rect(20, by + 3, 2, 3, 'C');
+    rect(26, by + 3, 2, 3, 'C');
+    rect(21, by + 5, 6, 5, 'C');
+    rect(22, by + 6, 4, 4, 'M');
+    rect(23, by + 6, 2, 2, 'W');
+    rect(23, by + 8, 2, 5, 'N');
+    set(24, by + 9, 'W');
+
+    // 3-Lobe Crimson-Magenta Mantle / Pauldrons
+    rect(16, by + 9, 16, 4, 'M');
+    rect(14, by + 11, 20, 5, 'B');
+    rect(15, by + 10, 5, 4, 'B');
+    rect(28, by + 10, 5, 4, 'B');
+    rect(18, by + 11, 12, 4, 'N');
+    set(16, by + 12, 'W');
+    set(31, by + 12, 'W');
+    rect(15, by + 15, 18, 2, 'K');
+
+    // Wide Purple Sleeves with Dark Cuffs & Pale Hands
+    for (let s = 0; s < 6; s++) {
+      const lx = 15 - s;
+      const rx = 32 + s;
+      const sy = by + 16 + Math.floor(s * 0.7) + sleeveLift;
+      rect(lx, sy, 2, 4, s > 3 ? 'D' : 'L');
+      rect(rx, sy, 2, 4, s > 3 ? 'D' : 'L');
+      set(lx, sy + 2, 'P');
+      set(rx + 1, sy + 2, 'P');
+    }
+    rect(8, by + 20 + sleeveLift, 2, 2, 'H');
+    set(7, by + 21 + sleeveLift, 'H');
+    rect(38, by + 20 + sleeveLift, 2, 2, 'H');
+    set(40, by + 21 + sleeveLift, 'H');
+
+    // 4-Fold Floating Tunic Undulating Across 10 Frames
+    for (let r = 0; r < 21; r++) {
+      const sway = r > 12 ? robeSway : 0;
+      const hw = Math.min(11, 4 + Math.floor(r * 0.36));
+      for (let x = 24 - hw + sway; x <= 24 + hw + sway; x++) {
+        if (r > 17 && (x + f) % 4 === 0) continue;
+        const isFold = Math.abs(x - (24 + sway)) <= 1 || Math.abs(x - (24 + sway)) === hw - 2;
+        set(x, by + 17 + r, Math.abs(x - (24 + sway)) >= hw - 1 ? 'D' : isFold ? 'L' : 'P');
+      }
+    }
+
+    return SpriteBaker.bake(
+      grid.map((row) => row.join('')),
+      pal,
+      2.35,
+      '#080605'
+    );
   });
 }
 

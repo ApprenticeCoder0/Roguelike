@@ -1,10 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { BASE_SPELLS, FUSION_RECIPES, PASSIVE_MAGIC_LIST, PASSIVE_MAGICS, SPELL_INFUSIONS } from '../game/spells';
 import { ARTIFACTS, DIVINE_RELICS, SUPPORT_ARTIFACTS } from '../game/artifacts';
 import { ENEMY_TYPE_CODEX, RACE_DEFINITIONS, RANK_LABELS_PT } from '../game/bestiary';
 import { BOSS_DEFINITIONS, BOSS_ORDER_BY_TIER } from '../game/waves';
 import { getItemMaxStacks } from '../game/loot';
-import { SpellId, ActiveSpell, ActivePassiveMagic, EnemyRace } from '../game/types';
+import {
+  computeEffectiveActiveCooldown,
+  filterClassGuideEntries,
+  getClassGuideCoreRules,
+  getClassGuideList,
+  type ClassGuideTier,
+} from '../game/classGuide';
+import { SpellId, ActiveSpell, ActivePassiveMagic, EnemyRace, ClassId } from '../game/types';
 import { gamepad } from '../game/gamepad';
 import {
   GrimoireFolio,
@@ -16,29 +23,57 @@ import {
   PixelShardIcon,
   PixelSkullIcon,
   PixelSpellGlyph,
+  PixelSwordIcon,
   PixelWaxSealDiamond,
   triggerUiTick,
 } from './grimoire/AbyssalPrimitives';
+
+export type CodexTab = 'lab' | 'classes' | 'fusions' | 'spells' | 'enemies' | 'artifacts' | 'lore';
 
 interface EncyclopediaModalProps {
   onClose: () => void;
   activeSpells?: ActiveSpell[];
   activePassives?: ActivePassiveMagic[];
   runTime?: number;
+  initialTab?: CodexTab;
+  highlightClassId?: ClassId;
+  isAdmin?: boolean;
 }
-
-type CodexTab = 'lab' | 'fusions' | 'spells' | 'enemies' | 'artifacts' | 'lore';
 
 export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
   onClose,
   activeSpells = [],
   activePassives = [],
   runTime = 0,
+  initialTab,
+  highlightClassId,
+  isAdmin = false,
 }) => {
   const [tab, setTab] = useState<CodexTab>(
-    activeSpells.length > 0 ? 'lab' : 'fusions'
+    initialTab || (activeSpells.length > 0 ? 'lab' : 'fusions')
   );
   const [enemyRaceFilter, setEnemyRaceFilter] = useState<EnemyRace | 'all'>('all');
+  const [classTierFilter, setClassTierFilter] = useState<ClassGuideTier | 'all'>('all');
+  const [classSearchQuery, setClassSearchQuery] = useState<string>('');
+  const highlightedCardRef = useRef<HTMLDivElement | null>(null);
+
+  const classGuideCoreRules = useMemo(() => getClassGuideCoreRules(isAdmin), [isAdmin]);
+  const allClassGuideEntries = useMemo(() => getClassGuideList(), []);
+  const filteredClassGuideEntries = useMemo(
+    () =>
+      filterClassGuideEntries(allClassGuideEntries, {
+        tier: classTierFilter,
+        query: classSearchQuery,
+        includeMeta: isAdmin,
+      }),
+    [allClassGuideEntries, classTierFilter, classSearchQuery, isAdmin]
+  );
+
+  useEffect(() => {
+    if (tab === 'classes' && highlightClassId && highlightedCardRef.current) {
+      highlightedCardRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [tab, highlightClassId]);
 
   useEffect(() => {
     let animId: number;
@@ -89,6 +124,12 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
         ]
       : []),
     {
+      id: 'classes',
+      label: isAdmin ? 'Classes & Meta' : 'Classes & Ativas',
+      icon: <PixelSwordIcon className="w-4 h-4" />,
+      badge: allClassGuideEntries.length,
+    },
+    {
       id: 'fusions',
       label: 'Fusões',
       icon: <PixelShardIcon className="w-4 h-4" color="#f3d078" />,
@@ -121,7 +162,7 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
   return (
     <GrimoireFolio
       title="Grimório Arcano & Códice"
-      subtitle={`${baseSpellList.length} Magias Base · ${FUSION_RECIPES.length} Fusões Cataclísmicas · Bestiário & Baús`}
+      subtitle={`${allClassGuideEntries.length} Classes · ${baseSpellList.length} Magias Base · ${FUSION_RECIPES.length} Fusões · Bestiário & Baús`}
       icon={<PixelGrimoireIcon className="w-6 h-6" />}
       onClose={onClose}
       closeLabel="Fechar Grimório"
@@ -278,6 +319,219 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
                 ))}
               </div>
             </div>
+          </div>
+        )}
+
+        {/* TAB: CLASSES, ATIVAS & PASSIVAS INATAS (META APENAS ADMIN) */}
+        {tab === 'classes' && (
+          <div className="space-y-4">
+            {/* Core Rules Header Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+              {classGuideCoreRules.map((rule) => (
+                <div
+                  key={rule.titlePt}
+                  className="bg-[#120d0a] border border-[#3d2e24] p-3"
+                >
+                  <h3 className="font-pixel-ui text-xs font-bold text-[#f3d078] mb-1">
+                    {rule.titlePt}
+                  </h3>
+                  <p className="font-pixel text-base text-[#d9cbb4] leading-snug">
+                    {rule.bodyPt}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            {/* Interactive Search & Tier Filters */}
+            <div className="bg-[#120d0a] border border-[#33271e] p-3 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrar classes por categoria">
+                {(
+                  [
+                    { id: 'all', label: `Todas (${allClassGuideEntries.length})` },
+                    {
+                      id: 'starter',
+                      label: `Iniciais (${allClassGuideEntries.filter((e) => e.tier === 'starter').length})`,
+                    },
+                    {
+                      id: 'expansion',
+                      label: `Expansão (${allClassGuideEntries.filter((e) => e.tier === 'expansion').length})`,
+                    },
+                    {
+                      id: 'admin',
+                      label: `Admin (${allClassGuideEntries.filter((e) => e.tier === 'admin').length})`,
+                    },
+                  ] as const
+                ).map((item) => {
+                  const active = classTierFilter === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      data-testid={`class-guide-tier-${item.id}`}
+                      onClick={() => {
+                        triggerUiTick('tab');
+                        setClassTierFilter(item.id);
+                      }}
+                      className={`px-2.5 py-1 border font-pixel-ui text-[11px] font-bold cursor-pointer transition-colors ${
+                        active
+                          ? 'bg-[#5c1916] border-[#c89d54] text-[#f3d078]'
+                          : 'bg-[#0b0806] border-[#33271e] text-[#9e8f7a] hover:text-[#e8dcc8]'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center gap-2 w-full md:w-72">
+                <input
+                  type="search"
+                  data-testid="class-guide-search"
+                  value={classSearchQuery}
+                  onChange={(e) => setClassSearchQuery(e.target.value)}
+                  placeholder="Buscar classe, ativa, crítico, escudo..."
+                  aria-label="Buscar no guia de classes"
+                  className="w-full px-2.5 py-1.5 bg-[#090705] border border-[#4d3b2d] focus:border-[#f3d078] focus:outline-none font-pixel text-base text-[#e8dcc8] placeholder:text-[#786a58]"
+                />
+              </div>
+            </div>
+
+            {filteredClassGuideEntries.length === 0 ? (
+              <div className="bg-[#120d0a] border border-[#33271e] p-6 text-center">
+                <p className="font-pixel text-lg text-[#c4b59e]">
+                  Nenhuma classe encontrada para &ldquo;{classSearchQuery}&rdquo;.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setClassTierFilter('all');
+                    setClassSearchQuery('');
+                  }}
+                  className="mt-2 px-3 py-1 bg-[#2a1711] border border-[#c89d54] font-pixel-ui text-xs text-[#f3d078] cursor-pointer"
+                >
+                  Limpar filtros
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                {filteredClassGuideEntries.map((entry) => {
+                  const isHighlighted = highlightClassId === entry.classId;
+                  const cdWithHalfCdr = computeEffectiveActiveCooldown(entry.activeCooldownBase, 0.5);
+                  const tierLabel =
+                    entry.tier === 'starter'
+                      ? 'Inicial'
+                      : entry.tier === 'admin'
+                      ? 'Admin · Sem Ranking'
+                      : 'Expansão';
+
+                  return (
+                    <div
+                      key={entry.classId}
+                      ref={isHighlighted ? highlightedCardRef : undefined}
+                      data-testid={`class-guide-card-${entry.classId}`}
+                      className={`p-3.5 flex flex-col justify-between gap-2.5 border ${
+                        isHighlighted
+                          ? 'bg-[#1d140e] border-[#f3d078]'
+                          : 'bg-[#120d0a] border-[#33271e]'
+                      }`}
+                    >
+                      <div className="space-y-2.5">
+                        {/* Class Header */}
+                        <div className="flex items-start justify-between gap-2 border-b border-[#241b15] pb-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <PixelSpellGlyph
+                                kind={entry.startingSpellTag}
+                                color={entry.classDef.color}
+                                className="w-4 h-4 shrink-0"
+                              />
+                              <h4 className="font-pixel-ui text-xs sm:text-sm font-bold text-[#f3d078] truncate">
+                                {entry.classDef.namePt}
+                              </h4>
+                            </div>
+                            <div className="font-pixel text-base text-[#9e8f7a] mt-0.5">
+                              {tierLabel} · {entry.roleLabelPt}
+                              {isHighlighted ? ' · Classe Selecionada' : ''}
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <div className="font-pixel-ui text-[10px] text-[#9e8f7a] uppercase">
+                              Magia Inicial
+                            </div>
+                            <div className="font-pixel text-base text-[#e8dcc8]">
+                              {entry.startingSpellNamePt}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Innate Passive Section */}
+                        <div className="bg-[#0b0806] border border-[#241b15] p-2.5 space-y-1">
+                          <div className="flex flex-wrap items-baseline justify-between gap-1.5">
+                            <span className="font-pixel-ui text-[11px] font-bold text-[#7ac78f]">
+                              PASSIVA INATA (PERMANENTE)
+                            </span>
+                            <span className="font-pixel text-sm text-[#c7b8a0] tabular-nums">
+                              {entry.innateStatSummaryPt}
+                            </span>
+                          </div>
+                          <p className="font-pixel text-base text-[#e8dcc8] leading-snug">
+                            {entry.innateMechanicPt}
+                          </p>
+                        </div>
+
+                        {/* Active Skill Section */}
+                        <div className="bg-[#0b0806] border border-[#241b15] p-2.5 space-y-1">
+                          <div className="flex flex-wrap items-baseline justify-between gap-1.5">
+                            <span className="font-pixel-ui text-[11px] font-bold text-[#d98a4e]">
+                              ATIVA [ESPAÇO / Q] · {entry.activeSkillNamePt}
+                            </span>
+                            <span className="font-pixel text-sm text-[#f3d078] tabular-nums">
+                              Recarga {entry.activeCooldownBase}s ({cdWithHalfCdr}s c/ 50% CDR)
+                            </span>
+                          </div>
+                          <div className="font-pixel text-sm text-[#9e8f7a] tabular-nums">
+                            {entry.activeSkillScalingPt}
+                          </div>
+                          <p className="font-pixel text-base text-[#e8dcc8] leading-snug">
+                            {entry.activeSkillDetailsPt}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Meta & Synergies Footer (Admin-only so regular players discover builds organically) */}
+                      {isAdmin && (
+                        <div className="border-t border-[#241b15] pt-2 space-y-1.5" data-testid={`class-guide-meta-${entry.classId}`}>
+                          <p className="font-pixel text-base text-[#d9cbb4] leading-snug">
+                            <strong className="text-[#f3d078]">Meta:</strong> {entry.metaStrategyPt}
+                          </p>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 pt-1 font-pixel text-sm">
+                            <div>
+                              <span className="text-[#9e8f7a] block">Passivas</span>
+                              <span className="text-[#7ac78f]">
+                                {entry.recommendedPassiveNamesPt.join(' · ')}
+                              </span>
+                            </div>
+                            <div>
+                              <span className="text-[#9e8f7a] block">Magias / Fusões</span>
+                              <span className="text-[#e8dcc8]">
+                                {entry.recommendedSpellNamesPt.join(' · ')}
+                              </span>
+                            </div>
+                            <div>
+                              <span className="text-[#9e8f7a] block">Raças Ideais</span>
+                              <span className="text-[#f3d078]">
+                                {entry.recommendedRaceNamesPt.join(' · ')}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
@@ -761,13 +1015,29 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
               </div>
             </div>
 
-            <div className="instrument-bar p-3.5 border-l-4 border-l-[#b83630]">
-              <h4 className="font-pixel-ui text-sm font-bold text-[#c43c35] mb-1.5">
-                Habilidades Ativas, Lich &amp; Elementalista
-              </h4>
-              <p className="text-[#c4b59e]">
-                Pressione [ESPAÇO] ou [Q] para usar a Habilidade Ativa da sua classe. O Lich ergue monstros abatidos como mortos-vivos; o Elementalista firma Contratos Espirituais no HUD até conjurar o Deus dos Espíritos.
-              </p>
+            <div className="instrument-bar p-3.5 border-l-4 border-l-[#b83630] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h4 className="font-pixel-ui text-sm font-bold text-[#c43c35] mb-1.5">
+                  {isAdmin
+                    ? 'Habilidades Ativas, Passivas Inatas & Meta das Classes'
+                    : 'Habilidades Ativas & Passivas Inatas das Classes'}
+                </h4>
+                <p className="text-[#c4b59e]">
+                  {isAdmin
+                    ? 'Pressione [ESPAÇO] ou [Q] para usar a Habilidade Ativa da sua classe. Consulte o capítulo Classes & Meta para ver escalonamento exato de recarga, mecânicas inatas de Lich/Elementalista/Semideus e combinações recomendadas.'
+                    : 'Pressione [ESPAÇO] ou [Q] para usar a Habilidade Ativa da sua classe. Consulte o capítulo Classes & Ativas para ver o escalonamento exato de recarga, danos e mecânicas inatas de cada classe.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  triggerUiTick('tab');
+                  setTab('classes');
+                }}
+                className="px-3 py-1.5 bg-[#2a1711] border border-[#c89d54] hover:border-[#f3d078] font-pixel-ui text-xs text-[#f3d078] cursor-pointer shrink-0"
+              >
+                {isAdmin ? 'Ver Classes & Meta' : 'Ver Classes & Ativas'}
+              </button>
             </div>
 
             <div className="p-3.5 bg-[#120d0a] border-2 border-[#4d3b2d]">

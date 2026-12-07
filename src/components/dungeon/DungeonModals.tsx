@@ -163,51 +163,51 @@ export const AscensionModal: React.FC<{
         </div>
 
         {/* Stat Table Comparison */}
-        <div className="grimoire-recess p-3 grid grid-cols-3 sm:grid-cols-6 gap-2 text-center font-pixel">
-          <div>
+        <div className="grimoire-recess p-3 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2 text-center font-pixel">
+          <div className="min-w-0">
             <div className="text-[#9e8f7a] text-sm">HP MÁX</div>
-            <div className="text-[#e8dcc8] text-lg tabular-nums">
+            <div className="text-[#e8dcc8] text-base sm:text-lg tabular-nums">
               {comp.beforeStats.maxHp} → <span className="text-[#7ac78f]">{comp.afterStats.maxHp}</span>
             </div>
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="text-[#9e8f7a] text-sm">ATAQUE</div>
-            <div className="text-[#e8dcc8] text-lg tabular-nums">
+            <div className="text-[#e8dcc8] text-base sm:text-lg tabular-nums">
               {comp.beforeStats.attackPower} →{' '}
               <span className="text-[#f3d078]">{comp.afterStats.attackPower}</span>
             </div>
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="text-[#9e8f7a] text-sm">VEL. ATQ</div>
-            <div className="text-[#e8dcc8] text-lg tabular-nums">
+            <div className="text-[#e8dcc8] text-base sm:text-lg tabular-nums">
               {comp.beforeStats.attackSpeed} →{' '}
               <span className="text-[#f3d078]">{comp.afterStats.attackSpeed}</span>
             </div>
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="text-[#9e8f7a] text-sm">ARMADURA</div>
-            <div className="text-[#e8dcc8] text-lg tabular-nums">
+            <div className="text-[#e8dcc8] text-base sm:text-lg tabular-nums">
               {comp.beforeStats.armor} →{' '}
               <span className="text-[#38bdf8]">{comp.afterStats.armor}</span>
             </div>
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="text-[#9e8f7a] text-sm">CRÍTICO</div>
-            <div className="text-[#e8dcc8] text-lg tabular-nums">
+            <div className="text-[#e8dcc8] text-base sm:text-lg tabular-nums">
               {Math.round(comp.beforeStats.critChance * 100)}% →{' '}
               <span className="text-[#f3d078]">{Math.round(comp.afterStats.critChance * 100)}%</span>
             </div>
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="text-[#9e8f7a] text-sm">ÍNDICE</div>
-            <div className="text-[#e8dcc8] text-lg tabular-nums">
+            <div className="text-[#e8dcc8] text-base sm:text-lg tabular-nums">
               {comp.beforePowerScore} →{' '}
               <span className="text-[#c084fc]">{comp.afterEstimatedPowerScore}</span>
             </div>
           </div>
         </div>
 
-        <div className="flex justify-end gap-3 pt-2 border-t-2 border-[#33271e]">
+        <div className="flex flex-wrap justify-end gap-2 sm:gap-3 pt-2 border-t-2 border-[#33271e]">
           <button
             type="button"
             onClick={onClose}
@@ -263,35 +263,35 @@ export const DungeonRoomInteractionModal: React.FC<{
       zIndexClass="z-50"
     >
       {mode === 'merchant' && (
-        <div className="space-y-2.5">
+        <div className="space-y-2.5 overflow-y-auto pr-1">
           <button
             type="button"
             disabled={!player.weapon || player.goldShards < forgeCost}
             onClick={() => onAction('forge_weapon')}
-            className="w-full p-3 pixel-btn-stone text-left flex justify-between items-center cursor-pointer disabled:opacity-45"
+            className="w-full p-3 pixel-btn-stone text-left flex flex-wrap justify-between items-center gap-2 cursor-pointer disabled:opacity-45"
           >
-            <span className="font-pixel text-xl text-[#e8dcc8]">
+            <span className="font-pixel text-lg sm:text-xl text-[#e8dcc8] min-w-0 break-words">
               Reforjar Arma ({player.weapon?.namePt || 'Sem arma'})
             </span>
-            <span className="font-pixel-title text-[9px] text-[#f3d078]">{forgeCost} Frag</span>
+            <span className="font-pixel-title text-[9px] text-[#f3d078] shrink-0 ml-auto">{forgeCost} Frag</span>
           </button>
           <button
             type="button"
             disabled={player.goldShards < 25}
             onClick={() => onAction('buy_potion')}
-            className="w-full p-3 pixel-btn-stone text-left flex justify-between items-center cursor-pointer disabled:opacity-45"
+            className="w-full p-3 pixel-btn-stone text-left flex flex-wrap justify-between items-center gap-2 cursor-pointer disabled:opacity-45"
           >
-            <span className="font-pixel text-xl text-[#e8dcc8]">Comprar Elixir Carmesim (+2 cargas)</span>
-            <span className="font-pixel-title text-[9px] text-[#f3d078]">25 Frag</span>
+            <span className="font-pixel text-lg sm:text-xl text-[#e8dcc8] min-w-0 break-words">Comprar Elixir Carmesim (+2 cargas)</span>
+            <span className="font-pixel-title text-[9px] text-[#f3d078] shrink-0 ml-auto">25 Frag</span>
           </button>
           <button
             type="button"
             disabled={player.goldShards < 55}
             onClick={() => onAction('buy_relic')}
-            className="w-full p-3 pixel-btn-stone text-left flex justify-between items-center cursor-pointer disabled:opacity-45"
+            className="w-full p-3 pixel-btn-stone text-left flex flex-wrap justify-between items-center gap-2 cursor-pointer disabled:opacity-45"
           >
-            <span className="font-pixel text-xl text-[#e8dcc8]">Adquirir Relíquia de Sinergia</span>
-            <span className="font-pixel-title text-[9px] text-[#c084fc]">55 Frag</span>
+            <span className="font-pixel text-lg sm:text-xl text-[#e8dcc8] min-w-0 break-words">Adquirir Relíquia de Sinergia</span>
+            <span className="font-pixel-title text-[9px] text-[#c084fc] shrink-0 ml-auto">55 Frag</span>
           </button>
         </div>
       )}

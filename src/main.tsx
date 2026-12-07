@@ -62,6 +62,23 @@ class AppErrorBoundary extends React.Component<
             >
               {this.state.error.message}
             </pre>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              style={{
+                marginTop: '12px',
+                padding: '8px 16px',
+                backgroundColor: '#781d18',
+                color: '#fff5e4',
+                border: '1px solid #f3d078',
+                cursor: 'pointer',
+                fontFamily: 'monospace',
+                fontSize: '13px',
+                fontWeight: 'bold',
+              }}
+            >
+              Recarregar Jogo
+            </button>
           </div>
         </div>
       );

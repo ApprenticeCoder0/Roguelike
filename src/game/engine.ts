@@ -43,13 +43,14 @@ import {
   rollChaosWaveHpFactor,
 } from './chaos';
 import { BASE_SPELLS, FUSION_RECIPES, PASSIVE_MAGICS, PASSIVE_MAGIC_LIST } from './spells';
-import { gamepad } from './gamepad';
+import { gamepad, type GamepadVendor } from './gamepad';
 import {
   applyPassiveMagics,
   applyStatSoftCapsAndLimits,
   calculateDamage,
   calculatePreCritSpellDamage,
   computeCooldown,
+  computeSummonAllyDamage,
   createInitialStats,
   generateUpgradeOptions,
   getEnemyXpReward,
@@ -178,6 +179,7 @@ export interface HudSnapshot {
   deathEvent: DeathEventHudInfo | null;
   classResource: ClassResourceHudInfo;
   isGamepad: boolean;
+  gamepadVendor?: GamepadVendor;
   inventoryCount: number;
   collectionsVersion: number;
   sandboxTainted?: boolean;
@@ -264,6 +266,8 @@ export class GameEngine {
   private skyWindBuffTimer: number = 0;
   private chronomancerRewindCooldown: number = 0;
   private turretAutoDeployTimer: number = 8;
+  private summonSurgeTimer: number = 0;
+  private turretOverclockTimer: number = 0;
   private hasEvolvedToGod: boolean = false;
   public isAdminAuthorizedForGod: boolean = false;
   public adminInvulnerable: boolean = false;
@@ -369,6 +373,7 @@ export class GameEngine {
 
   // Controls
   public isGamepadConnected: boolean = false;
+  public gamepadVendor: GamepadVendor = 'generic';
   private keysHeld = new Set<string>();
   public virtualJoystick = {
     active: false,
@@ -391,6 +396,8 @@ export class GameEngine {
   ) => void;
   public onOpenGrimoireTrigger?: () => void;
   public onOpenMarketTrigger?: () => void;
+  public onOpenSpiritContractsTrigger?: () => void;
+  public onPauseTrigger?: () => void;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -431,6 +438,7 @@ export class GameEngine {
         ? SpriteBaker.createBasaltFloorTile()
         : SpriteBaker.createThemedFloorTile(arena.floorPalette);
     this.groundPattern = this.ctx.createPattern(tile, 'repeat');
+    sound.setAmbientBiome(arenaId);
   }
 
   private initTitleDemo() {
@@ -473,6 +481,8 @@ export class GameEngine {
     ) => void;
     onOpenGrimoireTrigger?: () => void;
     onOpenMarketTrigger?: () => void;
+    onOpenSpiritContractsTrigger?: () => void;
+    onPauseTrigger?: () => void;
   }) {
     this.onHudUpdate = callbacks.onHudUpdate;
     this.onLevelUpTrigger = callbacks.onLevelUpTrigger;
@@ -481,6 +491,8 @@ export class GameEngine {
     this.onAchievementMetric = callbacks.onAchievementMetric;
     this.onOpenGrimoireTrigger = callbacks.onOpenGrimoireTrigger;
     this.onOpenMarketTrigger = callbacks.onOpenMarketTrigger;
+    this.onOpenSpiritContractsTrigger = callbacks.onOpenSpiritContractsTrigger;
+    this.onPauseTrigger = callbacks.onPauseTrigger;
   }
 
   private emitAchievementMetric(
@@ -495,6 +507,7 @@ export class GameEngine {
     this.adminInvulnerable = false;
     this.adminOneHitKill = false;
 
+    const wasGodClass = this.selectedClass === 'god_of_guardians' || this.hasEvolvedToGod;
     let changed = false;
     if (!allowedRaces.includes(this.selectedSubject)) {
       this.selectedSubject = 'human';
@@ -512,7 +525,9 @@ export class GameEngine {
     if (changed) {
       this.collectionsVersion += 1;
       if (this.gameState === 'playing' || this.gameState === 'paused') {
-        this.isSandboxTainted = true;
+        if (wasGodClass) {
+          this.isSandboxTainted = true;
+        }
         this.recomputePlayerStats();
         this.stats.hp = Math.min(this.stats.hp, this.stats.maxHp);
         this.stats.shield = Math.min(this.stats.shield, this.stats.maxShield);
@@ -684,6 +699,8 @@ export class GameEngine {
     this.selectedClass = classId;
     this.startingBonusShards = bonusShards;
     this.hasEvolvedToGod = classId === 'god_of_guardians';
+    this.adminInvulnerable = false;
+    this.adminOneHitKill = false;
     this.isSandboxTainted =
       Boolean(options?.usedAdminBypass) || classId === 'god_of_guardians';
 
@@ -776,7 +793,9 @@ export class GameEngine {
     this.demigodEmpowerTimer = 0;
     this.skyWindBuffTimer = 0;
     this.chronomancerRewindCooldown = 0;
-    this.turretAutoDeployTimer = 6;
+    this.turretAutoDeployTimer = 5;
+    this.summonSurgeTimer = 0;
+    this.turretOverclockTimer = 0;
 
     this.particleSystem.clear();
     this.worldManager.clear();
@@ -814,15 +833,21 @@ export class GameEngine {
     // Class initial summons
     if (classId === 'elementalist') {
       this.grantSpiritContract('fire_spirit_common', true);
+    } else if (classId === 'summoner') {
+      this.spawnSummonAlly('wisp_familiar', this.player.x - 42, this.player.y, -1);
+      this.spawnSummonAlly('wisp_familiar', this.player.x + 42, this.player.y, -1);
+    } else if (classId === 'lich') {
+      this.spawnSummonAlly('skeleton_warrior', this.player.x - 36, this.player.y, 36);
+      this.spawnSummonAlly('skeleton_warrior', this.player.x + 36, this.player.y, 36);
     } else if (classId === 'artificer') {
-      this.spawnSummonAlly('arcane_turret', this.player.x + 40, this.player.y, 18);
+      this.spawnSummonAlly('arcane_turret', this.player.x + 40, this.player.y, 22);
     } else if (classId === 'god_of_guardians') {
       this.spawnSummonAlly('guardian_sentinel', this.player.x + 50, this.player.y, -1);
     }
 
     this.gameState = 'playing';
     document.body.dataset.state = 'playing';
-    sound.startAmbient();
+    sound.startAmbient(this.selectedArenaId);
 
     // Initial wave 1 horde around player
     for (let i = 0; i < 7; i++) {
@@ -915,7 +940,7 @@ export class GameEngine {
       this.gameState = 'playing';
       document.body.dataset.state = 'playing';
       this.lastTime = performance.now();
-      sound.startAmbient();
+      sound.startAmbient(this.selectedArenaId);
     }
   }
 
@@ -1512,18 +1537,27 @@ export class GameEngine {
           (a) => a.kind === 'skeleton_warrior' || a.kind === 'skeleton_archer' || a.kind === 'bone_knight'
         );
         if (undead.length > 0) {
-          const toSacrifice = undead.slice(0, 4);
+          const toSacrifice = undead.slice(0, 5);
           for (const ally of toSacrifice) {
-            this.createExplosion(ally.x, ally.y, 130 * this.stats.sizeMultiplier, ally.damage * 3.4, '#34d399', '#059669', 'frost_nova');
+            const scaledAllyDmg = computeSummonAllyDamage(
+              ally.damage,
+              this.stats,
+              this.player.level,
+              this.getEffectiveDamageMultiplier()
+            );
+            this.createExplosion(ally.x, ally.y, 145 * this.stats.sizeMultiplier, scaledAllyDmg * 4.0, '#34d399', '#059669', 'frost_nova');
             this.summonedAllies = this.summonedAllies.filter((s) => s.id !== ally.id);
           }
-          const heal = Math.round(this.stats.maxHp * 0.04 * toSacrifice.length);
+          const heal = Math.round(this.stats.maxHp * 0.05 * toSacrifice.length);
           this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + heal);
+          // Immediately re-raise 2 fresh skeleton warriors so the army keeps pressure
+          this.spawnSummonAlly('skeleton_warrior', this.player.x - 36, this.player.y, 36);
+          this.spawnSummonAlly('skeleton_warrior', this.player.x + 36, this.player.y, 36);
           sound.playFusionChime();
         } else {
           // Emergency raise 2 skeleton warriors
-          this.spawnSummonAlly('skeleton_warrior', this.player.x - 36, this.player.y, 24);
-          this.spawnSummonAlly('skeleton_warrior', this.player.x + 36, this.player.y, 24);
+          this.spawnSummonAlly('skeleton_warrior', this.player.x - 36, this.player.y, 36);
+          this.spawnSummonAlly('skeleton_warrior', this.player.x + 36, this.player.y, 36);
           sound.playPowerup();
         }
         break;
@@ -1561,20 +1595,21 @@ export class GameEngine {
         break;
       }
       case 'summoner': {
-        const targets = this.getClosestEnemies(this.player.x, this.player.y, 550, 8);
-        for (let i = 0; i < 8; i++) {
-          const a = (i / 8) * Math.PI * 2;
+        const targets = this.getClosestEnemies(this.player.x, this.player.y, 580, 10);
+        const summonMult = Math.max(1, this.stats.summonDamageMult) * (this.summonSurgeTimer > 0 ? 1.25 : 1);
+        for (let i = 0; i < 10; i++) {
+          const a = (i / 10) * Math.PI * 2;
           this.playerProjectiles.push({
             x: this.player.x,
             y: this.player.y,
-            vx: Math.cos(a) * 440,
-            vy: Math.sin(a) * 440,
-            radius: 11,
-            damage: dmgBase.damage * 0.8,
+            vx: Math.cos(a) * 465,
+            vy: Math.sin(a) * 465,
+            radius: 12,
+            damage: Math.round(dmgBase.damage * 0.9 * summonMult),
             isCrit: dmgBase.isCrit,
             pierce: 2,
-            life: 2.2,
-            maxLife: 2.2,
+            life: 2.3,
+            maxLife: 2.3,
             spellId: 'spirit',
             color: '#c084fc',
             glowColor: '#e879f9',
@@ -1582,6 +1617,9 @@ export class GameEngine {
             targetEnemyId: targets[i % Math.max(1, targets.length)]?.id,
           });
         }
+        // Summon 2 temporary phantom familiars for 12s to sustain boss & swarm pressure
+        this.spawnSummonAlly('wisp_familiar', this.player.x - 45, this.player.y - 20, 12);
+        this.spawnSummonAlly('wisp_familiar', this.player.x + 45, this.player.y - 20, 12);
         sound.playLaser();
         break;
       }
@@ -1597,12 +1635,20 @@ export class GameEngine {
         break;
       }
       case 'elementalist': {
-        // Every contracted spirit fires an immediate synchronized surge!
+        // Synchronized spirit surge + +25% summon damage buff for 5s!
+        this.summonSurgeTimer = 5.0;
         for (const ally of this.summonedAllies) {
           ally.attackCooldown = 0;
-          const target = this.getClosestEnemy(ally.x, ally.y, 450);
+          const target = this.getClosestEnemy(ally.x, ally.y, 520);
           if (target) {
-            this.createExplosion(target.x, target.y, 75, ally.damage * 1.8 * this.stats.summonDamageMult, ally.color, '#fff5e4', 'fireball');
+            const burstDmg = computeSummonAllyDamage(
+              ally.damage,
+              this.stats,
+              this.player.level,
+              this.getEffectiveDamageMultiplier() * 1.25
+            ) * 2.0;
+            const radius = ally.kind.includes('king') || ally.kind === 'god_of_spirits' ? 110 : 78;
+            this.createExplosion(target.x, target.y, radius * this.stats.sizeMultiplier, burstDmg, ally.color, '#fff5e4', 'fireball');
           }
         }
         sound.playFusionChime();
@@ -1610,7 +1656,7 @@ export class GameEngine {
       }
       case 'chronomancer': {
         this.chronostasisTimer = 4.5;
-        this.spawnSummonAlly('chronos_clone', this.player.x - 40, this.player.y, 9);
+        this.spawnSummonAlly('chronos_clone', this.player.x - 40, this.player.y, 12);
         for (const e of this.enemies) {
           if (Math.hypot(e.x - this.player.x, e.y - this.player.y) < 340) {
             e.slowTimer = Math.max(e.slowTimer, 4.5);
@@ -1639,13 +1685,23 @@ export class GameEngine {
         break;
       }
       case 'artificer': {
+        const cap = 3 + this.stats.bonusSummonCap;
         const turrets = this.summonedAllies.filter((a) => a.kind === 'arcane_turret');
-        if (turrets.length >= 3) {
+        if (turrets.length >= cap) {
           this.summonedAllies = this.summonedAllies.filter((a) => a.id !== turrets[0].id);
         }
-        this.spawnSummonAlly('arcane_turret', this.player.x, this.player.y, 20);
+        this.spawnSummonAlly('arcane_turret', this.player.x, this.player.y, 24);
+        this.turretOverclockTimer = 5.0;
+        let idx = 0;
         for (const t of this.summonedAllies) {
-          if (t.kind === 'arcane_turret') t.attackCooldown = 0;
+          if (t.kind === 'arcane_turret') {
+            t.attackCooldown = 0;
+            if (Math.hypot(t.x - this.player.x, t.y - this.player.y) > 260) {
+              const ang = (idx++ * Math.PI * 2) / Math.max(1, turrets.length);
+              t.x = this.player.x + Math.cos(ang) * 56;
+              t.y = this.player.y + Math.sin(ang) * 56;
+            }
+          }
         }
         sound.playPowerup();
         break;
@@ -2008,6 +2064,19 @@ export class GameEngine {
       sound.playPowerup();
     }
 
+    if (this.selectedClass === 'summoner') {
+      const targetFamiliars = Math.min(
+        6,
+        2 + (this.player.level >= 4 ? 1 : 0) + (this.player.level >= 8 ? 1 : 0) + Math.max(0, this.stats.bonusSummonCap - 1)
+      );
+      const permFamiliars = this.summonedAllies.filter(
+        (a) => a.kind === 'wisp_familiar' && a.life < 0
+      ).length;
+      for (let k = permFamiliars; k < targetFamiliars; k++) {
+        this.spawnSummonAlly('wisp_familiar', this.player.x + (k % 2 === 0 ? -42 : 42), this.player.y, -1);
+      }
+    }
+
     this.collectionsVersion += 1;
     this.gameState = 'playing';
     document.body.dataset.state = 'playing';
@@ -2220,6 +2289,8 @@ export class GameEngine {
     if (this.skyWindBuffTimer > 0) this.skyWindBuffTimer -= dt;
     if (this.chronomancerRewindCooldown > 0) this.chronomancerRewindCooldown -= dt;
     if (this.abyssalPactTimer > 0) this.abyssalPactTimer = Math.max(0, this.abyssalPactTimer - dt);
+    if (this.summonSurgeTimer > 0) this.summonSurgeTimer = Math.max(0, this.summonSurgeTimer - dt);
+    if (this.turretOverclockTimer > 0) this.turretOverclockTimer = Math.max(0, this.turretOverclockTimer - dt);
     for (const [eid, rem] of this.satelliteHitCooldowns.entries()) {
       if (rem - dt <= 0) this.satelliteHitCooldowns.delete(eid);
       else this.satelliteHitCooldowns.set(eid, rem - dt);
@@ -2229,12 +2300,12 @@ export class GameEngine {
     if (this.selectedClass === 'artificer') {
       this.turretAutoDeployTimer -= dt;
       if (this.turretAutoDeployTimer <= 0) {
-        this.turretAutoDeployTimer = 11;
+        this.turretAutoDeployTimer = 8;
         const turrets = this.summonedAllies.filter((a) => a.kind === 'arcane_turret');
-        if (turrets.length >= 2 + this.stats.bonusSummonCap) {
+        if (turrets.length >= 3 + this.stats.bonusSummonCap) {
           this.summonedAllies = this.summonedAllies.filter((a) => a.id !== turrets[0].id);
         }
-        this.spawnSummonAlly('arcane_turret', this.player.x + 28, this.player.y + 12, 18);
+        this.spawnSummonAlly('arcane_turret', this.player.x + 28, this.player.y + 12, 22);
       }
     }
 
@@ -2282,15 +2353,27 @@ export class GameEngine {
     const pad = gamepad.poll(dt);
     if (pad.connected) {
       this.isGamepadConnected = true;
+      this.gamepadVendor = pad.vendor;
       if (pad.isMoving) {
         mx = pad.moveX;
         my = pad.moveY;
       }
-      if (pad.pressedPause) this.pauseGame();
-      if (pad.pressedGrimoire && this.onOpenGrimoireTrigger) this.onOpenGrimoireTrigger();
-      if (pad.buttonY) this.triggerActiveSkill();
+      if (pad.pressedPause) {
+        if (this.onPauseTrigger) this.onPauseTrigger();
+        else this.pauseGame();
+      } else if (pad.pressedL1 && this.onOpenMarketTrigger) {
+        this.onOpenMarketTrigger();
+      } else if (pad.pressedGrimoire && this.onOpenGrimoireTrigger) {
+        this.onOpenGrimoireTrigger();
+      } else if (pad.pressedX && this.selectedClass === 'elementalist' && this.onOpenSpiritContractsTrigger) {
+        this.onOpenSpiritContractsTrigger();
+      }
+      if (pad.buttonY || pad.buttonR2 || pad.pressedSkill) {
+        this.triggerActiveSkill();
+      }
     } else {
       this.isGamepadConnected = false;
+      this.gamepadVendor = 'generic';
     }
 
     const isMoving = mx !== 0 || my !== 0;
@@ -2324,6 +2407,7 @@ export class GameEngine {
 
     if (isMoving) {
       this.player.facingAngle = Math.atan2(my, mx);
+      sound.playFootstep();
       if (Math.random() < 0.25) {
         this.particleSystem.emit(
           this.player.x + (Math.random() * 8 - 4),
@@ -2544,6 +2628,7 @@ export class GameEngine {
               life: 2.4,
             });
           } else {
+            sound.playWaveStart();
             this.floatingTexts.push({
               id: this.nextTextId++,
               x: this.player.x,
@@ -2581,7 +2666,7 @@ export class GameEngine {
     const undeadCount = this.summonedAllies.filter(
       (a) => a.kind === 'skeleton_warrior' || a.kind === 'skeleton_archer' || a.kind === 'bone_knight'
     ).length;
-    const spiritCount = this.summonedAllies.filter((a) => a.kind.includes('spirit')).length;
+    const spiritCount = this.summonedAllies.filter((a) => a.kind.includes('spirit') || a.kind === 'wisp_familiar').length;
 
     let resourceLabel = 'MAGIAS';
     let resourceValue = this.activeSpells.length;
@@ -2589,11 +2674,19 @@ export class GameEngine {
     if (this.selectedClass === 'lich') {
       resourceLabel = 'MORTOS-VIVOS';
       resourceValue = undeadCount;
-      resourceMax = 4 + this.stats.bonusSummonCap;
+      resourceMax = 5 + this.stats.bonusSummonCap;
     } else if (this.selectedClass === 'elementalist') {
       resourceLabel = 'ESPÍRITOS';
       resourceValue = this.contractedSpiritIds.length;
       resourceMax = ELEMENTALIST_CONTRACTS.length;
+    } else if (this.selectedClass === 'summoner') {
+      resourceLabel = 'FAMILIARES';
+      resourceValue = spiritCount;
+      resourceMax = 4 + this.stats.bonusSummonCap;
+    } else if (this.selectedClass === 'artificer') {
+      resourceLabel = 'TORRES';
+      resourceValue = this.summonedAllies.filter((a) => a.kind === 'arcane_turret').length;
+      resourceMax = 3 + this.stats.bonusSummonCap;
     } else if (this.stats.maxShield > 0) {
       resourceLabel = 'ESCUDO';
       resourceValue = Math.round(this.stats.shield);
@@ -2636,11 +2729,12 @@ export class GameEngine {
         spiritCap: ELEMENTALIST_CONTRACTS.length,
         hasGodOfSpirits: this.contractedSpiritIds.includes('god_of_spirits'),
         undeadCount,
-        undeadCap: 4 + this.stats.bonusSummonCap,
+        undeadCap: 5 + this.stats.bonusSummonCap,
         shieldHp: Math.round(this.stats.shield),
         canEvolveToGod: this.canEvolveToGod(),
       },
       isGamepad: this.isGamepadConnected,
+      gamepadVendor: this.gamepadVendor,
       inventoryCount: this.inventory.length,
       collectionsVersion: this.collectionsVersion,
       sandboxTainted: this.isSandboxTainted,
@@ -2874,7 +2968,9 @@ export class GameEngine {
       case 'spirit_blade': {
         const isBlade = spell.id === 'spirit_blade';
         const count = (def.baseCount || 3) + Math.floor(spell.level / 2) + (this.selectedClass === 'summoner' ? 1 : 0) + extraCount;
-        const { damage, isCrit } = calculateDamage(def.baseDamage, this.stats, spell.level);
+        const { damage: baseRolled, isCrit } = calculateDamage(def.baseDamage, this.stats, spell.level);
+        const summonMult = Math.max(1, this.stats.summonDamageMult) * (this.summonSurgeTimer > 0 ? 1.25 : 1);
+        const damage = Math.round(baseRolled * summonMult);
         const enemies = this.getClosestEnemies(this.player.x, this.player.y, 600, count);
 
         for (let i = 0; i < count; i++) {
@@ -3371,6 +3467,7 @@ export class GameEngine {
       stone_spirit_elite: 'Monolito Elite',
       stone_spirit_king: 'Rei Pedra',
       god_of_spirits: 'Deus dos Espíritos',
+      wisp_familiar: 'Familiar Espectral',
       skeleton_warrior: 'Guerreiro Osso',
       skeleton_archer: 'Arqueiro Osso',
       bone_knight: 'Cavaleiro Osso',
@@ -3382,37 +3479,41 @@ export class GameEngine {
     const baseDamage = spec
       ? spec.damage
       : kind === 'god_of_spirits'
-      ? 420
+      ? 520
       : kind === 'guardian_sentinel'
-      ? 140
+      ? 145
       : kind === 'bone_knight'
-      ? 85
+      ? 110
       : kind === 'arcane_turret'
-      ? 58
+      ? 72
       : kind === 'chronos_clone'
-      ? 50
+      ? 68
+      : kind === 'wisp_familiar'
+      ? 38
       : kind === 'skeleton_archer'
-      ? 42
-      : 48;
+      ? 52
+      : 60;
 
     this.summonedAllies.push({
       id: this.nextSummonId++,
       kind,
       x,
       y,
-      hp: 150,
-      maxHp: 150,
+      hp: 180,
+      maxHp: 180,
       damage: baseDamage,
-      attackCooldown: 0.25,
+      attackCooldown: 0.2,
       life: duration > 0 ? duration * this.stats.summonDurationMult : -1,
       maxLife: duration > 0 ? duration * this.stats.summonDurationMult : -1,
       orbitAngle: Math.random() * Math.PI * 2,
-      color: spec?.color || '#34d399',
+      color: spec?.color || (kind === 'wisp_familiar' ? '#c084fc' : '#34d399'),
       label: labelMap[kind] || 'Invocação',
     });
   }
 
   private updateSummonedAllies(dt: number) {
+    const surgeMult = this.summonSurgeTimer > 0 ? 1.25 : 1.0;
+
     for (let i = this.summonedAllies.length - 1; i >= 0; i--) {
       const ally = this.summonedAllies[i];
       if (ally.life > 0) {
@@ -3423,57 +3524,101 @@ export class GameEngine {
         }
       }
 
-      // Movement: Stationary turrets vs Orbiting Spirits/Sentinels vs Chasing Undead
+      // Movement: Recall distant Turrets/Clones, Orbiting Spirits/Familiars/Sentinels, Fast Chasing Undead
       if (ally.kind === 'arcane_turret' || ally.kind === 'chronos_clone') {
-        // Stay anchored near deployment point
-      } else if (ally.kind.includes('spirit') || ally.kind === 'guardian_sentinel') {
-        ally.orbitAngle += dt * 1.9;
-        const orbitR = ally.kind === 'god_of_spirits' ? 75 : 58 + (ally.id % 3) * 18;
+        const recallDist = ally.kind === 'arcane_turret' ? 520 : 420;
+        const distToPlayer = Math.hypot(ally.x - this.player.x, ally.y - this.player.y);
+        if (distToPlayer > recallDist) {
+          const ang = (ally.id * 1.7) % (Math.PI * 2);
+          ally.x = this.player.x + Math.cos(ang) * 56;
+          ally.y = this.player.y + Math.sin(ang) * 56;
+          this.particleSystem.emit(ally.x, ally.y, 0, 0, 5, '#67e8f9', 0.35, 'spark');
+        }
+      } else if (ally.kind.includes('spirit') || ally.kind === 'guardian_sentinel' || ally.kind === 'wisp_familiar') {
+        ally.orbitAngle += dt * (ally.kind === 'wisp_familiar' ? 2.3 : 1.9);
+        const orbitR =
+          ally.kind === 'god_of_spirits'
+            ? 78
+            : ally.kind === 'wisp_familiar'
+            ? 52 + (ally.id % 3) * 14
+            : 58 + (ally.id % 3) * 18;
         const tx = this.player.x + Math.cos(ally.orbitAngle) * orbitR;
         const ty = this.player.y + Math.sin(ally.orbitAngle) * orbitR;
         ally.x += (tx - ally.x) * Math.min(1, dt * 8);
         ally.y += (ty - ally.y) * Math.min(1, dt * 8);
       } else {
-        // Undead army patrols around player or rushes closest foe
-        const target = this.getClosestEnemy(ally.x, ally.y, 260);
+        // Undead army patrols around player or rushes closest foe at 210 px/s
+        const target = this.getClosestEnemy(ally.x, ally.y, 480);
         if (target) {
           const dx = target.x - ally.x;
           const dy = target.y - ally.y;
           const d = Math.hypot(dx, dy) || 1;
-          const range = ally.kind === 'skeleton_archer' ? 140 : 28;
+          const range = ally.kind === 'skeleton_archer' ? 165 : 30;
           if (d > range) {
-            ally.x += (dx / d) * 135 * dt;
-            ally.y += (dy / d) * 135 * dt;
+            ally.x += (dx / d) * 210 * dt;
+            ally.y += (dy / d) * 210 * dt;
           }
         } else {
-          ally.orbitAngle += dt * 1.4;
+          ally.orbitAngle += dt * 1.5;
           const tx = this.player.x + Math.cos(ally.orbitAngle) * 65;
           const ty = this.player.y + Math.sin(ally.orbitAngle) * 65;
-          ally.x += (tx - ally.x) * Math.min(1, dt * 5);
-          ally.y += (ty - ally.y) * Math.min(1, dt * 5);
+          ally.x += (tx - ally.x) * Math.min(1, dt * 6);
+          ally.y += (ty - ally.y) * Math.min(1, dt * 6);
         }
       }
 
       ally.attackCooldown -= dt;
       if (ally.attackCooldown <= 0) {
-        const range = ally.kind === 'god_of_spirits' ? 480 : 340;
+        const range = ally.kind === 'god_of_spirits' ? 520 : ally.kind === 'arcane_turret' ? 420 : 390;
         const target = this.getClosestEnemy(ally.x, ally.y, range);
         if (target) {
-          const dmg = Math.round(ally.damage * this.stats.summonDamageMult * this.getEffectiveDamageMultiplier());
-          const isCrit = Math.random() < this.stats.critRate * 0.5;
+          const dmg = computeSummonAllyDamage(
+            ally.damage,
+            this.stats,
+            this.player.level,
+            this.getEffectiveDamageMultiplier() * surgeMult
+          );
+          const isCrit = Math.random() < this.stats.critRate * 0.55;
           const finalDmg = isCrit ? Math.round(dmg * 1.75) : dmg;
 
           if (ally.kind === 'god_of_spirits') {
             this.createLightningStrike(ally.x, ally.y, target.x, target.y, '#fff5e4');
-            this.createExplosion(target.x, target.y, 90, finalDmg, '#f3d078', '#ef4444');
-            ally.attackCooldown = 1.15;
+            this.createExplosion(target.x, target.y, 96, finalDmg, '#f3d078', '#ef4444');
+            // Chain lightning to 1 secondary foe
+            const extraTargets = this.getClosestEnemies(target.x, target.y, 240, 2);
+            const secondary = extraTargets.find((e) => e.id !== target.id);
+            if (secondary) {
+              this.createLightningStrike(target.x, target.y, secondary.x, secondary.y, '#fde047');
+              this.damageEnemy(secondary, Math.round(finalDmg * 0.7), isCrit, target.x, target.y, 40, undefined, 'electric');
+            }
+            ally.attackCooldown = 0.95;
+          } else if (ally.kind === 'wisp_familiar') {
+            const a = Math.atan2(target.y - ally.y, target.x - ally.x);
+            this.playerProjectiles.push({
+              x: ally.x,
+              y: ally.y,
+              vx: Math.cos(a) * 470,
+              vy: Math.sin(a) * 470,
+              radius: 8,
+              damage: finalDmg,
+              isCrit,
+              pierce: 2,
+              life: 1.5,
+              maxLife: 1.5,
+              spellId: 'spirit',
+              color: '#c084fc',
+              glowColor: '#e879f9',
+              isHoming: true,
+              targetEnemyId: target.id,
+            });
+            ally.attackCooldown = 0.85;
           } else if (ally.kind.includes('fire_spirit')) {
             const a = Math.atan2(target.y - ally.y, target.x - ally.x);
             this.playerProjectiles.push({
               x: ally.x,
               y: ally.y,
-              vx: Math.cos(a) * 440,
-              vy: Math.sin(a) * 440,
+              vx: Math.cos(a) * 450,
+              vy: Math.sin(a) * 450,
               radius: ally.kind === 'fire_spirit_king' ? 16 : 10,
               damage: finalDmg,
               isCrit,
@@ -3483,49 +3628,71 @@ export class GameEngine {
               spellId: 'fireball',
               color: ally.color,
               glowColor: '#ef4444',
-              explosionRadius: ally.kind === 'fire_spirit_common' ? 32 : 68,
+              explosionRadius: ally.kind === 'fire_spirit_common' ? 38 : 72,
             });
-            ally.attackCooldown = ally.kind === 'fire_spirit_king' ? 1.5 : 1.25;
+            ally.attackCooldown = ally.kind === 'fire_spirit_king' ? 1.25 : 1.05;
           } else if (ally.kind.includes('stone_spirit')) {
             this.createExplosion(
               target.x,
               target.y,
-              ally.kind === 'stone_spirit_king' ? 95 : 55,
+              ally.kind === 'stone_spirit_king' ? 105 : 62,
               finalDmg,
               '#a8a29e',
               '#c89d54'
             );
             target.slowTimer = Math.max(target.slowTimer, 1.5);
-            ally.attackCooldown = ally.kind === 'stone_spirit_king' ? 2.0 : 1.65;
+            ally.attackCooldown = ally.kind === 'stone_spirit_king' ? 1.65 : 1.4;
           } else if (ally.kind === 'skeleton_archer' || ally.kind === 'arcane_turret' || ally.kind === 'chronos_clone' || ally.kind === 'guardian_sentinel') {
             const a = Math.atan2(target.y - ally.y, target.x - ally.x);
+            const isTurret = ally.kind === 'arcane_turret';
+            const isClone = ally.kind === 'chronos_clone';
             this.playerProjectiles.push({
               x: ally.x,
               y: ally.y,
-              vx: Math.cos(a) * 480,
-              vy: Math.sin(a) * 480,
-              radius: 8,
+              vx: Math.cos(a) * (isTurret ? 520 : 480),
+              vy: Math.sin(a) * (isTurret ? 520 : 480),
+              radius: isTurret ? 9 : 8,
               damage: finalDmg,
               isCrit,
-              pierce: ally.kind === 'guardian_sentinel' ? 3 : 1,
-              life: 1.4,
-              maxLife: 1.4,
-              spellId: 'energy_bolt',
-              color: ally.color,
+              pierce: ally.kind === 'guardian_sentinel' ? 3 : isTurret || isClone ? 2 : 1,
+              life: 1.5,
+              maxLife: 1.5,
+              spellId: isClone ? 'chronos_rift' : 'energy_bolt',
+              color: isTurret ? '#fbbf24' : isClone ? '#67e8f9' : ally.color,
               glowColor: '#fff5e4',
             });
-            ally.attackCooldown = ally.kind === 'guardian_sentinel' ? 0.85 : 1.1;
-          } else {
-            // Skeleton warrior / Bone knight melee strike
-            if (Math.hypot(target.x - ally.x, target.y - ally.y) < 52) {
-              this.damageEnemy(target, finalDmg, isCrit, ally.x, ally.y, 90, undefined, 'arcane');
-              ally.attackCooldown = 0.85;
+            if (isClone) {
+              target.slowTimer = Math.max(target.slowTimer, 1.2);
+            }
+            if (ally.kind === 'guardian_sentinel') {
+              ally.attackCooldown = 0.8;
+            } else if (isTurret) {
+              ally.attackCooldown = this.turretOverclockTimer > 0 ? 0.4 : 0.78;
+            } else if (isClone) {
+              ally.attackCooldown = 0.75;
             } else {
-              ally.attackCooldown = 0.25;
+              ally.attackCooldown = 0.95;
+            }
+          } else {
+            // Skeleton warrior / Bone knight melee strike (Bone Knight cleaves 68px AoE!)
+            if (Math.hypot(target.x - ally.x, target.y - ally.y) < 56) {
+              if (ally.kind === 'bone_knight') {
+                this.spatialHash.queryRadius(target.x, target.y, 68, (e) => {
+                  if (e.hp > 0 && !e.isDying) {
+                    this.damageEnemy(e, finalDmg, isCrit, ally.x, ally.y, 90, undefined, 'arcane');
+                  }
+                });
+                ally.attackCooldown = 0.78;
+              } else {
+                this.damageEnemy(target, finalDmg, isCrit, ally.x, ally.y, 90, undefined, 'arcane');
+                ally.attackCooldown = 0.78;
+              }
+            } else {
+              ally.attackCooldown = 0.2;
             }
           }
         } else {
-          ally.attackCooldown = 0.25;
+          ally.attackCooldown = 0.2;
         }
       }
     }
@@ -4962,31 +5129,56 @@ export class GameEngine {
         break;
       }
       case 'eclipse_sovereign': {
+        const isPhase2 = (boss.bossPhase || 1) === 2;
         if (kind === 'PRIMARY') {
           for (let k = 0; k < 4; k++) {
-            const ang = (Math.PI / 4) * k + (boss.bossPhase === 2 ? Math.PI / 8 : 0);
+            const ang = (Math.PI / 4) * k + (isPhase2 ? Math.PI / 8 : 0);
             pushTelegraph({
               type: 'LINE',
-              x: boss.x - Math.cos(ang) * 260,
-              y: boss.y - Math.sin(ang) * 260,
+              x: boss.x - Math.cos(ang) * 280,
+              y: boss.y - Math.sin(ang) * 280,
               angle: ang,
-              length: 520,
-              width: 24,
-              color: '#facc15',
+              length: 560,
+              width: 26,
+              color: isPhase2 ? '#ff387d' : '#ffe46b',
+            });
+          }
+          if (isPhase2) {
+            pushTelegraph({
+              type: 'LINE',
+              x: boss.x,
+              y: boss.y,
+              angle: aimToPred,
+              length: 560,
+              width: 26,
+              color: '#ffe46b',
             });
           }
         } else {
-          for (let k = 0; k < 4; k++) {
-            const a = ((Math.PI * 2) / 4) * k + Math.PI / 4;
+          const runeCount = isPhase2 ? 8 : 6;
+          for (let k = 0; k < runeCount; k++) {
+            const a = ((Math.PI * 2) / runeCount) * k + Math.PI / 8;
             pushTelegraph({
               type: 'CIRCLE',
-              x: pred.x + Math.cos(a) * 95,
-              y: pred.y + Math.sin(a) * 95,
-              radius: 56,
-              color: '#ea580c',
+              x: pred.x + Math.cos(a) * 112,
+              y: pred.y + Math.sin(a) * 112,
+              radius: 64,
+              color: k % 2 === 0 ? '#ff387d' : '#ffe46b',
+              effectOnDetonate:
+                isPhase2 && k === 0
+                  ? 'black_hole'
+                  : k === 1
+                  ? 'slow_field'
+                  : undefined,
             });
           }
-          pushTelegraph({ type: 'RING', x: boss.x, y: boss.y, radius: 220, color: '#c084fc' });
+          pushTelegraph({
+            type: 'RING',
+            x: boss.x,
+            y: boss.y,
+            radius: 240,
+            color: '#c084fc',
+          });
         }
         break;
       }
@@ -5304,27 +5496,74 @@ export class GameEngine {
         });
       }
     } else if (arch === 'eclipse_sovereign') {
-      const count = (kind === 'SPECIAL' ? 12 : 8) + (boss.bossPhase === 2 ? 4 : 0);
-      for (let i = 0; i < count; i++) {
-        const a = ((Math.PI * 2) / count) * i + aimToPred;
-        const spd = 215 * speedScale;
-        this.enemyProjectiles.push({
-          x: boss.x,
-          y: boss.y,
-          vx: Math.cos(a) * spd,
-          vy: Math.sin(a) * spd,
-          speed: spd,
-          radius: 8,
-          damage: baseDmg,
-          life: 3.1,
-          maxLife: 3.1,
-          kind: i % 2 === 0 ? 'solar' : 'cosmic',
-          behavior: i % 3 === 0 ? 'homing' : 'straight',
-          color: i % 2 === 0 ? '#facc15' : '#c084fc',
-          coreColor: '#ffffff',
-        });
+      const isPhase2 = (boss.bossPhase || 1) === 2;
+      if (kind === 'PRIMARY') {
+        const starCount = isPhase2 ? 16 : 12;
+        for (let i = 0; i < starCount; i++) {
+          const a = ((Math.PI * 2) / starCount) * i + (isPhase2 ? Math.PI / 8 : 0);
+          const spd = 175 * speedScale;
+          this.enemyProjectiles.push({
+            x: boss.x,
+            y: boss.y,
+            vx: Math.cos(a) * spd,
+            vy: Math.sin(a) * spd,
+            speed: spd,
+            radius: 8,
+            damage: baseDmg,
+            life: 3.0,
+            maxLife: 3.0,
+            kind: i % 2 === 0 ? 'solar' : 'cosmic',
+            behavior: 'accelerate',
+            color: i % 2 === 0 ? '#ffe46b' : '#ff387d',
+            coreColor: '#fff9d6',
+          });
+        }
+        const bladeCount = isPhase2 ? 7 : 5;
+        for (let i = 0; i < bladeCount; i++) {
+          const spread = (i / (bladeCount - 1) - 0.5) * 1.1;
+          const a = aimToPred + spread;
+          const spd = 245 * speedScale;
+          this.enemyProjectiles.push({
+            x: boss.x,
+            y: boss.y,
+            vx: Math.cos(a) * spd,
+            vy: Math.sin(a) * spd,
+            speed: spd,
+            radius: 12,
+            damage: Math.round(baseDmg * 1.1),
+            life: 2.8,
+            maxLife: 2.8,
+            kind: 'crescent',
+            behavior: 'boomerang',
+            color: '#ffe46b',
+            coreColor: '#fff9d6',
+            sourceEnemyId: boss.id,
+          });
+        }
+      } else {
+        const spiralCount = isPhase2 ? 28 : 20;
+        for (let i = 0; i < spiralCount; i++) {
+          const a = ((Math.PI * 2) / spiralCount) * i * 1.5 + aimToPred;
+          const isHoming = i % 3 === 0;
+          const spd = (isHoming ? 190 : 175) * speedScale;
+          this.enemyProjectiles.push({
+            x: boss.x,
+            y: boss.y,
+            vx: Math.cos(a) * spd,
+            vy: Math.sin(a) * spd,
+            speed: spd,
+            radius: isHoming ? 9 : 8,
+            damage: baseDmg,
+            life: 3.3,
+            maxLife: 3.3,
+            kind: isHoming ? 'cosmic' : 'solar',
+            behavior: isHoming ? 'homing' : 'accelerate',
+            color: isHoming ? '#c084fc' : i % 2 === 0 ? '#ffe46b' : '#ff387d',
+            coreColor: isHoming ? '#ffe8f3' : '#fff9d6',
+          });
+        }
       }
-      boss.bossVulnerableTimer = 1.0;
+      boss.bossVulnerableTimer = 0.75;
     }
   }
 
@@ -5880,16 +6119,18 @@ export class GameEngine {
         const undead = this.summonedAllies.filter(
           (a) => a.kind === 'skeleton_warrior' || a.kind === 'skeleton_archer' || a.kind === 'bone_knight'
         );
-        const cap = 4 + this.stats.bonusSummonCap;
-        if (undead.length < cap && Math.random() < 0.48) {
+        const cap = 5 + this.stats.bonusSummonCap;
+        const isPriorityRaise = enemy.tier === 'elite' || enemy.tier === 'miniboss';
+        if (undead.length < cap && (isPriorityRaise || Math.random() < 0.65)) {
           const roll = Math.random();
-          const kind: SummonKind =
-            this.currentWave >= 4 && roll < 0.14
-              ? 'bone_knight'
-              : roll < 0.52
-              ? 'skeleton_archer'
-              : 'skeleton_warrior';
-          this.spawnSummonAlly(kind, enemy.x, enemy.y, 26);
+          const kind: SummonKind = isPriorityRaise
+            ? 'bone_knight'
+            : this.currentWave >= 3 && roll < 0.18
+            ? 'bone_knight'
+            : roll < 0.56
+            ? 'skeleton_archer'
+            : 'skeleton_warrior';
+          this.spawnSummonAlly(kind, enemy.x, enemy.y, 36);
           this.emitAchievementMetric({ undead_raised: { add: 1 } });
         }
       }
@@ -5978,7 +6219,7 @@ export class GameEngine {
         this.spawnShard(enemy.x, enemy.y - 18, 22);
         this.spawnHealthOrb(enemy.x, enemy.y);
         this.triggerCameraShake(22);
-        sound.playFusionChime();
+        sound.playBossDefeated();
         this.floatingTexts.push({
           id: this.nextTextId++,
           x: enemy.x,
@@ -6077,6 +6318,7 @@ export class GameEngine {
       this.stats.shield -= absorbed;
       finalDamage -= absorbed;
       if (absorbed > 0 && finalDamage === 0) {
+        sound.playShieldHit();
         this.floatingTexts.push({
           id: this.nextTextId++,
           x: this.player.x,
@@ -6187,6 +6429,7 @@ export class GameEngine {
     this.gameState = 'gameover';
     document.body.dataset.state = 'gameover';
     sound.stopAmbient();
+    sound.playGameOver();
     this.emitAchievementMetric({
       best_wave: { max: this.currentWave },
       best_survival_seconds: { max: Math.floor(this.runTime) },
@@ -6574,7 +6817,7 @@ export class GameEngine {
       animController: new EnemyAnimationController(archetype),
     });
 
-    sound.playFusionChime();
+    sound.playBossRoar();
     this.triggerCameraShake(18);
     this.floatingTexts.push({
       id: this.nextTextId++,
@@ -6763,7 +7006,7 @@ export class GameEngine {
             ...(tier === 'divine' ? { divine_chests_opened: { add: 1 } } : {}),
           });
 
-          sound.playFusionChime();
+          sound.playChestOpen(tier);
           this.triggerCameraShake(8);
           this.particleSystem.emitChestSparks(this.player.x, this.player.y);
 
@@ -7144,6 +7387,12 @@ export class GameEngine {
       ctx.stroke();
     }
 
+    const isEclipseSovereign =
+      enemy.tier === 'boss' && enemy.bossArchetype === 'eclipse_sovereign' && !enemy.isDying;
+    if (isEclipseSovereign) {
+      this.drawEclipseSovereignAuraAndCircles(ctx, enemy);
+    }
+
     this.spriteSheetManager.drawEnemy(
       ctx,
       enemy.type,
@@ -7159,6 +7408,29 @@ export class GameEngine {
       enemy.tier,
       enemy.bossArchetype
     );
+
+    if (isEclipseSovereign && enemy.bossState === 'CASTING') {
+      const t = this.runTime;
+      const pulseR = 11 + Math.sin(t * 18) * 3.5;
+      const cx = Math.round(enemy.x);
+      const cy = Math.round(enemy.y - 6);
+      ctx.save();
+      ctx.globalAlpha = 0.42;
+      ctx.fillStyle = '#ff387d';
+      ctx.beginPath();
+      ctx.arc(cx, cy, pulseR * 1.9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.92;
+      ctx.fillStyle = '#ffe46b';
+      ctx.beginPath();
+      ctx.arc(cx, cy, pulseR * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffe8f3';
+      ctx.beginPath();
+      ctx.arc(cx, cy, pulseR * 0.36, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
 
     if (isFrozen && !enemy.isDying) {
       const ix = Math.round(enemy.x);
@@ -7194,6 +7466,144 @@ export class GameEngine {
         }
       }
     }
+  }
+
+  private drawEclipseSovereignAuraAndCircles(ctx: CanvasRenderingContext2D, enemy: Enemy) {
+    const state = enemy.bossState || 'WALK';
+    const isPhase2 = (enemy.bossPhase || 1) === 2;
+    const isChanneling = state === 'TELEGRAPH' || state === 'CASTING';
+    const circleCount =
+      state === 'CASTING' ? 9 : state === 'TELEGRAPH' ? 6 : isPhase2 ? 5 : 3;
+
+    const ix = Math.round(enemy.x);
+    const iy = Math.round(enemy.y);
+    const t = this.runTime;
+    const baseColor = isPhase2 ? '#ff387d' : '#ffe46b';
+    const secColor = isPhase2 ? '#ffe46b' : '#ff387d';
+
+    for (let c = 1; c <= circleCount; c++) {
+      const radius = 48 + c * 22;
+      const dir = c % 2 === 0 ? 1 : -1;
+      const rot = t * (0.95 + (10 - c) * 0.16) * dir;
+      const color = c % 3 === 0 ? '#c084fc' : c % 2 === 0 ? secColor : baseColor;
+      const alpha = c <= 3 ? 0.36 : 0.28 + 0.14 * Math.sin(t * 4.5 + c);
+      const detail = c >= 7 ? 3 : c >= 4 ? 2 : 1;
+      this.drawEclipseMagicCircle(ctx, ix, iy, radius, rot, color, alpha, detail);
+    }
+
+    // Dynamic crescent arc behind body (#ffe46b in Phase I, #ff387d in Phase II)
+    const crescentColor = isPhase2 ? '#ff387d' : '#ffe46b';
+    const crescentR = 54 + Math.sin(t * 3.2) * 3;
+    const crescentRot = Math.sin(t * 1.4) * 0.22;
+    ctx.save();
+    ctx.translate(ix, iy - 4);
+    ctx.rotate(crescentRot);
+    ctx.globalAlpha = isChanneling ? 0.72 : 0.48;
+    ctx.fillStyle = crescentColor;
+    ctx.beginPath();
+    ctx.arc(0, 0, crescentR, -Math.PI * 0.12, Math.PI * 1.12);
+    ctx.arc(0, -10, crescentR * 0.84, Math.PI * 1.06, -Math.PI * 0.06, true);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // 6-8 orbital stone fragments accelerating during TELEGRAPH / CASTING
+    const shardCount = isChanneling ? 8 : 6;
+    const orbitSpeed = isChanneling ? 3.8 : 1.45;
+    ctx.save();
+    for (let d = 0; d < shardCount; d++) {
+      const ang = ((Math.PI * 2) / shardCount) * d + t * orbitSpeed;
+      const sx = Math.round(ix + Math.cos(ang) * 72);
+      const sy = Math.round(iy + Math.sin(ang) * 36);
+      ctx.fillStyle = '#210924';
+      ctx.fillRect(sx - 4, sy - 4, 8, 8);
+      ctx.fillStyle = '#4a3d42';
+      ctx.fillRect(sx - 3, sy - 3, 6, 6);
+      if (isChanneling || d % 2 === 0) {
+        ctx.fillStyle = isPhase2 ? '#ff387d' : '#ffe46b';
+        ctx.fillRect(sx - 1, sy - 1, 2, 2);
+      }
+    }
+    ctx.restore();
+  }
+
+  private drawEclipseMagicCircle(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    radius: number,
+    rot: number,
+    color: string,
+    alpha: number,
+    detailLevel: number
+  ) {
+    if (radius < 6 || alpha <= 0.02) return;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+
+    ctx.lineWidth = detailLevel >= 3 ? 2.2 : 1.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.88, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const ticks = detailLevel >= 3 ? 24 : 12;
+    for (let i = 0; i < ticks; i++) {
+      const a = ((Math.PI * 2) / ticks) * i;
+      const r1 = radius * 0.88;
+      const r2 = radius * 0.99;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1);
+      ctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2);
+      ctx.stroke();
+
+      if (i % (ticks / 4) === 0) {
+        ctx.save();
+        ctx.translate(Math.cos(a) * radius * 0.94, Math.sin(a) * radius * 0.94);
+        ctx.rotate(a + Math.PI / 4);
+        ctx.fillRect(-3, -3, 6, 6);
+        ctx.restore();
+      }
+    }
+
+    if (detailLevel >= 2) {
+      const sides = detailLevel >= 3 ? 4 : 3;
+      const innerR = radius * 0.84;
+      for (let p = 0; p < 2; p++) {
+        ctx.beginPath();
+        const offset = (Math.PI / sides) * p;
+        for (let s = 0; s <= sides; s++) {
+          const a = ((Math.PI * 2) / sides) * s + offset;
+          const px = Math.cos(a) * innerR;
+          const py = Math.sin(a) * innerR;
+          if (s === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+    }
+
+    if (detailLevel >= 3) {
+      const nodes = 8;
+      for (let n = 0; n < nodes; n++) {
+        const a = ((Math.PI * 2) / nodes) * n;
+        const nx = Math.cos(a) * radius * 0.84;
+        const ny = Math.sin(a) * radius * 0.84;
+        const pulse = 3.5 + Math.sin(this.runTime * 5 + n) * 1.2;
+        ctx.beginPath();
+        ctx.arc(nx, ny, pulse, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    ctx.restore();
   }
 
   private renderEnemyProjectiles(ctx: CanvasRenderingContext2D) {

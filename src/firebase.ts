@@ -8,23 +8,30 @@ import {
 } from 'firebase/auth';
 import {
   collection,
+  deleteField,
   doc,
   getCountFromServer,
   getDoc,
   getDocFromCache,
   getDocFromServer,
   getDocs,
+  getDocsFromServer,
   getFirestore,
   initializeFirestore,
   limit,
+  memoryLocalCache,
   orderBy,
   persistentLocalCache,
   persistentMultipleTabManager,
   query,
   serverTimestamp,
   setDoc,
+  setLogLevel,
   updateDoc,
   where,
+  type CollectionReference,
+  type Firestore,
+  type Query,
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 import {
@@ -38,6 +45,13 @@ import {
 } from './game/raceProgression';
 import type { ClassId, SubjectId } from './game/types';
 import {
+  mergeUserPreferences,
+  readStoredUserPreferences,
+  sanitizeUserPreferences,
+  type UserAccountPreferences,
+} from './game/uiSettings';
+import {
+  BOOTSTRAP_ADMIN_EMAIL,
   clampProgressionToFirestoreBounds,
   computeProgressionEvaluation,
   derivePublicTagClient,
@@ -52,6 +66,7 @@ import {
   sanitizeUserAchievementsPayload,
   sanitizeUserDungeonSavePayload,
   validateClientMatchPlausibility,
+  validatePlayerDisplayNameInput,
   type FeaturedCategoryKeyClient,
 } from './game/firestoreHelpers';
 import {
@@ -66,17 +81,32 @@ import {
 } from './game/dungeon/save';
 import type { DungeonPermanentSave } from './game/dungeon/types';
 
+// Silence transient WebChannelConnection RPC 'Listen' stream reconnect warnings in preview/iframe proxies
+// while keeping error-level diagnostics enabled.
+setLogLevel('error');
+
 const app = initializeApp(firebaseConfig);
 
-function createFirestoreInstance() {
-  if (typeof window === 'undefined') {
-    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+const globalForFirestore = globalThis as typeof globalThis & {
+  __abyssFirestoreDb?: Firestore;
+};
+
+function createFirestoreInstance(): Firestore {
+  if (globalForFirestore.__abyssFirestoreDb) {
+    return globalForFirestore.__abyssFirestoreDb;
   }
+  if (typeof window === 'undefined') {
+    const serverDb = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+    globalForFirestore.__abyssFirestoreDb = serverDb;
+    return serverDb;
+  }
+  let created: Firestore;
   try {
-    return initializeFirestore(
+    created = initializeFirestore(
       app,
       {
-        experimentalAutoDetectLongPolling: true,
+        experimentalForceLongPolling: true,
+        ignoreUndefinedProperties: true,
         localCache: persistentLocalCache({
           tabManager: persistentMultipleTabManager(),
         }),
@@ -85,15 +115,21 @@ function createFirestoreInstance() {
     );
   } catch {
     try {
-      return initializeFirestore(
+      created = initializeFirestore(
         app,
-        { experimentalAutoDetectLongPolling: true },
+        {
+          experimentalForceLongPolling: true,
+          ignoreUndefinedProperties: true,
+          localCache: memoryLocalCache(),
+        },
         firebaseConfig.firestoreDatabaseId
       );
     } catch {
-      return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+      created = getFirestore(app, firebaseConfig.firestoreDatabaseId);
     }
   }
+  globalForFirestore.__abyssFirestoreDb = created;
+  return created;
 }
 
 export const db = createFirestoreInstance();
@@ -149,6 +185,62 @@ async function getDocResilient(docRef: ReturnType<typeof doc>) {
     }
     throw err;
   }
+}
+
+async function getDocServerFirst(docRef: ReturnType<typeof doc>) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return getDocFromCache(docRef).catch(() => null);
+  }
+  try {
+    return await getDocFromServer(docRef);
+  } catch (err) {
+    if (isTransientOfflineFirestoreError(err)) {
+      return getDocFromCache(docRef).catch(() => null);
+    }
+    throw err;
+  }
+}
+
+async function getDocsServerFirst(q: Query | CollectionReference) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return getDocs(q);
+  }
+  try {
+    return await getDocsFromServer(q);
+  } catch (err) {
+    if (isTransientOfflineFirestoreError(err)) {
+      return getDocs(q);
+    }
+    throw err;
+  }
+}
+
+function isRetryableConflictError(error: unknown): boolean {
+  const code = (error as { code?: string })?.code;
+  return code === 'permission-denied' || code === 'failed-precondition' || code === 'aborted';
+}
+
+const userWriteQueueByUid = new Map<string, Promise<unknown>>();
+const progWriteQueueByUid = new Map<string, Promise<unknown>>();
+const achWriteQueueByUid = new Map<string, Promise<unknown>>();
+const dungeonWriteQueueByUid = new Map<string, Promise<unknown>>();
+const rankingWriteQueueByUid = new Map<string, Promise<unknown>>();
+const hydrateInFlightByUid = new Map<string, Promise<FullAccountSyncResult>>();
+
+function runSerializedByUid<T>(
+  queueMap: Map<string, Promise<unknown>>,
+  uid: string,
+  fn: () => Promise<T>
+): Promise<T> {
+  const prev = queueMap.get(uid) || Promise.resolve();
+  const next = prev.catch(() => undefined).then(fn);
+  const tracked = next.catch(() => undefined).finally(() => {
+    if (queueMap.get(uid) === tracked) {
+      queueMap.delete(uid);
+    }
+  });
+  queueMap.set(uid, tracked);
+  return next;
 }
 
 export function handleFirestoreError(
@@ -295,8 +387,8 @@ export async function checkServerAdminStatus(
 
   // Try optional backend verification if server.ts is hosting /api/*
   try {
-    const idToken = await user.getIdToken(false);
-    const apiRes = await fetchJsonApiIfAvailable<Partial<AdminAuthorizationStatus>>(
+    let idToken = await user.getIdToken(false);
+    let apiRes = await fetchJsonApiIfAvailable<Partial<AdminAuthorizationStatus>>(
       '/api/admin/status',
       {
         method: 'GET',
@@ -305,17 +397,50 @@ export async function checkServerAdminStatus(
         },
       }
     );
-    if (apiRes.available && apiRes.data) {
-      return {
-        authorized: Boolean(apiRes.ok && apiRes.data.authorized),
-        canEvolveGodOfGuardians: Boolean(apiRes.ok && apiRes.data.canEvolveGodOfGuardians),
-        canUseAdminSandbox: Boolean(
-          apiRes.ok && (apiRes.data.canUseAdminSandbox ?? apiRes.data.authorized)
-        ),
-        email: typeof apiRes.data.email === 'string' ? apiRes.data.email : email,
-        emailVerified: Boolean(apiRes.data.emailVerified ?? emailVerified),
-        reason: typeof apiRes.data.reason === 'string' ? apiRes.data.reason : undefined,
-      };
+    if (apiRes.available && apiRes.status === 401 && !user.isAnonymous) {
+      try {
+        idToken = await user.getIdToken(true);
+        apiRes = await fetchJsonApiIfAvailable<Partial<AdminAuthorizationStatus>>(
+          '/api/admin/status',
+          {
+            method: 'GET',
+            headers: {
+              Authorization: `Bearer ${idToken}`,
+            },
+          }
+        );
+      } catch {
+        // Ignore refresh error and fall back cleanly below
+      }
+    }
+    if (apiRes.available && apiRes.data && (apiRes.ok || apiRes.status === 403)) {
+      const resolvedEmail = typeof apiRes.data.email === 'string' ? apiRes.data.email : email;
+      const resolvedVerified = Boolean(apiRes.data.emailVerified ?? emailVerified);
+      const isBootstrapAdmin =
+        !user.isAnonymous &&
+        resolvedVerified &&
+        typeof resolvedEmail === 'string' &&
+        resolvedEmail.trim().toLowerCase() === BOOTSTRAP_ADMIN_EMAIL;
+      if (apiRes.ok && apiRes.data.authorized) {
+        return {
+          authorized: true,
+          canEvolveGodOfGuardians: Boolean(apiRes.data.canEvolveGodOfGuardians ?? true),
+          canUseAdminSandbox: Boolean(apiRes.data.canUseAdminSandbox ?? true),
+          email: resolvedEmail,
+          emailVerified: resolvedVerified,
+          reason: typeof apiRes.data.reason === 'string' ? apiRes.data.reason : undefined,
+        };
+      }
+      if (!isBootstrapAdmin) {
+        return {
+          authorized: false,
+          canEvolveGodOfGuardians: false,
+          canUseAdminSandbox: false,
+          email: resolvedEmail,
+          emailVerified: resolvedVerified,
+          reason: typeof apiRes.data.reason === 'string' ? apiRes.data.reason : undefined,
+        };
+      }
     }
   } catch {
     // Fall through to Firestore check
@@ -435,7 +560,7 @@ export async function authorizeMatchStart(
     mode?: 'infinite' | 'dungeon';
   }
 ): Promise<{ ok: boolean; isAdmin: boolean; reason?: string }> {
-  const adminStatus = user ? await checkServerAdminStatus(user, true) : null;
+  const adminStatus = user ? await checkServerAdminStatus(user, false) : null;
   const isAdmin = Boolean(adminStatus?.authorized);
 
   if (isAdminOnlyClass(params.classId) && !isAdmin) {
@@ -503,31 +628,225 @@ export async function syncUserProgress(
     totalKills: Math.max(0, Math.min(100000000, Math.floor(metrics.totalKills))),
     achievementsUnlocked: Math.max(0, Math.min(100, Math.floor(metrics.achievementsUnlocked))),
   };
-  try {
-    const existingSnap = await getDocResilient(docRef);
-    if (!existingSnap) return;
-    if (existingSnap.exists()) {
-      const prev = existingSnap.data();
-      await updateDoc(docRef, {
-        bestWave: Math.max(Number(prev.bestWave || 0), clamped.bestWave),
-        totalKills: Math.max(Number(prev.totalKills || 0), clamped.totalKills),
-        achievementsUnlocked: Math.max(
+  return runSerializedByUid(userWriteQueueByUid, user.uid, async () => {
+    try {
+      const existingSnap = await getDocServerFirst(docRef);
+      if (!existingSnap) return;
+      if (existingSnap.exists()) {
+        const prev = existingSnap.data();
+        const nextBestWave = Math.max(Number(prev.bestWave || 0), clamped.bestWave);
+        const nextTotalKills = Math.max(Number(prev.totalKills || 0), clamped.totalKills);
+        const nextAch = Math.max(
           Number(prev.achievementsUnlocked || 0),
           clamped.achievementsUnlocked
-        ),
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      await setDoc(docRef, {
-        uid: user.uid,
-        ...clamped,
-        updatedAt: serverTimestamp(),
-      });
+        );
+        if (
+          nextBestWave === Number(prev.bestWave || 0) &&
+          nextTotalKills === Number(prev.totalKills || 0) &&
+          nextAch === Number(prev.achievementsUnlocked || 0)
+        ) {
+          return;
+        }
+        await updateDoc(docRef, {
+          bestWave: nextBestWave,
+          totalKills: nextTotalKills,
+          achievementsUnlocked: nextAch,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(docRef, {
+          uid: user.uid,
+          ...clamped,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch (error) {
+      if (isTransientOfflineFirestoreError(error)) return;
+      handleFirestoreError(error, OperationType.WRITE, docPath);
     }
-  } catch (error) {
-    if (isTransientOfflineFirestoreError(error)) return;
-    handleFirestoreError(error, OperationType.WRITE, docPath);
+  });
+}
+
+export interface PlayerDisplayNameProfile {
+  displayName: string;
+  tag: string;
+  isCustom: boolean;
+}
+
+export async function fetchMyPlayerName(
+  user: User | null
+): Promise<PlayerDisplayNameProfile | null> {
+  if (!user || user.isAnonymous || !user.emailVerified) return null;
+  const uid = user.uid;
+  const pendingRanking = rankingWriteQueueByUid.get(uid);
+  if (pendingRanking) {
+    await pendingRanking.catch(() => undefined);
   }
+  const fallbackTag = await derivePublicTagClient(uid);
+  const [userSnap, boardSnap] = await Promise.all([
+    getDocResilient(doc(db, 'users', uid)).catch(() => null),
+    getDocResilient(doc(db, 'leaderboard', uid)).catch(() => null),
+  ]);
+
+  const rawCustom = userSnap?.exists() ? userSnap.data()?.playerName : undefined;
+  const customCheck =
+    typeof rawCustom === 'string' ? validatePlayerDisplayNameInput(rawCustom) : { ok: false, normalized: '' };
+  const boardTag =
+    boardSnap?.exists() && typeof boardSnap.data()?.tag === 'string' && boardSnap.data()?.tag.length >= 2
+      ? (boardSnap.data()?.tag as string)
+      : fallbackTag;
+  const boardName = boardSnap?.exists() ? boardSnap.data()?.displayName : undefined;
+
+  if (customCheck.ok) {
+    return {
+      displayName: customCheck.normalized,
+      tag: boardTag,
+      isCustom: true,
+    };
+  }
+
+  return {
+    displayName: sanitizeDisplayNameClient(boardName ?? user.displayName),
+    tag: boardTag,
+    isCustom: false,
+  };
+}
+
+export async function updateMyPlayerName(
+  user: User | null,
+  rawName: string
+): Promise<{ ok: boolean; displayName?: string; tag?: string; reason?: string }> {
+  if (!user || user.isAnonymous || !user.emailVerified) {
+    return { ok: false, reason: 'Entre com uma conta Google verificada para escolher seu Nome de Jogador.' };
+  }
+
+  const check = validatePlayerDisplayNameInput(rawName);
+  if (!check.ok) {
+    return { ok: false, reason: check.reason || 'Nome de Jogador inválido.' };
+  }
+
+  const cleanName = check.normalized;
+  const uid = user.uid;
+  const userRef = doc(db, 'users', uid);
+  const boardRef = doc(db, 'leaderboard', uid);
+  const fallbackTag = await derivePublicTagClient(uid);
+
+  try {
+    await runSerializedByUid(userWriteQueueByUid, uid, async () => {
+      const snap = await getDocServerFirst(userRef);
+      if (snap && snap.exists()) {
+        await updateDoc(userRef, {
+          playerName: cleanName,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(userRef, {
+          uid,
+          bestWave: 0,
+          totalKills: 0,
+          achievementsUnlocked: 0,
+          playerName: cleanName,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    });
+
+    const finalTag = await runSerializedByUid(rankingWriteQueueByUid, uid, async () => {
+      const boardSnap = await getDocServerFirst(boardRef).catch(() => null);
+      if (boardSnap && boardSnap.exists()) {
+        const data = boardSnap.data();
+        const existingTag =
+          typeof data.tag === 'string' && data.tag.length >= 2 ? data.tag : fallbackTag;
+        await updateDoc(boardRef, {
+          displayName: cleanName,
+          updatedAt: serverTimestamp(),
+        });
+        return existingTag;
+      }
+      return fallbackTag;
+    });
+
+    return { ok: true, displayName: cleanName, tag: finalTag };
+  } catch (error) {
+    if (isTransientOfflineFirestoreError(error)) {
+      return { ok: false, reason: 'Sem conexão com o servidor. Tente novamente em instantes.' };
+    }
+    try {
+      handleFirestoreError(error, OperationType.WRITE, `users/${uid}`);
+    } catch {
+      return { ok: false, reason: 'Não foi possível salvar o Nome de Jogador agora.' };
+    }
+  }
+}
+
+export async function syncMyUserPreferences(
+  user: User | null,
+  localPrefs: UserAccountPreferences,
+  fallbackMetrics?: { bestWave: number; totalKills: number; achievementsUnlocked: number }
+): Promise<UserAccountPreferences> {
+  const cleanLocal = sanitizeUserPreferences(localPrefs);
+  if (!user || user.isAnonymous || !user.emailVerified) {
+    return cleanLocal;
+  }
+
+  const uid = user.uid;
+  const userRef = doc(db, 'users', uid);
+  return runSerializedByUid(userWriteQueueByUid, uid, async () => {
+    try {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const snap = await getDocServerFirst(userRef);
+        if (!snap) return cleanLocal;
+        const remoteRaw = snap.exists() ? (snap.data()?.preferences as Partial<UserAccountPreferences> | undefined) : undefined;
+        const remotePrefs = remoteRaw ? sanitizeUserPreferences(remoteRaw) : null;
+        const merged = mergeUserPreferences(cleanLocal, remotePrefs);
+        const needWrite =
+          !remotePrefs ||
+          merged.updatedAtMs > remotePrefs.updatedAtMs ||
+          merged.tutorialCompleted !== remotePrefs.tutorialCompleted;
+
+        if (!needWrite && snap.exists()) {
+          return merged;
+        }
+
+        const payloadPrefs = sanitizeUserPreferences({
+          ...merged,
+          updatedAtMs: Math.max(merged.updatedAtMs, Date.now()),
+        });
+
+        try {
+          if (snap.exists()) {
+            await updateDoc(userRef, {
+              preferences: payloadPrefs,
+              updatedAt: serverTimestamp(),
+            });
+          } else {
+            await setDoc(userRef, {
+              uid,
+              bestWave: Math.max(0, Math.min(10000, Math.floor(fallbackMetrics?.bestWave || 0))),
+              totalKills: Math.max(0, Math.min(100000000, Math.floor(fallbackMetrics?.totalKills || 0))),
+              achievementsUnlocked: Math.max(0, Math.min(100, Math.floor(fallbackMetrics?.achievementsUnlocked || 0))),
+              preferences: payloadPrefs,
+              updatedAt: serverTimestamp(),
+            });
+          }
+          return payloadPrefs;
+        } catch (writeErr) {
+          if (attempt === 0 && isRetryableConflictError(writeErr)) {
+            continue;
+          }
+          throw writeErr;
+        }
+      }
+      return cleanLocal;
+    } catch (error) {
+      if (isTransientOfflineFirestoreError(error)) return cleanLocal;
+      try {
+        handleFirestoreError(error, OperationType.WRITE, `users/${uid}`);
+      } catch {
+        return cleanLocal;
+      }
+    }
+  });
 }
 
 export interface ServerStatusDto {
@@ -871,18 +1190,26 @@ export async function submitRankingRun(
   const uid = user.uid;
   const boardRef = doc(db, 'leaderboard', uid);
   const derivedTag = await derivePublicTagClient(uid);
-  const cleanName = sanitizeDisplayNameClient(user.displayName);
+  const userSnap = await getDocResilient(doc(db, 'users', uid)).catch(() => null);
+  const rawStoredPlayerName = userSnap?.exists() ? userSnap.data()?.playerName : undefined;
+  const customPlayerNameCheck =
+    typeof rawStoredPlayerName === 'string'
+      ? validatePlayerDisplayNameInput(rawStoredPlayerName)
+      : { ok: false, normalized: '' };
+  const fallbackName = sanitizeDisplayNameClient(user.displayName);
 
-  const runKills = Math.max(0, Math.min(250_000, Math.floor(payload.monstersSlain)));
-  const runDamage = Math.max(0, Math.min(5_000_000_000, Math.floor(payload.totalDamageDealt)));
+  const runKills = Math.max(0, Math.min(1_000_000, Math.floor(payload.monstersSlain)));
+  const runDamage = Math.max(0, Math.min(50_000_000_000, Math.floor(payload.totalDamageDealt)));
   const runWave = Math.max(1, Math.min(1000, Math.floor(payload.bestWave)));
   const runDuration = Math.max(1, Math.min(864_000, Math.floor(payload.durationSeconds)));
 
-  let savedEntry: RankingEntryDto;
+  return runSerializedByUid(rankingWriteQueueByUid, uid, async () => {
+    if (processedClientRunIds.has(payload.runId)) {
+      removePendingRankingRun(uid, payload.runId);
+      return { ok: false, reason: 'Partida já registrada anteriormente.' };
+    }
 
-  try {
-    const existingSnap = await getDocResilient(boardRef);
-    if (!existingSnap) {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       enqueuePendingRankingRun(uid, payload);
       return {
         ok: false,
@@ -891,221 +1218,267 @@ export async function submitRankingRun(
       };
     }
 
-    if (existingSnap.exists()) {
-      const prev = existingSnap.data();
-      const nextMonstersSlain = Math.min(100_000_000, Math.max(0, Number(prev.monstersSlain || 0)) + runKills);
-      const nextTotalDamage = Math.min(
-        100_000_000_000,
-        Math.max(0, Number(prev.totalDamageDealt || 0)) + runDamage
-      );
-      const nextBestWave = Math.min(1000, Math.max(1, Number(prev.bestWave || 1), runWave));
-      const nextMatches = Math.min(1_000_000, Math.max(1, Number(prev.matchesCount || 0) + 1));
-      const existingTag = typeof prev.tag === 'string' && prev.tag.length >= 2 ? prev.tag : derivedTag;
-
-      await updateDoc(boardRef, {
-        displayName: cleanName,
-        monstersSlain: nextMonstersSlain,
-        totalDamageDealt: nextTotalDamage,
-        bestWave: nextBestWave,
-        matchesCount: nextMatches,
-        hasMatchDetails: true,
-        updatedAt: serverTimestamp(),
-      });
-
-      savedEntry = {
-        rank: 0,
-        tag: existingTag,
-        displayName: cleanName,
-        monstersSlain: nextMonstersSlain,
-        totalDamageDealt: nextTotalDamage,
-        bestWave: nextBestWave,
-        matchesCount: nextMatches,
-        updatedAt: new Date().toISOString(),
-        hasMatchDetails: true,
-        isSelf: true,
-      };
-    } else {
-      await setDoc(boardRef, {
-        uid,
-        tag: derivedTag,
-        displayName: cleanName,
-        monstersSlain: runKills,
-        totalDamageDealt: runDamage,
-        bestWave: runWave,
-        matchesCount: 1,
-        hasMatchDetails: true,
-        updatedAt: serverTimestamp(),
-      });
-
-      savedEntry = {
-        rank: 0,
-        tag: derivedTag,
-        displayName: cleanName,
-        monstersSlain: runKills,
-        totalDamageDealt: runDamage,
-        bestWave: runWave,
-        matchesCount: 1,
-        updatedAt: new Date().toISOString(),
-        hasMatchDetails: true,
-        isSelf: true,
-      };
-    }
-
-    processedClientRunIds.add(payload.runId);
-    removePendingRankingRun(uid, payload.runId);
-    if (processedClientRunIds.size > 50) {
-      const first = processedClientRunIds.values().next().value;
-      if (first) processedClientRunIds.delete(first);
-    }
-  } catch (error) {
-    if (isTransientOfflineFirestoreError(error)) {
-      enqueuePendingRankingRun(uid, payload);
-      return {
-        ok: false,
-        offlineQueued: true,
-        reason: 'Conexão instável. Partida salva na fila local para reenvio automático.',
-      };
-    }
+    let savedEntry: RankingEntryDto | null = null;
     try {
-      handleFirestoreError(error, OperationType.WRITE, `leaderboard/${uid}`);
-    } catch {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const existingSnap = await getDocFromServer(boardRef);
+        const existingBoardNameCheck =
+          existingSnap.exists() && typeof existingSnap.data()?.displayName === 'string'
+            ? validatePlayerDisplayNameInput(existingSnap.data()?.displayName)
+            : { ok: false, normalized: '' };
+        const cleanName = customPlayerNameCheck.ok
+          ? customPlayerNameCheck.normalized
+          : existingBoardNameCheck.ok
+          ? existingBoardNameCheck.normalized
+          : fallbackName;
+        try {
+          if (existingSnap.exists()) {
+            const prev = existingSnap.data();
+            const nextMonstersSlain = Math.min(
+              100_000_000,
+              Math.max(0, Number(prev.monstersSlain || 0)) + runKills
+            );
+            const nextTotalDamage = Math.min(
+              100_000_000_000,
+              Math.max(0, Number(prev.totalDamageDealt || 0)) + runDamage
+            );
+            const nextBestWave = Math.min(1000, Math.max(1, Number(prev.bestWave || 1), runWave));
+            const nextMatches = Math.min(
+              1_000_000,
+              Math.max(1, Number(prev.matchesCount || 0) + 1)
+            );
+            const existingTag =
+              typeof prev.tag === 'string' && prev.tag.length >= 2 ? prev.tag : derivedTag;
+
+            await updateDoc(boardRef, {
+              displayName: cleanName,
+              monstersSlain: nextMonstersSlain,
+              totalDamageDealt: nextTotalDamage,
+              bestWave: nextBestWave,
+              matchesCount: nextMatches,
+              hasMatchDetails: true,
+              updatedAt: serverTimestamp(),
+            });
+
+            savedEntry = {
+              rank: 0,
+              tag: existingTag,
+              displayName: cleanName,
+              monstersSlain: nextMonstersSlain,
+              totalDamageDealt: nextTotalDamage,
+              bestWave: nextBestWave,
+              matchesCount: nextMatches,
+              updatedAt: new Date().toISOString(),
+              hasMatchDetails: true,
+              isSelf: true,
+            };
+          } else {
+            await setDoc(boardRef, {
+              uid,
+              tag: derivedTag,
+              displayName: cleanName,
+              monstersSlain: runKills,
+              totalDamageDealt: runDamage,
+              bestWave: runWave,
+              matchesCount: 1,
+              hasMatchDetails: true,
+              updatedAt: serverTimestamp(),
+            });
+
+            savedEntry = {
+              rank: 0,
+              tag: derivedTag,
+              displayName: cleanName,
+              monstersSlain: runKills,
+              totalDamageDealt: runDamage,
+              bestWave: runWave,
+              matchesCount: 1,
+              updatedAt: new Date().toISOString(),
+              hasMatchDetails: true,
+              isSelf: true,
+            };
+          }
+          break;
+        } catch (writeErr) {
+          if (attempt === 0 && isRetryableConflictError(writeErr)) {
+            continue;
+          }
+          throw writeErr;
+        }
+      }
+
+      processedClientRunIds.add(payload.runId);
+      removePendingRankingRun(uid, payload.runId);
+      if (processedClientRunIds.size > 50) {
+        const first = processedClientRunIds.values().next().value;
+        if (first) processedClientRunIds.delete(first);
+      }
+    } catch (error) {
+      if (isTransientOfflineFirestoreError(error)) {
+        enqueuePendingRankingRun(uid, payload);
+        return {
+          ok: false,
+          offlineQueued: true,
+          reason: 'Conexão instável. Partida salva na fila local para reenvio automático.',
+        };
+      }
+      try {
+        handleFirestoreError(error, OperationType.WRITE, `leaderboard/${uid}`);
+      } catch {
+        return { ok: false, reason: 'Falha ao salvar pontuação no Firestore.' };
+      }
+    }
+
+    if (!savedEntry) {
       return { ok: false, reason: 'Falha ao salvar pontuação no Firestore.' };
     }
-  }
 
-  // Persist Featured Match snapshots under /leaderboard/{uid}/runs/{category}
-  try {
-    const runsColRef = collection(db, 'leaderboard', uid, 'runs');
-    const existingRunsSnap = await getDocs(runsColRef);
-    const existingByCat = new Map<string, Record<string, unknown>>();
-    existingRunsSnap.forEach((docItem) => {
-      existingByCat.set(docItem.id, docItem.data());
-    });
+    // Persist Featured Match snapshots under /leaderboard/{uid}/runs/{category}
+    try {
+      const runsColRef = collection(db, 'leaderboard', uid, 'runs');
+      const existingRunsSnap = await getDocsServerFirst(runsColRef);
+      const existingByCat = new Map<string, Record<string, unknown>>();
+      existingRunsSnap.forEach((docItem) => {
+        existingByCat.set(docItem.id, docItem.data());
+      });
 
-    const categoriesToWrite: FeaturedCategoryKeyClient[] = ['latest'];
-    const prevBestWaveRun = existingByCat.get('bestWave');
-    if (
-      !prevBestWaveRun ||
-      runWave > Number(prevBestWaveRun.waveReached || 0) ||
-      (runWave === Number(prevBestWaveRun.waveReached || 0) &&
-        runDamage >= Number(prevBestWaveRun.totalDamageDealt || 0))
-    ) {
-      categoriesToWrite.push('bestWave');
+      const categoriesToWrite: FeaturedCategoryKeyClient[] = ['latest'];
+      const prevBestWaveRun = existingByCat.get('bestWave');
+      if (
+        !prevBestWaveRun ||
+        runWave > Number(prevBestWaveRun.waveReached || 0) ||
+        (runWave === Number(prevBestWaveRun.waveReached || 0) &&
+          runDamage >= Number(prevBestWaveRun.totalDamageDealt || 0))
+      ) {
+        categoriesToWrite.push('bestWave');
+      }
+
+      const prevBestDamageRun = existingByCat.get('totalDamageDealt');
+      if (!prevBestDamageRun || runDamage >= Number(prevBestDamageRun.totalDamageDealt || 0)) {
+        categoriesToWrite.push('totalDamageDealt');
+      }
+
+      const prevBestKillsRun = existingByCat.get('monstersSlain');
+      if (!prevBestKillsRun || runKills >= Number(prevBestKillsRun.monstersSlain || 0)) {
+        categoriesToWrite.push('monstersSlain');
+      }
+
+      await Promise.all(
+        categoriesToWrite.map(async (cat) => {
+          const sanitized = sanitizeFeaturedRunPayload(uid, cat, payload);
+          const runRef = doc(db, 'leaderboard', uid, 'runs', cat);
+          const existingRun = existingByCat.get(cat);
+          if (existingRun) {
+            const { uid: _omitUid, category: _omitCat, ...updatable } = sanitized;
+            await updateDoc(runRef, {
+              ...updatable,
+              ...(sanitized.activeSkill
+                ? {}
+                : existingRun.activeSkill !== undefined
+                ? { activeSkill: deleteField() }
+                : {}),
+              recordedAt: serverTimestamp(),
+            });
+          } else {
+            await setDoc(runRef, {
+              ...sanitized,
+              recordedAt: serverTimestamp(),
+            });
+          }
+        })
+      );
+    } catch (error) {
+      if (!isTransientOfflineFirestoreError(error)) {
+        try {
+          handleFirestoreError(error, OperationType.WRITE, `leaderboard/${uid}/runs`);
+        } catch {
+          // Non-fatal if subcollection build snapshot fails after main leaderboard update
+        }
+      }
     }
 
-    const prevBestDamageRun = existingByCat.get('totalDamageDealt');
-    if (!prevBestDamageRun || runDamage >= Number(prevBestDamageRun.totalDamageDealt || 0)) {
-      categoriesToWrite.push('totalDamageDealt');
-    }
+    // Update monotonic account race & class progression in Firestore (serialized per UID)
+    const d = payload.matchDetails;
+    let progression: ServerProgressionDto | null = null;
+    try {
+      progression = await runSerializedByUid(progWriteQueueByUid, uid, async () => {
+        const progRef = doc(db, 'progression', uid);
+        const achRef = doc(db, 'userAchievements', uid);
+        const [progSnap, achSnap, adminStatus] = await Promise.all([
+          getDocServerFirst(progRef),
+          getDocServerFirst(achRef).catch(() => null),
+          checkServerAdminStatus(user, false),
+        ]);
+        const isAdmin = adminStatus.authorized;
+        if (!progSnap) return null;
 
-    const prevBestKillsRun = existingByCat.get('monstersSlain');
-    if (!prevBestKillsRun || runKills >= Number(prevBestKillsRun.monstersSlain || 0)) {
-      categoriesToWrite.push('monstersSlain');
-    }
-
-    await Promise.all(
-      categoriesToWrite.map(async (cat) => {
-        const sanitized = sanitizeFeaturedRunPayload(uid, cat, payload);
-        const runRef = doc(db, 'leaderboard', uid, 'runs', cat);
-        if (existingByCat.has(cat)) {
-          const { uid: _omitUid, category: _omitCat, ...updatable } = sanitized;
-          await updateDoc(runRef, {
-            ...updatable,
-            recordedAt: serverTimestamp(),
+        const prevMetrics = progSnap.exists()
+          ? clampProgressionToFirestoreBounds(progSnap.data() as Partial<RaceProgressSnapshot>)
+          : { ...EMPTY_RACE_PROGRESS };
+        const nextMetrics = mergeRunOutcomeMetrics(prevMetrics, {
+          waveReached: runWave,
+          monstersSlainAdd: runKills,
+          bossesSlainAdd: Math.max(0, Math.floor(d?.bossesSlain || 0)),
+          durationSeconds: runDuration,
+          fusionsForgedAdd: Array.isArray(d?.fusedSpells) ? d.fusedSpells.length : 0,
+          chestsOpenedAdd: Math.max(0, Math.floor(d?.chestsOpened || 0)),
+          deathWavesSurvivedAdd: Math.max(0, Math.floor(d?.deathWavesSurvived || 0)),
+          dungeonClearsAdd: payload.mode === 'dungeon' ? 1 : 0,
+          achievementsUnlocked: d?.achievementsUnlocked,
+        });
+        if (progSnap.exists()) {
+          await updateDoc(progRef, {
+            ...nextMetrics,
+            updatedAt: serverTimestamp(),
           });
         } else {
-          await setDoc(runRef, {
-            ...sanitized,
-            recordedAt: serverTimestamp(),
+          await setDoc(progRef, {
+            uid,
+            ...nextMetrics,
+            updatedAt: serverTimestamp(),
           });
         }
-      })
-    );
-  } catch (error) {
-    try {
-      handleFirestoreError(error, OperationType.WRITE, `leaderboard/${uid}/runs`);
-    } catch {
-      // Non-fatal if subcollection build snapshot fails after main leaderboard update
-    }
-  }
-
-  // Update monotonic account race & class progression in Firestore
-  const d = payload.matchDetails;
-  let progression: ServerProgressionDto | null = null;
-  try {
-    const progRef = doc(db, 'progression', uid);
-    const achRef = doc(db, 'userAchievements', uid);
-    const [progSnap, achSnap, adminStatus] = await Promise.all([
-      getDocResilient(progRef),
-      getDocResilient(achRef).catch(() => null),
-      checkServerAdminStatus(user, false),
-    ]);
-    const isAdmin = adminStatus.authorized;
-    if (progSnap) {
-      const prevMetrics = progSnap.exists()
-        ? clampProgressionToFirestoreBounds(progSnap.data() as Partial<RaceProgressSnapshot>)
-        : { ...EMPTY_RACE_PROGRESS };
-      const nextMetrics = mergeRunOutcomeMetrics(prevMetrics, {
-        waveReached: runWave,
-        monstersSlainAdd: runKills,
-        bossesSlainAdd: Math.max(0, Math.floor(d?.bossesSlain || 0)),
-        durationSeconds: runDuration,
-        fusionsForgedAdd: Array.isArray(d?.fusedSpells) ? d.fusedSpells.length : 0,
-        chestsOpenedAdd: Math.max(0, Math.floor(d?.chestsOpened || 0)),
-        deathWavesSurvivedAdd: Math.max(0, Math.floor(d?.deathWavesSurvived || 0)),
-        dungeonClearsAdd: payload.mode === 'dungeon' ? 1 : 0,
-        achievementsUnlocked: d?.achievementsUnlocked,
+        const unlockedAchIds = achSnap?.exists()
+          ? parseUserAchievementsDoc(achSnap.data())?.unlockedIds || []
+          : [];
+        const evaluated = computeProgressionEvaluation(
+          prevMetrics,
+          nextMetrics,
+          isAdmin,
+          unlockedAchIds,
+          unlockedAchIds
+        );
+        return {
+          authenticated: true,
+          eligible: true,
+          isAdmin,
+          metrics: evaluated.metrics,
+          unlockedRaces: evaluated.unlockedRaces,
+          unlockedClasses: evaluated.unlockedClasses,
+          newlyUnlocked: evaluated.newlyUnlocked,
+          newlyUnlockedClasses: evaluated.newlyUnlockedClasses,
+        };
       });
-      if (progSnap.exists()) {
-        await updateDoc(progRef, {
-          ...nextMetrics,
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        await setDoc(progRef, {
-          uid,
-          ...nextMetrics,
-          updatedAt: serverTimestamp(),
-        });
+    } catch (error) {
+      if (!isTransientOfflineFirestoreError(error)) {
+        try {
+          handleFirestoreError(error, OperationType.WRITE, `progression/${uid}`);
+        } catch {
+          progression = null;
+        }
       }
-      const unlockedAchIds = achSnap?.exists()
-        ? parseUserAchievementsDoc(achSnap.data())?.unlockedIds || []
-        : [];
-      const evaluated = computeProgressionEvaluation(
-        prevMetrics,
-        nextMetrics,
-        isAdmin,
-        unlockedAchIds,
-        unlockedAchIds
-      );
-      progression = {
-        authenticated: true,
-        eligible: true,
-        isAdmin,
-        metrics: evaluated.metrics,
-        unlockedRaces: evaluated.unlockedRaces,
-        unlockedClasses: evaluated.unlockedClasses,
-        newlyUnlocked: evaluated.newlyUnlocked,
-        newlyUnlockedClasses: evaluated.newlyUnlockedClasses,
-      };
     }
-  } catch (error) {
-    try {
-      handleFirestoreError(error, OperationType.WRITE, `progression/${uid}`);
-    } catch {
-      progression = null;
+
+    if (!options?.fromQueue) {
+      void flushPendingRankingRuns(user).catch(() => undefined);
     }
-  }
 
-  if (!options?.fromQueue) {
-    void flushPendingRankingRuns(user).catch(() => undefined);
-  }
-
-  return {
-    ok: true,
-    entry: savedEntry,
-    progression: progression || undefined,
-  };
+    return {
+      ok: true,
+      entry: savedEntry,
+      progression: progression || undefined,
+    };
+  });
 }
 
 function docToRankingEntry(
@@ -1143,10 +1516,16 @@ export async function fetchGlobalLeaderboard(
 }> {
   const callerUid = user?.uid;
   try {
+    if (callerUid) {
+      const pendingWrite = rankingWriteQueueByUid.get(callerUid);
+      if (pendingWrite) {
+        await pendingWrite.catch(() => undefined);
+      }
+    }
     const boardCol = collection(db, 'leaderboard');
     const q = query(boardCol, orderBy(sortBy, 'desc'), limit(50));
     const [snap, countSnap] = await Promise.all([
-      getDocs(q),
+      getDocsServerFirst(q),
       getCountFromServer(boardCol).catch(() => null),
     ]);
 
@@ -1185,7 +1564,7 @@ export async function fetchGlobalLeaderboard(
         if (inTop) {
           me = { eligible: true, rank: inTop.rank, entry: inTop };
         } else {
-          const myDoc = await getDocResilient(doc(db, 'leaderboard', user.uid));
+          const myDoc = await getDocServerFirst(doc(db, 'leaderboard', user.uid));
           if (myDoc && myDoc.exists()) {
             const myEntry = docToRankingEntry(myDoc.id, myDoc.data(), 0, callerUid);
             const myVal = myEntry[sortBy];
@@ -1258,7 +1637,7 @@ export async function fetchPlayerMatchDetails(
   try {
     const boardCol = collection(db, 'leaderboard');
     const [playerSnap, countSnap] = await Promise.all([
-      getDocs(query(boardCol, where('tag', '==', formattedTag), limit(1))),
+      getDocsServerFirst(query(boardCol, where('tag', '==', formattedTag), limit(1))),
       getCountFromServer(boardCol).catch(() => null),
     ]);
 
@@ -1274,7 +1653,7 @@ export async function fetchPlayerMatchDetails(
     const rank = aheadSnap ? Number(aheadSnap.data().count || 0) + 1 : 1;
 
     const entry = docToRankingEntry(playerDoc.id, playerData, rank, user?.uid);
-    const runsSnap = await getDocs(collection(db, 'leaderboard', playerDoc.id, 'runs'));
+    const runsSnap = await getDocsServerFirst(collection(db, 'leaderboard', playerDoc.id, 'runs'));
 
     const order: FeaturedRunCategoryKey[] = ['bestWave', 'totalDamageDealt', 'monstersSlain', 'latest'];
     const byKey = new Map<FeaturedRunCategoryKey, FeaturedMatchSnapshotDto>();
@@ -1365,62 +1744,80 @@ export async function syncMyRaceProgression(
   const progRef = doc(db, 'progression', user.uid);
   const achRef = doc(db, 'userAchievements', user.uid);
 
-  try {
-    const [progSnap, achSnap, adminStatus] = await Promise.all([
-      getDocResilient(progRef),
-      getDocResilient(achRef).catch(() => null),
-      checkServerAdminStatus(user, false),
-    ]);
-    if (!progSnap) return null;
-    const isAdmin = adminStatus.authorized;
-
-    const prevMetrics = progSnap.exists()
-      ? clampProgressionToFirestoreBounds(progSnap.data() as Partial<RaceProgressSnapshot>)
-      : { ...EMPTY_RACE_PROGRESS };
-
-    const nextMetrics = mergeProgressionMetricsSafe(prevMetrics, incomingMetrics);
-
-    // Note: never persist isAdmin or admin unlocks into Firestore!
-    if (progSnap.exists()) {
-      await updateDoc(progRef, {
-        ...nextMetrics,
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      await setDoc(progRef, {
-        uid: user.uid,
-        ...nextMetrics,
-        updatedAt: serverTimestamp(),
-      });
-    }
-
-    const unlockedAchIds = achSnap?.exists()
-      ? parseUserAchievementsDoc(achSnap.data())?.unlockedIds || []
-      : [];
-    const evaluated = computeProgressionEvaluation(
-      prevMetrics,
-      nextMetrics,
-      isAdmin,
-      unlockedAchIds,
-      unlockedAchIds
-    );
-    return {
-      authenticated: true,
-      eligible: true,
-      isAdmin,
-      metrics: evaluated.metrics,
-      unlockedRaces: evaluated.unlockedRaces,
-      unlockedClasses: evaluated.unlockedClasses,
-      newlyUnlocked: evaluated.newlyUnlocked,
-      newlyUnlockedClasses: evaluated.newlyUnlockedClasses,
-    };
-  } catch (error) {
+  return runSerializedByUid(progWriteQueueByUid, user.uid, async () => {
     try {
-      handleFirestoreError(error, OperationType.WRITE, docPath);
-    } catch {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const [progSnap, achSnap, adminStatus] = await Promise.all([
+          getDocServerFirst(progRef),
+          getDocServerFirst(achRef).catch(() => null),
+          checkServerAdminStatus(user, false),
+        ]);
+        if (!progSnap) return null;
+        const isAdmin = adminStatus.authorized;
+
+        const prevMetrics = progSnap.exists()
+          ? clampProgressionToFirestoreBounds(progSnap.data() as Partial<RaceProgressSnapshot>)
+          : { ...EMPTY_RACE_PROGRESS };
+
+        const nextMetrics = mergeProgressionMetricsSafe(prevMetrics, incomingMetrics);
+
+        try {
+          // Note: never persist isAdmin or admin unlocks into Firestore!
+          if (progSnap.exists()) {
+            const changed = (Object.keys(nextMetrics) as Array<keyof RaceProgressSnapshot>).some(
+              (k) => nextMetrics[k] > prevMetrics[k]
+            );
+            if (changed) {
+              await updateDoc(progRef, {
+                ...nextMetrics,
+                updatedAt: serverTimestamp(),
+              });
+            }
+          } else {
+            await setDoc(progRef, {
+              uid: user.uid,
+              ...nextMetrics,
+              updatedAt: serverTimestamp(),
+            });
+          }
+
+          const unlockedAchIds = achSnap?.exists()
+            ? parseUserAchievementsDoc(achSnap.data())?.unlockedIds || []
+            : [];
+          const evaluated = computeProgressionEvaluation(
+            prevMetrics,
+            nextMetrics,
+            isAdmin,
+            unlockedAchIds,
+            unlockedAchIds
+          );
+          return {
+            authenticated: true,
+            eligible: true,
+            isAdmin,
+            metrics: evaluated.metrics,
+            unlockedRaces: evaluated.unlockedRaces,
+            unlockedClasses: evaluated.unlockedClasses,
+            newlyUnlocked: evaluated.newlyUnlocked,
+            newlyUnlockedClasses: evaluated.newlyUnlockedClasses,
+          };
+        } catch (writeErr) {
+          if (attempt === 0 && isRetryableConflictError(writeErr)) {
+            continue;
+          }
+          throw writeErr;
+        }
+      }
       return null;
+    } catch (error) {
+      if (isTransientOfflineFirestoreError(error)) return null;
+      try {
+        handleFirestoreError(error, OperationType.WRITE, docPath);
+      } catch {
+        return null;
+      }
     }
-  }
+  });
 }
 
 function hasAchievementsDirtyDiff(
@@ -1472,35 +1869,48 @@ export async function syncMyAchievements(
 
   const docPath = `userAchievements/${user.uid}`;
   const achRef = doc(db, 'userAchievements', user.uid);
-  try {
-    const snap = await getDocResilient(achRef);
-    if (!snap) return localMerged;
-    const remoteState = snap.exists() ? parseUserAchievementsDoc(snap.data()) : null;
-    const merged = mergeAchievementsStates(localMerged, remoteState, backfill);
+  return runSerializedByUid(achWriteQueueByUid, user.uid, async () => {
+    try {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const snap = await getDocServerFirst(achRef);
+        if (!snap) return localMerged;
+        const remoteState = snap.exists() ? parseUserAchievementsDoc(snap.data()) : null;
+        const merged = mergeAchievementsStates(localMerged, remoteState, backfill);
 
-    if (hasAchievementsDirtyDiff(merged, remoteState)) {
-      const payload = sanitizeUserAchievementsPayload(user.uid, merged);
-      if (snap.exists()) {
-        await updateDoc(achRef, {
-          metrics: payload.metrics,
-          unlockedIds: payload.unlockedIds,
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        await setDoc(achRef, {
-          ...payload,
-          updatedAt: serverTimestamp(),
-        });
+        if (hasAchievementsDirtyDiff(merged, remoteState)) {
+          const payload = sanitizeUserAchievementsPayload(user.uid, merged);
+          try {
+            if (snap.exists()) {
+              await updateDoc(achRef, {
+                metrics: payload.metrics,
+                unlockedIds: payload.unlockedIds,
+                updatedAt: serverTimestamp(),
+              });
+            } else {
+              await setDoc(achRef, {
+                ...payload,
+                updatedAt: serverTimestamp(),
+              });
+            }
+          } catch (writeErr) {
+            if (attempt === 0 && isRetryableConflictError(writeErr)) {
+              continue;
+            }
+            throw writeErr;
+          }
+        }
+        return merged;
+      }
+      return localMerged;
+    } catch (error) {
+      if (isTransientOfflineFirestoreError(error)) return localMerged;
+      try {
+        handleFirestoreError(error, OperationType.WRITE, docPath);
+      } catch {
+        return localMerged;
       }
     }
-    return merged;
-  } catch (error) {
-    try {
-      handleFirestoreError(error, OperationType.WRITE, docPath);
-    } catch {
-      return localMerged;
-    }
-  }
+  });
 }
 
 export async function syncMyDungeonSave(
@@ -1512,35 +1922,48 @@ export async function syncMyDungeonSave(
 
   const docPath = `userDungeonSaves/${user.uid}`;
   const saveRef = doc(db, 'userDungeonSaves', user.uid);
-  try {
-    const snap = await getDocResilient(saveRef);
-    if (!snap) return cleanLocal;
-    const remoteSave = snap.exists() ? parseUserDungeonSaveDoc(snap.data()) : null;
-    const merged = mergeDungeonSaves(cleanLocal, remoteSave);
+  return runSerializedByUid(dungeonWriteQueueByUid, user.uid, async () => {
+    try {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const snap = await getDocServerFirst(saveRef);
+        if (!snap) return cleanLocal;
+        const remoteSave = snap.exists() ? parseUserDungeonSaveDoc(snap.data()) : null;
+        const merged = mergeDungeonSaves(cleanLocal, remoteSave);
 
-    if (hasDungeonDirtyDiff(merged, remoteSave)) {
-      const payload = sanitizeUserDungeonSavePayload(user.uid, merged);
-      if (snap.exists()) {
-        const { uid: _omitUid, version: _omitVer, ...updatable } = payload;
-        await updateDoc(saveRef, {
-          ...updatable,
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        await setDoc(saveRef, {
-          ...payload,
-          updatedAt: serverTimestamp(),
-        });
+        if (hasDungeonDirtyDiff(merged, remoteSave)) {
+          const payload = sanitizeUserDungeonSavePayload(user.uid, merged);
+          try {
+            if (snap.exists()) {
+              const { uid: _omitUid, version: _omitVer, ...updatable } = payload;
+              await updateDoc(saveRef, {
+                ...updatable,
+                updatedAt: serverTimestamp(),
+              });
+            } else {
+              await setDoc(saveRef, {
+                ...payload,
+                updatedAt: serverTimestamp(),
+              });
+            }
+          } catch (writeErr) {
+            if (attempt === 0 && isRetryableConflictError(writeErr)) {
+              continue;
+            }
+            throw writeErr;
+          }
+        }
+        return merged;
+      }
+      return cleanLocal;
+    } catch (error) {
+      if (isTransientOfflineFirestoreError(error)) return cleanLocal;
+      try {
+        handleFirestoreError(error, OperationType.WRITE, docPath);
+      } catch {
+        return cleanLocal;
       }
     }
-    return merged;
-  } catch (error) {
-    try {
-      handleFirestoreError(error, OperationType.WRITE, docPath);
-    } catch {
-      return cleanLocal;
-    }
-  }
+  });
 }
 
 export async function registerVerifiedUserAccount(
@@ -1549,56 +1972,17 @@ export async function registerVerifiedUserAccount(
   progMetrics: RaceProgressSnapshot
 ): Promise<boolean> {
   if (!user || user.isAnonymous || !user.emailVerified) return false;
-  const uid = user.uid;
-  const userRef = doc(db, 'users', uid);
-  const progRef = doc(db, 'progression', uid);
-  const achRef = doc(db, 'userAchievements', uid);
-
+  const safeProg = clampProgressionToFirestoreBounds(progMetrics);
   try {
-    const [userSnap, progSnap, achSnap] = await Promise.all([
-      getDocResilient(userRef).catch(() => null),
-      getDocResilient(progRef).catch(() => null),
-      getDocResilient(achRef).catch(() => null),
+    await Promise.all([
+      syncUserProgress(user, {
+        bestWave: safeProg.bestWave,
+        totalKills: safeProg.totalKills,
+        achievementsUnlocked: achievements.unlockedIds.length,
+      }).catch(() => undefined),
+      syncMyRaceProgression(user, safeProg).catch(() => undefined),
+      syncMyAchievements(user, achievements, safeProg).catch(() => undefined),
     ]);
-
-    const writes: Promise<unknown>[] = [];
-    const safeProg = clampProgressionToFirestoreBounds(progMetrics);
-    const achPayload = sanitizeUserAchievementsPayload(uid, achievements);
-
-    if (userSnap && !userSnap.exists()) {
-      writes.push(
-        setDoc(userRef, {
-          uid,
-          bestWave: Math.max(0, Math.min(10000, Math.floor(safeProg.bestWave))),
-          totalKills: Math.max(0, Math.min(100000000, Math.floor(safeProg.totalKills))),
-          achievementsUnlocked: achPayload.unlockedIds.length,
-          updatedAt: serverTimestamp(),
-        }).catch(() => undefined)
-      );
-    }
-
-    if (progSnap && !progSnap.exists()) {
-      writes.push(
-        setDoc(progRef, {
-          uid,
-          ...safeProg,
-          updatedAt: serverTimestamp(),
-        }).catch(() => undefined)
-      );
-    }
-
-    if (achSnap && !achSnap.exists()) {
-      writes.push(
-        setDoc(achRef, {
-          ...achPayload,
-          updatedAt: serverTimestamp(),
-        }).catch(() => undefined)
-      );
-    }
-
-    if (writes.length > 0) {
-      await Promise.all(writes);
-    }
     return true;
   } catch {
     return false;
@@ -1610,6 +1994,7 @@ export interface FullAccountSyncResult {
   progression: ServerProgressionDto | null;
   achievements: PersistentAchievementsState;
   dungeonSave: DungeonPermanentSave;
+  preferences: UserAccountPreferences | null;
 }
 
 export async function hydrateAndSyncAllAccountData(
@@ -1617,175 +2002,93 @@ export async function hydrateAndSyncAllAccountData(
   localAchievements: PersistentAchievementsState,
   localDungeonSave: DungeonPermanentSave
 ): Promise<FullAccountSyncResult> {
-  const adminStatus = await checkServerAdminStatus(user, true);
-  if (user.isAnonymous || !user.emailVerified) {
+  const existingInFlight = hydrateInFlightByUid.get(user.uid);
+  if (existingInFlight) {
+    return existingInFlight;
+  }
+
+  const task = (async (): Promise<FullAccountSyncResult> => {
+    const adminStatus = await checkServerAdminStatus(user, true);
+    if (user.isAnonymous || !user.emailVerified) {
+      return {
+        adminStatus,
+        progression: null,
+        achievements: mergeAchievementsStates(localAchievements, null),
+        dungeonSave: mergeDungeonSaves(localDungeonSave, null),
+        preferences: null,
+      };
+    }
+
+    const uid = user.uid;
+    const progSnap = await getDocServerFirst(doc(db, 'progression', uid)).catch(() => null);
+    const remoteProgMetrics = progSnap?.exists()
+      ? clampProgressionToFirestoreBounds(progSnap.data() as Partial<RaceProgressSnapshot>)
+      : null;
+
+    const [mergedAchievements, mergedDungeon] = await Promise.all([
+      syncMyAchievements(user, localAchievements, remoteProgMetrics),
+      syncMyDungeonSave(user, localDungeonSave),
+    ]);
+
+    const derivedProgMetrics = clampProgressionToFirestoreBounds({
+      bestWave: mergedAchievements.metrics.best_wave || 0,
+      totalKills: mergedAchievements.metrics.total_kills || 0,
+      bossesSlain: Math.max(
+        mergedAchievements.metrics.bosses_slain || 0,
+        mergedDungeon.bossesDefeated.length
+      ),
+      bestSurvivalSeconds: mergedAchievements.metrics.best_survival_seconds || 0,
+      fusionsForged: mergedAchievements.metrics.fusions_forged || 0,
+      totalChests: mergedAchievements.metrics.total_chests || 0,
+      deathWavesSurvived: mergedAchievements.metrics.death_waves_survived || 0,
+      achievementsUnlocked: mergedAchievements.unlockedIds.length,
+      dungeonClears: mergedDungeon.expeditionsCompleted || 0,
+    });
+
+    const localUidPrefs = readStoredUserPreferences(uid);
+    const [syncedProg, syncedPrefs] = await Promise.all([
+      syncMyRaceProgression(user, derivedProgMetrics),
+      syncMyUserPreferences(user, localUidPrefs, {
+        bestWave: derivedProgMetrics.bestWave,
+        totalKills: derivedProgMetrics.totalKills,
+        achievementsUnlocked: mergedAchievements.unlockedIds.length,
+      }).catch(() => localUidPrefs),
+      syncUserProgress(user, {
+        bestWave: derivedProgMetrics.bestWave,
+        totalKills: derivedProgMetrics.totalKills,
+        achievementsUnlocked: mergedAchievements.unlockedIds.length,
+      }).catch(() => undefined),
+    ]);
+
+    await flushPendingRankingRuns(user).catch(() => undefined);
+
+    const isAdmin = adminStatus.authorized;
+    const achIds = mergedAchievements.unlockedIds;
+    const finalMetrics =
+      syncedProg?.metrics ||
+      mergeProgressionMetricsSafe(remoteProgMetrics || { ...EMPTY_RACE_PROGRESS }, derivedProgMetrics);
+
     return {
       adminStatus,
-      progression: null,
-      achievements: mergeAchievementsStates(localAchievements, null),
-      dungeonSave: mergeDungeonSaves(localDungeonSave, null),
+      progression: syncedProg || {
+        authenticated: true,
+        eligible: true,
+        isAdmin,
+        metrics: finalMetrics,
+        unlockedRaces: getUnlockedRaceIds(finalMetrics, isAdmin, achIds),
+        unlockedClasses: getUnlockedClassIds(finalMetrics, isAdmin, achIds),
+      },
+      achievements: mergedAchievements,
+      dungeonSave: mergedDungeon || createEmptyDungeonSave(),
+      preferences: syncedPrefs,
     };
-  }
-
-  const userRef = doc(db, 'users', user.uid);
-  const progRef = doc(db, 'progression', user.uid);
-  const achRef = doc(db, 'userAchievements', user.uid);
-  const dungeonRef = doc(db, 'userDungeonSaves', user.uid);
-
-  const [userSnap, progSnap, achSnap, dungeonSnap] = await Promise.all([
-    getDocResilient(userRef).catch(() => null),
-    getDocResilient(progRef).catch(() => null),
-    getDocResilient(achRef).catch(() => null),
-    getDocResilient(dungeonRef).catch(() => null),
-  ]);
-
-  const remoteProgMetrics = progSnap?.exists()
-    ? clampProgressionToFirestoreBounds(progSnap.data() as Partial<RaceProgressSnapshot>)
-    : null;
-  const remoteAchievements = achSnap?.exists() ? parseUserAchievementsDoc(achSnap.data()) : null;
-  const remoteDungeon = dungeonSnap?.exists() ? parseUserDungeonSaveDoc(dungeonSnap.data()) : null;
-
-  const mergedAchievements = mergeAchievementsStates(
-    localAchievements,
-    remoteAchievements,
-    remoteProgMetrics
-  );
-  const mergedDungeon = mergeDungeonSaves(localDungeonSave, remoteDungeon);
-
-  const derivedProgMetrics = clampProgressionToFirestoreBounds({
-    bestWave: mergedAchievements.metrics.best_wave || 0,
-    totalKills: mergedAchievements.metrics.total_kills || 0,
-    bossesSlain: Math.max(
-      mergedAchievements.metrics.bosses_slain || 0,
-      mergedDungeon.bossesDefeated.length
-    ),
-    bestSurvivalSeconds: mergedAchievements.metrics.best_survival_seconds || 0,
-    fusionsForged: mergedAchievements.metrics.fusions_forged || 0,
-    totalChests: mergedAchievements.metrics.total_chests || 0,
-    deathWavesSurvived: mergedAchievements.metrics.death_waves_survived || 0,
-    achievementsUnlocked: mergedAchievements.unlockedIds.length,
-    dungeonClears: mergedDungeon.expeditionsCompleted || 0,
+  })().finally(() => {
+    if (hydrateInFlightByUid.get(user.uid) === task) {
+      hydrateInFlightByUid.delete(user.uid);
+    }
   });
 
-  const mergedProgMetrics = mergeProgressionMetricsSafe(
-    remoteProgMetrics || { ...EMPTY_RACE_PROGRESS },
-    derivedProgMetrics
-  );
-
-  // Push back any newer local/merged state AND always register new user docs if missing
-  const cloudWrites: Promise<unknown>[] = [];
-
-  if (userSnap) {
-    const targetBestWave = Math.max(0, Math.min(10000, Math.floor(mergedProgMetrics.bestWave)));
-    const targetTotalKills = Math.max(0, Math.min(100000000, Math.floor(mergedProgMetrics.totalKills)));
-    const targetAchCount = Math.max(0, Math.min(100, mergedAchievements.unlockedIds.length));
-    if (!userSnap.exists()) {
-      cloudWrites.push(
-        setDoc(userRef, {
-          uid: user.uid,
-          bestWave: targetBestWave,
-          totalKills: targetTotalKills,
-          achievementsUnlocked: targetAchCount,
-          updatedAt: serverTimestamp(),
-        }).catch(() => undefined)
-      );
-    } else {
-      const prevU = userSnap.data();
-      if (
-        targetBestWave > Number(prevU.bestWave || 0) ||
-        targetTotalKills > Number(prevU.totalKills || 0) ||
-        targetAchCount > Number(prevU.achievementsUnlocked || 0)
-      ) {
-        cloudWrites.push(
-          updateDoc(userRef, {
-            bestWave: Math.max(Number(prevU.bestWave || 0), targetBestWave),
-            totalKills: Math.max(Number(prevU.totalKills || 0), targetTotalKills),
-            achievementsUnlocked: Math.max(Number(prevU.achievementsUnlocked || 0), targetAchCount),
-            updatedAt: serverTimestamp(),
-          }).catch(() => undefined)
-        );
-      }
-    }
-  }
-
-  if (achSnap && (!achSnap.exists() || hasAchievementsDirtyDiff(mergedAchievements, remoteAchievements))) {
-    const achPayload = sanitizeUserAchievementsPayload(user.uid, mergedAchievements);
-    cloudWrites.push(
-      achSnap.exists()
-        ? updateDoc(achRef, {
-            metrics: achPayload.metrics,
-            unlockedIds: achPayload.unlockedIds,
-            updatedAt: serverTimestamp(),
-          }).catch(() => undefined)
-        : setDoc(achRef, {
-            ...achPayload,
-            updatedAt: serverTimestamp(),
-          }).catch(() => undefined)
-    );
-  }
-
-  if (dungeonSnap && hasDungeonDirtyDiff(mergedDungeon, remoteDungeon)) {
-    const dungeonPayload = sanitizeUserDungeonSavePayload(user.uid, mergedDungeon);
-    if (dungeonSnap.exists()) {
-      const { uid: _omitUid, version: _omitVer, ...updatable } = dungeonPayload;
-      cloudWrites.push(
-        updateDoc(dungeonRef, {
-          ...updatable,
-          updatedAt: serverTimestamp(),
-        }).catch(() => undefined)
-      );
-    } else {
-      cloudWrites.push(
-        setDoc(dungeonRef, {
-          ...dungeonPayload,
-          updatedAt: serverTimestamp(),
-        }).catch(() => undefined)
-      );
-    }
-  }
-
-  const progDirty =
-    progSnap !== null &&
-    (!progSnap.exists() ||
-      !remoteProgMetrics ||
-      (Object.keys(mergedProgMetrics) as Array<keyof RaceProgressSnapshot>).some(
-        (k) => mergedProgMetrics[k] > remoteProgMetrics[k]
-      ));
-  if (progDirty) {
-    cloudWrites.push(
-      progSnap?.exists()
-        ? updateDoc(progRef, {
-            ...mergedProgMetrics,
-            updatedAt: serverTimestamp(),
-          }).catch(() => undefined)
-        : setDoc(progRef, {
-            uid: user.uid,
-            ...mergedProgMetrics,
-            updatedAt: serverTimestamp(),
-          }).catch(() => undefined)
-    );
-  }
-
-  if (cloudWrites.length > 0) {
-    await Promise.all(cloudWrites);
-  }
-
-  await flushPendingRankingRuns(user).catch(() => undefined);
-
-  const isAdmin = adminStatus.authorized;
-  const achIds = mergedAchievements.unlockedIds;
-  return {
-    adminStatus,
-    progression: {
-      authenticated: true,
-      eligible: true,
-      isAdmin,
-      metrics: mergedProgMetrics,
-      unlockedRaces: getUnlockedRaceIds(mergedProgMetrics, isAdmin, achIds),
-      unlockedClasses: getUnlockedClassIds(mergedProgMetrics, isAdmin, achIds),
-    },
-    achievements: mergedAchievements,
-    dungeonSave: mergedDungeon || createEmptyDungeonSave(),
-  };
+  hydrateInFlightByUid.set(user.uid, task);
+  return task;
 }
 

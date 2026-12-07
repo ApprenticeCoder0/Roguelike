@@ -20,6 +20,7 @@ import {
   GrimoireFolio,
   GrimoireTabNav,
   PixelCornerBrackets,
+  PixelGrimoireIcon,
   PixelLockIcon,
   PixelSoulVesselIcon,
   PixelSpellGlyph,
@@ -37,6 +38,7 @@ interface CharacterSelectModalProps {
   unlockedRaces?: SubjectId[];
   unlockedClasses?: ClassId[];
   unlockedAchievementIds?: readonly string[];
+  onOpenClassGuide?: (classId: ClassId) => void;
   onConfirm: (subjectId: SubjectId, classId: ClassId) => void;
   onClose: () => void;
 }
@@ -49,6 +51,7 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
   unlockedRaces = [...STARTER_RACE_IDS],
   unlockedClasses = [...STARTER_CLASS_IDS],
   unlockedAchievementIds = [],
+  onOpenClassGuide,
   onConfirm,
   onClose,
 }) => {
@@ -173,7 +176,7 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
                 </span>
               ) : unlockedViaAdminOverride ? (
                 <span className="px-1.5 py-0.5 bg-[#1a2e20] border border-[#7ac78f] font-pixel-ui text-[9px] text-[#7ac78f] shrink-0">
-                  Admin
+                  {c.isAdminExclusive ? 'Admin · Sem Ranking' : 'Admin'}
                 </span>
               ) : evalStatus?.category === 'progression' ? (
                 <span className="px-1.5 py-0.5 bg-[#1a2e20] border border-[#7ac78f] font-pixel-ui text-[9px] text-[#7ac78f] shrink-0">
@@ -235,13 +238,13 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
                 {evalStatus.criteria.map((cr) => (
                   <div
                     key={cr.metric}
-                    className="flex items-center justify-between gap-2 font-pixel text-sm leading-tight"
+                    className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 font-pixel text-sm leading-tight"
                   >
-                    <span className={cr.completed ? 'text-[#7ac78f]' : 'text-[#c4b59e]'}>
+                    <span className={`${cr.completed ? 'text-[#7ac78f]' : 'text-[#c4b59e]'} min-w-0 break-words`}>
                       {cr.completed ? '✓ ' : '• '}
                       {cr.labelPt}
                     </span>
-                    <span className="text-[#9e8f7a] tabular-nums shrink-0">
+                    <span className="text-[#9e8f7a] tabular-nums shrink-0 ml-auto">
                       {Math.min(cr.current, cr.target).toLocaleString('pt-BR')}/
                       {cr.target.toLocaleString('pt-BR')}
                     </span>
@@ -250,14 +253,14 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
                 {evalStatus.achievementCriteria.map((ac) => (
                   <div
                     key={ac.achievementId}
-                    className="flex items-center justify-between gap-2 font-pixel text-sm leading-tight"
+                    className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 font-pixel text-sm leading-tight"
                   >
-                    <span className={ac.completed ? 'text-[#7ac78f]' : 'text-[#f3d078]'}>
+                    <span className={`${ac.completed ? 'text-[#7ac78f]' : 'text-[#f3d078]'} min-w-0 break-words`}>
                       {ac.completed ? '✓ ' : '★ '}
                       Conquista: {ac.namePt}
                     </span>
                     <span
-                      className={`tabular-nums shrink-0 ${
+                      className={`tabular-nums shrink-0 ml-auto ${
                         ac.completed ? 'text-[#7ac78f]' : 'text-[#fca5a5]'
                       }`}
                     >
@@ -375,13 +378,13 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
                 {evalStatus.criteria.map((c) => (
                   <div
                     key={c.metric}
-                    className="flex items-center justify-between gap-2 font-pixel text-sm leading-tight"
+                    className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 font-pixel text-sm leading-tight"
                   >
-                    <span className={c.completed ? 'text-[#7ac78f]' : 'text-[#c4b59e]'}>
+                    <span className={`${c.completed ? 'text-[#7ac78f]' : 'text-[#c4b59e]'} min-w-0 break-words`}>
                       {c.completed ? '✓ ' : '• '}
                       {c.labelPt}
                     </span>
-                    <span className="text-[#9e8f7a] tabular-nums shrink-0">
+                    <span className="text-[#9e8f7a] tabular-nums shrink-0 ml-auto">
                       {Math.min(c.current, c.target).toLocaleString('pt-BR')}/{c.target.toLocaleString('pt-BR')}
                     </span>
                   </div>
@@ -389,14 +392,14 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
                 {evalStatus.achievementCriteria.map((ac) => (
                   <div
                     key={ac.achievementId}
-                    className="flex items-center justify-between gap-2 font-pixel text-sm leading-tight"
+                    className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 font-pixel text-sm leading-tight"
                   >
-                    <span className={ac.completed ? 'text-[#7ac78f]' : 'text-[#f3d078]'}>
+                    <span className={`${ac.completed ? 'text-[#7ac78f]' : 'text-[#f3d078]'} min-w-0 break-words`}>
                       {ac.completed ? '✓ ' : '★ '}
                       Conquista: {ac.namePt}
                     </span>
                     <span
-                      className={`tabular-nums shrink-0 ${
+                      className={`tabular-nums shrink-0 ml-auto ${
                         ac.completed ? 'text-[#7ac78f]' : 'text-[#fca5a5]'
                       }`}
                     >
@@ -530,11 +533,11 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
         </div>
 
         {/* Right Architectural Pact Shrine */}
-        <aside className="vessel-shrine p-3.5 sm:p-5 flex flex-col justify-between gap-3 shrink-0 lg:overflow-y-auto lg:overscroll-contain">
+        <aside className="vessel-shrine p-3.5 sm:p-5 flex flex-col justify-between gap-3 shrink-0 lg:overflow-y-auto lg:overscroll-contain min-w-0 max-w-full">
           <PixelCornerBrackets tone="gold" />
 
-          <div>
-            <div className="flex items-center justify-between border-b-2 border-[#33271e] pb-2 mb-3 gap-2">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center justify-between border-b-2 border-[#33271e] pb-2 mb-3 gap-1.5">
               <span className="font-pixel-ui text-xs font-bold text-[#c7b8a0]">Pacto Selecionado</span>
               <span
                 className={`font-pixel-ui text-xs font-semibold flex items-center gap-1.5 shrink-0 ${
@@ -560,7 +563,7 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
             </div>
 
             {/* Arched Sanctum Pedestal + Class/Subject Identity */}
-            <div className="flex items-center gap-3.5 mb-3.5">
+            <div className="flex items-center gap-3.5 mb-3.5 min-w-0">
               <div className="relative w-16 h-16 sm:w-20 sm:h-20 sanctum-alcove flex items-center justify-center shrink-0">
                 <PixelCharacterPortrait
                   subject={selectedSubject}
@@ -574,7 +577,7 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
                 />
               </div>
 
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <div className="font-pixel-ui text-sm sm:text-base font-bold text-[#f3d078] leading-snug break-words">
                   {chosenClass.namePt}
                 </div>
@@ -633,8 +636,8 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
             {/* Direct Hairline Trait Ledger */}
             <div className="space-y-2.5">
               <div className="pb-2 border-b border-[#241b15]">
-                <div className="font-pixel-ui text-[11px] font-bold text-[#d98a4e] mb-0.5 flex items-center justify-between gap-2">
-                  <span className="truncate">
+                <div className="font-pixel-ui text-[11px] font-bold text-[#d98a4e] mb-0.5 flex flex-wrap items-center justify-between gap-1.5">
+                  <span className="min-w-0 break-words">
                     Habilidade Ativa [Espaço] · {chosenClass.activeSkill?.namePt}
                   </span>
                   {chosenClassEval?.category !== 'starter' && !isClassLocked && (
@@ -673,6 +676,25 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
                   </p>
                 )}
               </div>
+
+              {onOpenClassGuide && (
+                <button
+                  type="button"
+                  data-testid="open-class-guide-btn"
+                  onClick={() => {
+                    triggerUiTick('tab');
+                    onOpenClassGuide(selectedClass);
+                  }}
+                  className="w-full py-2 px-3 bg-[#140e0b] border border-[#4d3b2d] hover:border-[#f3d078] hover:bg-[#1f1611] font-pixel-ui text-[11px] font-bold text-[#f3d078] flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                >
+                  <PixelGrimoireIcon className="w-4 h-4 shrink-0" />
+                  <span>
+                    {isAdminAuthorizedForGod
+                      ? 'Guia de Habilidades & Meta'
+                      : 'Guia de Habilidades & Ativas'}
+                  </span>
+                </button>
+              )}
             </div>
           </div>
 

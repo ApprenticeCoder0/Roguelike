@@ -54,6 +54,7 @@ export class DungeonSimulation {
   public state: DungeonRunSnapshot;
   private nextEntityId = 100;
   private bannerTimer = 0;
+  private companionTimers: Map<string, number> = new Map();
 
   constructor(params: {
     runId: string;
@@ -539,7 +540,109 @@ export class DungeonSimulation {
         } else if (p.inputAttack && p.attackCooldown <= 0 && this.state.enemies.length > 0) {
           this.performBasicAttack(p);
         }
+
+        // Autonomous companion strike for summon & temporal archetypes in active combat
+        if (
+          (p.archetypeId === 'summoner' ||
+            p.archetypeId === 'lich' ||
+            p.archetypeId === 'elementalist' ||
+            p.archetypeId === 'artificer' ||
+            p.archetypeId === 'chronomancer') &&
+          this.state.enemies.length > 0
+        ) {
+          const prevTimer = this.companionTimers.get(p.id) ?? 0.6;
+          const nextTimer = prevTimer - dt;
+          if (nextTimer <= 0) {
+            const baseInterval =
+              p.archetypeId === 'summoner'
+                ? 0.72
+                : p.archetypeId === 'artificer'
+                ? 0.78
+                : p.archetypeId === 'elementalist'
+                ? 0.85
+                : 0.95;
+            const interval = Math.max(
+              0.38,
+              (baseInterval * (1 - p.stats.cooldownReduction * 0.6)) / Math.max(0.8, p.stats.attackSpeed * 0.5 + 0.5)
+            );
+            this.companionTimers.set(p.id, interval);
+            this.performSummonCompanionStrike(p);
+          } else {
+            this.companionTimers.set(p.id, nextTimer);
+          }
+        }
       }
+    }
+  }
+
+  private performSummonCompanionStrike(p: DungeonPlayerState): void {
+    let nearest = this.state.enemies[0];
+    let bestD = Infinity;
+    for (const e of this.state.enemies) {
+      if (e.hp <= 0) continue;
+      const d = Math.hypot(e.x - p.x, e.y - p.y);
+      if (d < bestD) {
+        bestD = d;
+        nearest = e;
+      }
+    }
+    if (!nearest || bestD > 560) return;
+
+    const isCrit = Math.random() < p.stats.critChance * 0.65;
+    const baseRatio =
+      p.archetypeId === 'elementalist'
+        ? 0.92
+        : p.archetypeId === 'summoner'
+        ? 0.82
+        : p.archetypeId === 'artificer'
+        ? 0.84
+        : 0.78;
+    const evoMult = p.evolutionId ? 1.25 : 1.0;
+    const dmg = Math.round(p.stats.attackPower * baseRatio * evoMult * (isCrit ? p.stats.critMultiplier : 1.0));
+    const count = p.archetypeId === 'summoner' || p.evolutionId ? 2 : 1;
+    const baseAngle = Math.atan2(nearest.y - p.y, nearest.x - p.x);
+
+    for (let i = 0; i < count; i++) {
+      const offsetAngle = (i - (count - 1) / 2) * 0.24;
+      const ang = baseAngle + offsetAngle;
+      const orbitOffsetAngle = p.facingAngle + Math.PI * 0.5 + i * Math.PI;
+      const sx = p.x + Math.cos(orbitOffsetAngle) * 24;
+      const sy = p.y + Math.sin(orbitOffsetAngle) * 24;
+      const speed = p.archetypeId === 'artificer' ? 520 : 450;
+      const color =
+        p.archetypeId === 'lich'
+          ? '#34d399'
+          : p.archetypeId === 'elementalist'
+          ? '#f97316'
+          : p.archetypeId === 'artificer'
+          ? '#fbbf24'
+          : p.archetypeId === 'chronomancer'
+          ? '#67e8f9'
+          : '#c084fc';
+
+      this.state.projectiles.push({
+        id: this.allocId(),
+        ownerId: p.id,
+        fromEnemy: false,
+        x: sx,
+        y: sy,
+        vx: Math.cos(ang) * speed,
+        vy: Math.sin(ang) * speed,
+        radius: 7,
+        damage: dmg,
+        pierce: p.archetypeId === 'artificer' || p.archetypeId === 'chronomancer' ? 2 : 1,
+        hitEnemyIds: [],
+        life: 1.05,
+        color,
+        kind: p.archetypeId === 'summoner' || p.archetypeId === 'elementalist' ? 'holy' : 'bolt',
+        tags:
+          p.archetypeId === 'lich' || p.archetypeId === 'chronomancer'
+            ? ['frost', 'duration']
+            : p.archetypeId === 'elementalist'
+            ? ['fire', 'explosion']
+            : ['rapid', 'multishot'],
+        isCrit,
+      });
     }
   }
 
@@ -661,6 +764,49 @@ export class DungeonSimulation {
         }
       }
       this.spawnFriendlyHazard('frost_nova_ring', p.x, p.y, areaR, 0.35, 0, skillDef.color, p.id);
+      this.pushFloatText(p.x, p.y - 24, skillDef.namePt.toUpperCase(), skillDef.color);
+      return true;
+    }
+
+    if (
+      p.archetypeId === 'summoner' ||
+      p.archetypeId === 'lich' ||
+      p.archetypeId === 'elementalist' ||
+      p.archetypeId === 'artificer' ||
+      p.archetypeId === 'chronomancer'
+    ) {
+      const boltCount = p.evolutionId ? 10 : 8;
+      for (let i = 0; i < boltCount; i++) {
+        const ang = (i / boltCount) * Math.PI * 2;
+        this.state.projectiles.push({
+          id: this.allocId(),
+          ownerId: p.id,
+          fromEnemy: false,
+          x: p.x,
+          y: p.y,
+          vx: Math.cos(ang) * 480,
+          vy: Math.sin(ang) * 480,
+          radius: 9,
+          damage: power * 0.72,
+          pierce: 2,
+          hitEnemyIds: [],
+          life: 0.95,
+          color: skillDef.color,
+          kind: 'holy',
+          tags:
+            p.archetypeId === 'lich' || p.archetypeId === 'chronomancer'
+              ? ['frost', 'duration', 'explosion']
+              : ['fire', 'multishot', 'explosion'],
+          isCrit: true,
+        });
+      }
+      if (p.archetypeId === 'lich' || p.archetypeId === 'elementalist') {
+        this.applyHeal(p, Math.round(p.stats.maxHp * 0.14 * p.stats.healPower));
+      } else {
+        p.stats.shield = Math.min(p.stats.maxShield + 40, p.stats.shield + 40);
+      }
+      this.companionTimers.set(p.id, 0.1);
+      this.spawnFriendlyHazard('frost_nova_ring', p.x, p.y, areaR, 0.4, 0, skillDef.color, p.id);
       this.pushFloatText(p.x, p.y - 24, skillDef.namePt.toUpperCase(), skillDef.color);
       return true;
     }

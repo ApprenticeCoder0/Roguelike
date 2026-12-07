@@ -72,7 +72,7 @@ export const ENEMY_ANIM_CONFIG: Record<string, EnemyAnimationData> = {
   scarlet_seraph: { walkFrames: 5, deathFrames: 5, frameDuration: 0.13 },
   abyssal_leviathan: { walkFrames: 5, deathFrames: 5, frameDuration: 0.15 },
   entropy_weaver: { walkFrames: 5, deathFrames: 5, frameDuration: 0.13 },
-  eclipse_sovereign: { walkFrames: 5, deathFrames: 5, frameDuration: 0.13 },
+  eclipse_sovereign: { walkFrames: 10, deathFrames: 5, frameDuration: 0.085 },
   // 6 Exclusive Dungeon Sprites (5-frame 48x48)
   ossuary_sentinel: { walkFrames: 5, deathFrames: 5, frameDuration: 0.16 },
   malakor_buried_king: { walkFrames: 5, deathFrames: 5, frameDuration: 0.15 },
@@ -272,7 +272,7 @@ const ENEMY_PALETTES: Record<string, { palette: Record<string, string>; pixelSca
   ember_wyrm: { palette: { H: '#f3d078', S: '#b45309', D: '#450a0a', M: '#7f1d1d', L: '#dc2626', F: '#fb923c', W: '#fff5e4' }, pixelScale: 7.0, glow: 'rgba(249, 115, 22, 0.35)', hpColor: '#ef4444' },
 };
 
-const MIRROR_BOSS_AURA: Record<MirrorBossKey, { glow: string; hpColor: string }> = {
+export const MIRROR_BOSS_AURA: Record<MirrorBossKey, { glow: string; hpColor: string }> = {
   wraith: { glow: 'rgba(71, 201, 138, 0.28)', hpColor: '#47c98a' },
   seraph: { glow: 'rgba(217, 167, 74, 0.28)', hpColor: '#d9a74a' },
   pontiff: { glow: 'rgba(92, 225, 242, 0.28)', hpColor: '#5ce1f2' },
@@ -288,7 +288,7 @@ const MIRROR_BOSS_AURA: Record<MirrorBossKey, { glow: string; hpColor: string }>
   scarlet_seraph: { glow: 'rgba(225, 29, 72, 0.34)', hpColor: '#e11d48' },
   abyssal_leviathan: { glow: 'rgba(6, 182, 212, 0.34)', hpColor: '#06b6d4' },
   entropy_weaver: { glow: 'rgba(244, 63, 94, 0.34)', hpColor: '#f43f5e' },
-  eclipse_sovereign: { glow: 'rgba(250, 204, 21, 0.38)', hpColor: '#facc15' },
+  eclipse_sovereign: { glow: 'rgba(255, 42, 122, 0.38)', hpColor: '#ff387d' },
 };
 
 const DUNGEON_SPRITE_AURA: Record<DungeonSpriteKey, { glow: string | null; hpColor: string }> = {

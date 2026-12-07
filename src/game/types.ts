@@ -518,7 +518,7 @@ export interface EnemyProjectile {
   life: number;
   maxLife?: number;
   speed?: number;
-  kind?: 'spore' | 'artillery' | 'lightning' | 'cursed' | 'ember' | 'void' | 'scythe' | 'frost' | 'blood' | 'cosmic' | 'solar' | 'clock';
+  kind?: 'spore' | 'artillery' | 'lightning' | 'cursed' | 'ember' | 'void' | 'scythe' | 'frost' | 'blood' | 'cosmic' | 'solar' | 'clock' | 'crescent';
   behavior?: EnemyProjectileBehavior;
   color?: string;
   coreColor?: string;
@@ -591,6 +591,7 @@ export type SummonKind =
   | 'stone_spirit_elite'
   | 'stone_spirit_king'
   | 'god_of_spirits'
+  | 'wisp_familiar'
   | 'skeleton_warrior'
   | 'skeleton_archer'
   | 'bone_knight'

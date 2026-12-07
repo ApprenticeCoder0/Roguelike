@@ -1,14 +1,18 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { RefreshCw, ShieldCheck, Skull, Sword, Trophy } from 'lucide-react';
+import { Check, Pencil, RefreshCw, ShieldCheck, Skull, Sword, Trophy, X } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import {
   fetchGlobalLeaderboard,
+  fetchMyPlayerName,
   fetchPlayerMatchDetails,
   flushPendingRankingRuns,
+  updateMyPlayerName,
+  type PlayerDisplayNameProfile,
   type PublicPlayerMatchProfileDto,
   type RankingEntryDto,
   type RankingSortField,
 } from '../firebase';
+import { validatePlayerDisplayNameInput } from '../game/firestoreHelpers';
 import { MatchDetailModal } from './MatchDetailModal';
 import {
   GrimoireFolio,
@@ -22,6 +26,8 @@ import {
 
 interface LeaderboardModalProps {
   authUser: User | null;
+  initialPlayerName?: PlayerDisplayNameProfile | null;
+  onPlayerNameUpdated?: (profile: PlayerDisplayNameProfile) => void;
   onSignIn: () => void;
   onClose: () => void;
 }
@@ -35,6 +41,8 @@ function formatCompactNumber(value: number): string {
 
 export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
   authUser,
+  initialPlayerName = null,
+  onPlayerNameUpdated,
   onSignIn,
   onClose,
 }) => {
@@ -52,17 +60,80 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
   const [loadingTag, setLoadingTag] = useState<string | null>(null);
   const [detailNotice, setDetailNotice] = useState<string | null>(null);
 
+  const [playerNameProfile, setPlayerNameProfile] = useState<PlayerDisplayNameProfile | null>(
+    initialPlayerName
+  );
+  const [editingName, setEditingName] = useState<boolean>(false);
+  const [draftName, setDraftName] = useState<string>(initialPlayerName?.displayName || '');
+  const [savingName, setSavingName] = useState<boolean>(false);
+  const [nameFeedback, setNameFeedback] = useState<{ text: string; ok: boolean } | null>(null);
+
+  const isRegistered = Boolean(authUser && !authUser.isAnonymous && authUser.emailVerified);
+
   const loadBoard = useCallback(async () => {
     setLoading(true);
     if (authUser && !authUser.isAnonymous && authUser.emailVerified) {
       await flushPendingRankingRuns(authUser).catch(() => undefined);
     }
-    const data = await fetchGlobalLeaderboard(authUser, sortBy);
+    const [data, fetchedName] = await Promise.all([
+      fetchGlobalLeaderboard(authUser, sortBy),
+      authUser && !authUser.isAnonymous && authUser.emailVerified
+        ? fetchMyPlayerName(authUser).catch(() => null)
+        : Promise.resolve(null),
+    ]);
     setEntries(data.entries);
     setTotalPlayers(data.totalPlayers);
     setMe(data.me);
+    if (fetchedName) {
+      setPlayerNameProfile(fetchedName);
+      onPlayerNameUpdated?.(fetchedName);
+    }
     setLoading(false);
-  }, [authUser, sortBy]);
+  }, [authUser, onPlayerNameUpdated, sortBy]);
+
+  const handleStartEditName = () => {
+    triggerUiTick('select');
+    const currentDisplay =
+      playerNameProfile?.displayName || me?.entry?.displayName || 'Sobrevivente';
+    setDraftName(currentDisplay);
+    setNameFeedback(null);
+    setEditingName(true);
+  };
+
+  const handleSaveName = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!authUser || savingName) return;
+    const localCheck = validatePlayerDisplayNameInput(draftName);
+    if (!localCheck.ok) {
+      setNameFeedback({ text: localCheck.reason || 'Nome de Jogador inválido.', ok: false });
+      return;
+    }
+    setSavingName(true);
+    setNameFeedback(null);
+    const res = await updateMyPlayerName(authUser, localCheck.normalized);
+    setSavingName(false);
+    if (!res.ok || !res.displayName) {
+      setNameFeedback({
+        text: res.reason || 'Não foi possível salvar o Nome de Jogador.',
+        ok: false,
+      });
+      return;
+    }
+    const updatedProfile: PlayerDisplayNameProfile = {
+      displayName: res.displayName,
+      tag: res.tag || playerNameProfile?.tag || me?.entry?.tag || '#0000',
+      isCustom: true,
+    };
+    triggerUiTick('toggle');
+    setPlayerNameProfile(updatedProfile);
+    onPlayerNameUpdated?.(updatedProfile);
+    setEditingName(false);
+    setNameFeedback({
+      text: `Nome atualizado para "${updatedProfile.displayName} ${updatedProfile.tag}"!`,
+      ok: true,
+    });
+    void loadBoard();
+  };
 
   const handleOpenMatchDetails = useCallback(
     async (row: RankingEntryDto) => {
@@ -86,13 +157,22 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code === 'Escape' && !selectedProfile) onClose();
+      if (e.code === 'Escape' && !selectedProfile) {
+        if (editingName) {
+          setEditingName(false);
+          setNameFeedback(null);
+        } else {
+          onClose();
+        }
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose, selectedProfile]);
+  }, [editingName, onClose, selectedProfile]);
 
-  const isRegistered = Boolean(authUser && !authUser.isAnonymous && authUser.emailVerified);
+  const shownDisplayName =
+    playerNameProfile?.displayName || me?.entry?.displayName || 'Sobrevivente';
+  const shownTag = me?.entry?.tag || playerNameProfile?.tag || '';
 
   return (
     <>
@@ -118,43 +198,141 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
         closeLabel="Fechar Ranking Global"
         maxWidthClass="max-w-4xl"
       >
-        {/* Account Eligibility & Personal Rank Banner */}
-        <div className="instrument-bar p-3 mb-3 border-l-4 border-l-[#c89d54] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shrink-0">
+        {/* Account Eligibility, Custom Display Name & Personal Rank Banner */}
+        <div className="instrument-bar p-3 mb-3 border-l-4 border-l-[#c89d54] flex flex-col gap-2.5 shrink-0">
           {isRegistered ? (
-            me?.entry ? (
+            <>
               <div className="flex flex-wrap items-center justify-between gap-2 w-full">
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                  <span className="font-pixel-ui text-xs font-bold text-[#7ac78f] flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4" />
-                    <span>Sua Posição: #{me.rank}</span>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 min-w-0">
+                  {me?.entry ? (
+                    <span className="font-pixel-ui text-xs font-bold text-[#7ac78f] flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 shrink-0" />
+                      <span>Sua Posição: #{me.rank}</span>
+                    </span>
+                  ) : (
+                    <span className="font-pixel-ui text-xs font-bold text-[#7ac78f] flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 shrink-0" />
+                      <span>Conta Verificada</span>
+                    </span>
+                  )}
+
+                  <span className="font-pixel text-lg text-[#f3d078] break-words">
+                    Nome: <strong>{shownDisplayName}</strong>{' '}
+                    {shownTag && <span className="text-[#9e8f7a]">{shownTag}</span>}
                   </span>
-                  <span className="font-pixel text-lg text-[#f3d078]">
-                    {me.entry.displayName} <span className="text-[#9e8f7a]">{me.entry.tag}</span>
-                  </span>
-                  <span className="font-pixel text-base text-[#e8dcc8] tabular-nums">
-                    Abates: <strong>{formatCompactNumber(me.entry.monstersSlain)}</strong> · Dano:{' '}
-                    <strong>{formatCompactNumber(me.entry.totalDamageDealt)}</strong> · Melhor Onda:{' '}
-                    <strong>{me.entry.bestWave}</strong> ({me.entry.matchesCount} partidas)
-                  </span>
+
+                  {authUser?.email && (
+                    <span className="font-pixel text-base text-[#9e8f7a] break-all sm:break-normal max-w-full">
+                      Gmail: {authUser.email}
+                    </span>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => me.entry && void handleOpenMatchDetails(me.entry)}
-                  className="px-2.5 py-1 pixel-btn-stone border-[#7ac78f] font-pixel-ui text-[10px] text-[#7ac78f] cursor-pointer shrink-0"
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {!editingName && (
+                    <button
+                      type="button"
+                      data-testid="edit-player-name-btn"
+                      onClick={handleStartEditName}
+                      className="px-2.5 py-1 pixel-btn-stone border-[#c89d54] font-pixel-ui text-[10px] text-[#f3d078] flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Pencil className="w-3 h-3" />
+                      <span>Alterar Nome</span>
+                    </button>
+                  )}
+                  {me?.entry && (
+                    <button
+                      type="button"
+                      onClick={() => me.entry && void handleOpenMatchDetails(me.entry)}
+                      className="px-2.5 py-1 pixel-btn-stone border-[#7ac78f] font-pixel-ui text-[10px] text-[#7ac78f] cursor-pointer"
+                    >
+                      Minha Build ▸
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {me?.entry ? (
+                <div className="font-pixel text-base text-[#e8dcc8] tabular-nums">
+                  Abates: <strong>{formatCompactNumber(me.entry.monstersSlain)}</strong> · Dano:{' '}
+                  <strong>{formatCompactNumber(me.entry.totalDamageDealt)}</strong> · Melhor Onda:{' '}
+                  <strong>{me.entry.bestWave}</strong> ({me.entry.matchesCount} partidas)
+                </div>
+              ) : (
+                <div className="font-pixel text-base text-[#c4b59e]">
+                  Defina seu Nome de Jogador público acima e conclua uma partida no Modo Infinito ou Masmorra Solo para entrar no ranking.
+                </div>
+              )}
+
+              {editingName && (
+                <form
+                  onSubmit={(e) => void handleSaveName(e)}
+                  className="bg-[#0e0a07] border-2 border-[#4d3b2d] p-2.5 flex flex-col sm:flex-row sm:items-center gap-2"
                 >
-                  Minha Build ▸
-                </button>
-              </div>
-            ) : (
-              <div className="font-pixel text-lg text-[#e8dcc8]">
-                Conta verificada pronta! Conclua uma partida no Modo Infinito ou Masmorra Solo para gravar seu registro.
-              </div>
-            )
+                  <div className="flex-1 min-w-0">
+                    <label
+                      htmlFor="player-display-name-input"
+                      className="block font-pixel-ui text-[9px] text-[#c89d54] uppercase mb-1"
+                    >
+                      Nome de Jogador Público (2–18 caracteres · sem @ · tag {shownTag} mantida)
+                    </label>
+                    <input
+                      id="player-display-name-input"
+                      data-testid="player-name-input"
+                      type="text"
+                      value={draftName}
+                      onChange={(e) => setDraftName(e.target.value)}
+                      maxLength={18}
+                      autoFocus
+                      placeholder="Ex: Arquimago_Kael"
+                      className="w-full px-2.5 py-1.5 bg-[#17120e] border-2 border-[#8c6626] focus:border-[#f3d078] outline-none font-pixel text-lg text-[#fff5e4]"
+                    />
+                  </div>
+                  <div className="flex items-center gap-1.5 sm:self-end shrink-0">
+                    <button
+                      type="submit"
+                      data-testid="save-player-name-btn"
+                      disabled={savingName}
+                      className="px-3 py-1.5 seal-btn-crimson font-pixel-ui text-[10px] font-bold text-[#f3d078] flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>{savingName ? 'Salvando...' : 'Salvar'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingName}
+                      onClick={() => {
+                        triggerUiTick('select');
+                        setEditingName(false);
+                        setNameFeedback(null);
+                      }}
+                      className="px-2.5 py-1.5 pixel-btn-stone font-pixel-ui text-[10px] text-[#e8dcc8] flex items-center gap-1 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>Cancelar</span>
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {nameFeedback && (
+                <div
+                  data-testid="player-name-feedback"
+                  className={`px-2.5 py-1.5 border-l-4 font-pixel text-base ${
+                    nameFeedback.ok
+                      ? 'bg-[#132418] border-l-[#7ac78f] text-[#bbf7d0]'
+                      : 'bg-[#2a1212] border-l-[#ef4444] text-[#fca5a5]'
+                  }`}
+                >
+                  {nameFeedback.text}
+                </div>
+              )}
+            </>
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-2 w-full">
               <span className="font-pixel text-lg text-[#e8dcc8]">
                 {me?.reason ||
-                  'Ranking público aberto a todos! Entre com uma conta Google verificada para registrar suas partidas, conquistas e personagens na nuvem.'}
+                  'Ranking público aberto a todos! Entre com uma conta Google verificada para escolher seu Nome de Jogador e registrar suas partidas na nuvem.'}
               </span>
               <button
                 type="button"
@@ -211,20 +389,20 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
               Nenhum sobrevivente registrado ainda. Conclua a primeira expedição com uma conta Google verificada!
             </div>
           ) : (
-            <div className="space-y-1.5">
-              <div className="grid grid-cols-12 gap-2 px-3 py-1.5 border-b-2 border-[#33271e] font-pixel-ui text-[10px] text-[#9e8f7a] uppercase">
-                <div className="col-span-2 sm:col-span-1">#</div>
-                <div className="col-span-5 sm:col-span-4">Sobrevivente</div>
-                <div className="col-span-2 text-right flex items-center justify-end gap-1">
-                  <Skull className="w-3 h-3 text-[#ef4444] hidden sm:inline" />
-                  <span>Abates</span>
+            <div className="space-y-1.5 min-w-0">
+              <div className="grid grid-cols-12 gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 border-b-2 border-[#33271e] font-pixel-ui text-[9px] sm:text-[10px] text-[#9e8f7a] uppercase min-w-0">
+                <div className="col-span-2 sm:col-span-1 min-w-0">#</div>
+                <div className="col-span-5 sm:col-span-4 min-w-0 truncate">Sobrevivente</div>
+                <div className="col-span-2 text-right flex items-center justify-end gap-1 min-w-0">
+                  <Skull className="w-3 h-3 text-[#ef4444] hidden sm:inline shrink-0" />
+                  <span className="truncate">Abates</span>
                 </div>
-                <div className="col-span-3 text-right flex items-center justify-end gap-1">
-                  <Sword className="w-3 h-3 text-[#f3d078] hidden sm:inline" />
-                  <span>Dano</span>
+                <div className="col-span-3 text-right flex items-center justify-end gap-1 min-w-0">
+                  <Sword className="w-3 h-3 text-[#f3d078] hidden sm:inline shrink-0" />
+                  <span className="truncate">Dano</span>
                 </div>
-                <div className="hidden sm:flex sm:col-span-2 text-right items-center justify-end gap-1">
-                  <Trophy className="w-3 h-3 text-[#7ac78f]" />
+                <div className="hidden sm:flex sm:col-span-2 text-right items-center justify-end gap-1 min-w-0">
+                  <Trophy className="w-3 h-3 text-[#7ac78f] shrink-0" />
                   <span>Onda</span>
                 </div>
               </div>
@@ -246,41 +424,41 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                     data-testid={`leaderboard-row-${row.rank}`}
                     aria-label={`Ver detalhes da partida de ${row.displayName} ${row.tag}`}
                     onClick={() => void handleOpenMatchDetails(row)}
-                    className={`w-full text-left grid grid-cols-12 gap-2 items-center px-3 py-2.5 border-2 cursor-pointer transition-colors ${
+                    className={`w-full text-left grid grid-cols-12 gap-1.5 sm:gap-2 items-center px-2 sm:px-3 py-2.5 border-2 cursor-pointer transition-colors min-w-0 ${
                       row.isSelf
                         ? 'bg-[#1a291e] border-[#7ac78f] hover:border-[#f3d078]'
                         : 'bg-[#140e0b] border-[#2e231b] hover:bg-[#1e1611] hover:border-[#c89d54]'
                     }`}
                   >
                     <div
-                      className="col-span-2 sm:col-span-1 font-pixel-ui text-xs font-bold tabular-nums"
+                      className="col-span-2 sm:col-span-1 font-pixel-ui text-[10px] sm:text-xs font-bold tabular-nums min-w-0 truncate"
                       style={{ color: rankColor }}
                     >
                       #{row.rank}
                     </div>
 
                     <div className="col-span-5 sm:col-span-4 min-w-0">
-                      <div className="font-pixel-ui text-xs font-bold text-[#e8dcc8] truncate">
+                      <div className="font-pixel-ui text-[11px] sm:text-xs font-bold text-[#e8dcc8] truncate">
                         {row.displayName}{' '}
                         <span className="text-[#9e8f7a] font-normal">{row.tag}</span>
                         {row.isSelf && (
                           <span className="ml-1.5 text-[10px] text-[#7ac78f]">(VOCÊ)</span>
                         )}
                       </div>
-                      <div className="font-pixel text-sm text-[#9e8f7a] sm:hidden">
+                      <div className="font-pixel text-sm text-[#9e8f7a] sm:hidden truncate">
                         Onda {row.bestWave} · {isRowLoading ? 'Abrindo...' : 'Toque p/ build ▸'}
                       </div>
                     </div>
 
-                    <div className="col-span-2 text-right font-pixel text-lg text-[#e8dcc8] tabular-nums">
+                    <div className="col-span-2 text-right font-pixel text-sm sm:text-lg text-[#e8dcc8] tabular-nums min-w-0 truncate">
                       {formatCompactNumber(row.monstersSlain)}
                     </div>
 
-                    <div className="col-span-3 text-right font-pixel text-lg text-[#f3d078] tabular-nums">
+                    <div className="col-span-3 text-right font-pixel text-sm sm:text-lg text-[#f3d078] tabular-nums min-w-0 truncate">
                       {formatCompactNumber(row.totalDamageDealt)}
                     </div>
 
-                    <div className="hidden sm:flex sm:col-span-2 text-right font-pixel text-lg text-[#7ac78f] tabular-nums items-center justify-end gap-1.5">
+                    <div className="hidden sm:flex sm:col-span-2 text-right font-pixel text-lg text-[#7ac78f] tabular-nums items-center justify-end gap-1.5 min-w-0">
                       <span>
                         W{row.bestWave} ({row.matchesCount}x)
                       </span>

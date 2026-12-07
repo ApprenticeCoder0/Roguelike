@@ -1,7 +1,7 @@
 # Firestore Security Specification
 
 ## 1. Data Invariants
-- Every document under `/users/{userId}` must belong to `request.auth.uid == userId`, verify `request.auth.token.email_verified == true`, contain only allowlisted non-PII fields (`uid`, `bestWave`, `totalKills`, `achievementsUnlocked`, `updatedAt`), and enforce server timestamp `request.time`.
+- Every document under `/users/{userId}` must belong to `request.auth.uid == userId`, verify `request.auth.token.email_verified == true`, contain only allowlisted non-PII fields (`uid`, `bestWave`, `totalKills`, `achievementsUnlocked`, optional `playerName` without `@`, `updatedAt`), and enforce server timestamp `request.time`.
 - Every document under `/progression/{userId}` must belong to a verified non-anonymous registered account (`request.auth.uid == userId`, `email_verified == true`, `sign_in_provider != 'anonymous'`), enforce monotonic non-decreasing progress metrics within game plausibility bounds, never store `isAdmin` or bypass flags, and enforce `updatedAt == request.time`.
 - Every document under `/userAchievements/{userId}` must belong to a verified non-anonymous registered account (`request.auth.uid == userId`), contain only allowlisted fields (`uid`, `version`, `metrics`, `unlockedIds`, `updatedAt`), validate all 13 bounded achievement metric keys monotonically, cap `unlockedIds` (`<= 64`), and enforce `updatedAt == request.time`.
 - Every document under `/userDungeonSaves/{userId}` must belong to a verified non-anonymous registered account (`request.auth.uid == userId`), enforce bounded monotonic counters and arrays (`regionsCleared`, `discoveredEvolutions`, `discoveredRelics`, `bossesDefeated`), and enforce `updatedAt == request.time`.

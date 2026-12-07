@@ -13,6 +13,7 @@ import {
   computeProgressionEvaluation,
   derivePublicTagClient,
   evaluateClientAdminStatus,
+  hasReservedDisplayName,
   mergeProgressionMetricsSafe,
   mergeRunOutcomeMetrics,
   parseUserAchievementsDoc,
@@ -22,6 +23,7 @@ import {
   sanitizeUserAchievementsPayload,
   sanitizeUserDungeonSavePayload,
   validateClientMatchPlausibility,
+  validatePlayerDisplayNameInput,
 } from './firestoreHelpers';
 
 test('derivePublicTagClient matches server SHA-256 tag format #XXXX', async () => {
@@ -31,11 +33,37 @@ test('derivePublicTagClient matches server SHA-256 tag format #XXXX', async () =
   assert.match(clientTag, /^#[0-9A-F]{4}$/);
 });
 
-test('sanitizeDisplayNameClient strips PII email parts and enforces bounds', () => {
+test('sanitizeDisplayNameClient strips PII email parts, reserved terms, and enforces bounds', () => {
   assert.equal(sanitizeDisplayNameClient('player@gmail.com'), 'player');
   assert.equal(sanitizeDisplayNameClient('a@b.com'), 'Sobrevivente');
   assert.equal(sanitizeDisplayNameClient(''), 'Sobrevivente');
   assert.equal(sanitizeDisplayNameClient('Arquimago Supremo!!'), 'Arquimago Supremo');
+  assert.equal(sanitizeDisplayNameClient('Admin'), 'Sobrevivente');
+  assert.equal(sanitizeDisplayNameClient('GM_Oficial'), 'Sobrevivente');
+});
+
+test('validatePlayerDisplayNameInput blocks @ emails, invalid chars, bounds, and reserved staff terms', () => {
+  assert.equal(validatePlayerDisplayNameInput('fulano@gmail.com').ok, false);
+  assert.equal(validatePlayerDisplayNameInput('A').ok, false);
+  assert.equal(validatePlayerDisplayNameInput('NomeMuitoLongoQuePassaDezoito').ok, false);
+  assert.equal(validatePlayerDisplayNameInput('Mago<script>').ok, false);
+
+  assert.equal(hasReservedDisplayName('Admin'), true);
+  assert.equal(hasReservedDisplayName('administrador_01'), true);
+  assert.equal(hasReservedDisplayName('GM Silva'), true);
+  assert.equal(hasReservedDisplayName('Suporte Oficial'), true);
+  assert.equal(hasReservedDisplayName('Deus dos Guardiões'), true);
+  assert.equal(validatePlayerDisplayNameInput('Admin_Tulio').ok, false);
+  assert.equal(validatePlayerDisplayNameInput('Moderador1').ok, false);
+
+  // Legitimate names containing partial substrings like 'adm' inside a larger word stay allowed
+  const okNormal = validatePlayerDisplayNameInput('  Arquimago   Kael_7  ');
+  assert.equal(okNormal.ok, true);
+  assert.equal(okNormal.normalized, 'Arquimago Kael_7');
+
+  const okAccent = validatePlayerDisplayNameInput('Feiticeiro Épico');
+  assert.equal(okAccent.ok, true);
+  assert.equal(okAccent.normalized, 'Feiticeiro Épico');
 });
 
 test('validateClientMatchPlausibility blocks speedhack/DPS exploits and allows fair runs', () => {
@@ -68,6 +96,16 @@ test('validateClientMatchPlausibility blocks speedhack/DPS exploits and allows f
     mode: 'infinite',
   });
   assert.equal(dpsExploit.ok, false);
+
+  const deepWaveLegit = validateClientMatchPlausibility({
+    runId: 'run_valid_deep_wave',
+    monstersSlain: 18_500,
+    totalDamageDealt: 420_000_000,
+    bestWave: 32,
+    durationSeconds: 600,
+    mode: 'infinite',
+  });
+  assert.equal(deepWaveLegit.ok, true);
 });
 
 test('sanitizeFeaturedRunPayload enforces Firestore Rules array caps and strips @ PII', () => {

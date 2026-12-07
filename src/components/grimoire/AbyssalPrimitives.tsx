@@ -1,5 +1,5 @@
 import React from 'react';
-import { sound } from '../../game/audio';
+import { sound, type UiTickKind } from '../../game/audio';
 import {
   AbyssalCrestEmblem,
   PixelAudioIcon,
@@ -46,7 +46,7 @@ export {
   PixelWaxSealDiamond,
 };
 
-export function triggerUiTick(kind: 'select' | 'tab' | 'toggle' = 'select') {
+export function triggerUiTick(kind: UiTickKind = 'select') {
   sound.playUiTick(kind);
 }
 
@@ -139,26 +139,26 @@ export const GrimoireFolio: React.FC<GrimoireFolioProps> = ({
   const isCrimson = variant === 'crimson';
   return (
     <div
-      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center p-1.5 sm:p-5 bg-[#070504]/90 select-none`}
+      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center p-1 sm:p-5 bg-[#070504]/90 select-none overflow-hidden`}
     >
       <div
         role="dialog"
         aria-modal="true"
-        className={`relative w-full ${maxWidthClass} ${
+        className={`relative w-full max-w-full ${maxWidthClass} ${
           isCrimson ? 'grimoire-folio-crimson' : 'grimoire-folio'
-        } p-3 sm:p-6 flex flex-col max-h-[94dvh] min-h-0 overflow-hidden`}
+        } p-2.5 sm:p-6 flex flex-col max-h-[96dvh] sm:max-h-[94dvh] min-h-0 overflow-x-hidden overflow-y-hidden`}
       >
         <PixelCornerBrackets tone={variant} />
 
         {/* Engraved Folio Spine Header */}
-        <div className="flex items-start justify-between gap-2 sm:gap-3 pb-2 sm:pb-3 mb-2 sm:mb-3.5 shrink-0 border-b-2 border-[#33271e]">
-          <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
+        <div className="flex flex-wrap items-start justify-between gap-2 sm:gap-3 pb-2 sm:pb-3 mb-2 sm:mb-3.5 shrink-0 border-b-2 border-[#33271e]">
+          <div className="flex items-start gap-2 sm:gap-3 min-w-0 flex-1 basis-[190px]">
             {icon && (
-              <div className="w-9 h-9 sm:w-11 sm:h-11 bg-[#0b0806] border-2 border-[#8c6626] flex items-center justify-center shrink-0 mt-0.5 grimoire-chamfer-sm">
+              <div className="w-8 h-8 sm:w-11 sm:h-11 bg-[#0b0806] border-2 border-[#8c6626] flex items-center justify-center shrink-0 mt-0.5 grimoire-chamfer-sm">
                 {icon}
               </div>
             )}
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <h2
                 className="font-pixel-display text-[11px] sm:text-sm text-[#f3d078] leading-snug break-words"
                 style={{ textShadow: '2px 2px 0 #1f0807' }}
@@ -173,16 +173,16 @@ export const GrimoireFolio: React.FC<GrimoireFolioProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 shrink-0 ml-auto max-w-full">
             {headerRight}
             {onClose && (
               <button
                 onClick={() => {
-                  triggerUiTick('select');
+                  triggerUiTick('cancel');
                   onClose();
                 }}
                 aria-label={closeLabel}
-                className="w-9 h-9 bg-[#4f1412] border-2 border-[#c89d54] text-[#fff8eb] hover:bg-[#82221e] hover:border-[#f3d078] font-pixel-ui text-sm font-bold flex items-center justify-center cursor-pointer transition-colors"
+                className="w-9 h-9 bg-[#4f1412] border-2 border-[#c89d54] text-[#fff8eb] hover:bg-[#82221e] hover:border-[#f3d078] font-pixel-ui text-sm font-bold flex items-center justify-center cursor-pointer transition-colors shrink-0"
                 style={{ boxShadow: 'inset 0 2px 0 #82221e, 0 3px 0 #050403' }}
               >
                 X
@@ -309,19 +309,19 @@ export const ArcaneSealSwitch: React.FC<ArcaneSealSwitchProps> = ({
       : '#120d0a';
 
   return (
-    <div className="instrument-bar px-3.5 py-3 flex items-center justify-between gap-3">
-      <div className="flex items-center gap-3 min-w-0">
+    <div className="instrument-bar px-3 sm:px-3.5 py-2.5 sm:py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 sm:gap-3">
+      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 basis-[200px]">
         <div
           className="w-9 h-9 bg-[#0a0807] border-2 flex items-center justify-center shrink-0"
           style={{ borderColor: checked ? accentColor : '#3d2e24' }}
         >
           {icon}
         </div>
-        <div className="min-w-0">
-          <div className="font-pixel-ui text-xs sm:text-sm text-[#e8dcc8] leading-snug">
+        <div className="min-w-0 flex-1">
+          <div className="font-pixel-ui text-xs sm:text-sm text-[#e8dcc8] leading-snug break-words">
             {label}
           </div>
-          <div className="font-pixel text-base sm:text-lg text-[#9e8f7a] leading-tight">
+          <div className="font-pixel text-base sm:text-lg text-[#9e8f7a] leading-tight break-words">
             {description}
           </div>
         </div>
@@ -336,7 +336,7 @@ export const ArcaneSealSwitch: React.FC<ArcaneSealSwitchProps> = ({
           triggerUiTick('toggle');
           onToggle();
         }}
-        className="flex items-center gap-2 px-2.5 py-1.5 border-2 cursor-pointer shrink-0 transition-colors"
+        className="flex items-center gap-2 px-2.5 py-1.5 border-2 cursor-pointer shrink-0 ml-auto sm:ml-0 transition-colors"
         style={{
           backgroundColor: trackBg,
           borderColor: checked ? accentColor : '#4d3b2d',
@@ -423,7 +423,7 @@ export const SealPrimaryButton: React.FC<SealPrimaryButtonProps> = ({
       if (!rest.disabled) triggerUiTick('select');
       onClick?.(e);
     }}
-    className={`w-full px-4 sm:px-5 py-3.5 expedition-gate flex items-center justify-between gap-3 cursor-pointer text-left relative ${className}`}
+    className={`w-full max-w-full px-3.5 sm:px-5 py-3 sm:py-3.5 expedition-gate flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 sm:gap-3 cursor-pointer text-left relative ${className}`}
     {...rest}
   >
     {/* Masonry corner rivets */}
@@ -432,12 +432,12 @@ export const SealPrimaryButton: React.FC<SealPrimaryButtonProps> = ({
     <span aria-hidden="true" className="absolute bottom-1 left-1 w-1.5 h-1.5 bg-[#8c6626]" />
     <span aria-hidden="true" className="absolute bottom-1 right-1 w-1.5 h-1.5 bg-[#8c6626]" />
 
-    <span className="flex items-center gap-3 min-w-0">
+    <span className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
       <span className="w-9 h-9 sm:w-10 sm:h-10 bg-[#2b0907] border-2 border-[#c89d54] flex items-center justify-center shrink-0 grimoire-chamfer-sm">
         <PixelGateSigilIcon className="w-5 h-5 sm:w-6 sm:h-6" />
       </span>
-      <span className="min-w-0">
-        <span className="font-pixel-display text-[11px] sm:text-sm text-[#fff8eb] block">
+      <span className="min-w-0 flex-1">
+        <span className="font-pixel-display text-[11px] sm:text-sm text-[#fff8eb] block break-words">
           {children}
         </span>
         {sublabel && (
@@ -447,6 +447,6 @@ export const SealPrimaryButton: React.FC<SealPrimaryButtonProps> = ({
         )}
       </span>
     </span>
-    {rightBadge && <span className="shrink-0">{rightBadge}</span>}
+    {rightBadge && <span className="shrink-0 ml-auto">{rightBadge}</span>}
   </button>
 );

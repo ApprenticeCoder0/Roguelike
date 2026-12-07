@@ -176,11 +176,128 @@ export async function derivePublicTagClient(uid: string): Promise<string> {
   return `#${(h >>> 0).toString(16).padStart(8, '0').slice(0, 4).toUpperCase()}`;
 }
 
+const RESERVED_DISPLAY_TOKENS = new Set<string>([
+  'admin',
+  'adm',
+  'administrador',
+  'administrator',
+  'gm',
+  'gamemaster',
+  'mod',
+  'moderador',
+  'moderator',
+  'staff',
+  'suporte',
+  'support',
+  'dev',
+  'developer',
+  'desenvolvedor',
+  'sistema',
+  'system',
+  'oficial',
+  'official',
+  'owner',
+  'dono',
+  'fundador',
+  'founder',
+  'root',
+  'bot',
+  'servidor',
+  'server',
+]);
+
+const RESERVED_DISPLAY_PHRASES = [
+  'administrador',
+  'administrator',
+  'gamemaster',
+  'moderador',
+  'moderator',
+  'deusdosguardioes',
+  'godofguardians',
+  'abyssofmagics',
+  'suporteoficial',
+];
+
+function normalizeDisplayNameCheck(raw: string): string {
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+export function hasReservedDisplayName(raw: string): boolean {
+  const normalized = normalizeDisplayNameCheck(raw).trim();
+  if (!normalized) return false;
+  const tokens = normalized.split(/[\s_-]+/).filter(Boolean);
+  for (const token of tokens) {
+    const strippedDigits = token.replace(/\d+$/g, '');
+    if (RESERVED_DISPLAY_TOKENS.has(token) || RESERVED_DISPLAY_TOKENS.has(strippedDigits)) {
+      return true;
+    }
+  }
+  const compact = normalized.replace(/[^a-z0-9]/g, '');
+  return RESERVED_DISPLAY_PHRASES.some((phrase) => compact.includes(phrase));
+}
+
+export function validatePlayerDisplayNameInput(raw: unknown): {
+  ok: boolean;
+  normalized: string;
+  reason?: string;
+} {
+  if (typeof raw !== 'string') {
+    return { ok: false, normalized: '', reason: 'Informe um Nome de Jogador válido.' };
+  }
+  if (raw.includes('@')) {
+    return {
+      ok: false,
+      normalized: '',
+      reason: 'E-mails e o símbolo "@" não são permitidos no Nome de Jogador.',
+    };
+  }
+  const collapsed = raw.trim().replace(/\s+/g, ' ');
+  if (collapsed.length < 2) {
+    return {
+      ok: false,
+      normalized: '',
+      reason: 'O Nome de Jogador deve ter pelo menos 2 caracteres.',
+    };
+  }
+  if (collapsed.length > 18) {
+    return {
+      ok: false,
+      normalized: '',
+      reason: 'O Nome de Jogador pode ter no máximo 18 caracteres.',
+    };
+  }
+  if (!/^[\p{L}\p{N}_\- ]+$/u.test(collapsed)) {
+    return {
+      ok: false,
+      normalized: '',
+      reason: 'Use apenas letras, números, espaços, hífen (-) ou sublinhado (_).',
+    };
+  }
+  if (hasReservedDisplayName(collapsed)) {
+    return {
+      ok: false,
+      normalized: '',
+      reason: 'Este nome contém termos reservados da moderação ou do sistema.',
+    };
+  }
+  return { ok: true, normalized: collapsed };
+}
+
 export function sanitizeDisplayNameClient(raw: unknown): string {
   if (typeof raw !== 'string') return 'Sobrevivente';
   const candidate = raw.includes('@') ? raw.split('@')[0] : raw;
-  const cleaned = candidate.replace(/[^\p{L}\p{N}_\- ]/gu, '').trim().slice(0, 18);
-  return cleaned.length >= 2 ? cleaned : 'Sobrevivente';
+  const cleaned = candidate
+    .replace(/[^\p{L}\p{N}_\- ]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 18);
+  if (cleaned.length < 2 || hasReservedDisplayName(cleaned)) {
+    return 'Sobrevivente';
+  }
+  return cleaned;
 }
 
 export function sanitizeShortLabelClient(raw: unknown, fallback: string, maxLen: number = 48): string {
@@ -228,14 +345,23 @@ export function validateClientMatchPlausibility(input: ClientRunSubmissionInput)
   if (monstersSlain < 0 || totalDamageDealt < 0 || bestWave < 1 || durationSeconds < 1) {
     return { ok: false, reason: 'Métricas fora dos limites mínimos.' };
   }
-  if (bestWave > 1000 || monstersSlain > 250000 || totalDamageDealt > 5_000_000_000) {
+  if (bestWave > 1000 || monstersSlain > 1_000_000 || totalDamageDealt > 50_000_000_000) {
     return { ok: false, reason: 'Valores de partida excedem os limites plausíveis do jogo.' };
   }
   const effectiveDur = Math.max(10, durationSeconds);
-  if (monstersSlain > effectiveDur * 45 + 120) {
+  const maxKillsPerSec = bestWave >= 25 ? 80 : 45;
+  if (monstersSlain > effectiveDur * maxKillsPerSec + 120) {
     return { ok: false, reason: 'Taxa de abates incompatível com a duração da partida.' };
   }
-  if (totalDamageDealt > effectiveDur * 250000 + 150000) {
+  const maxAvgDps =
+    bestWave >= 40
+      ? 15_000_000
+      : bestWave >= 25
+      ? 4_000_000
+      : bestWave >= 15
+      ? 1_200_000
+      : 250_000;
+  if (totalDamageDealt > effectiveDur * maxAvgDps + 150_000) {
     return { ok: false, reason: 'Dano total incompatível com os limites balanceados do jogo.' };
   }
   if (input.mode !== 'dungeon' && bestWave >= 6 && durationSeconds < (bestWave - 1) * 15) {
@@ -256,8 +382,8 @@ export function sanitizeFeaturedRunPayload(
   const subject: SubjectId = VALID_SUBJECT_IDS.has(rawSubject) ? (rawSubject as SubjectId) : 'human';
 
   const durationSeconds = Math.max(1, clampIntClient(input.durationSeconds, 1, 864000));
-  const monstersSlain = Math.max(0, clampIntClient(input.monstersSlain, 0, 250000));
-  const totalDamageDealt = Math.max(0, clampIntClient(input.totalDamageDealt, 0, 5_000_000_000));
+  const monstersSlain = Math.max(0, clampIntClient(input.monstersSlain, 0, 1_000_000));
+  const totalDamageDealt = Math.max(0, clampIntClient(input.totalDamageDealt, 0, 50_000_000_000));
   const waveReached = Math.max(1, clampIntClient(input.bestWave, 1, 1000));
   const avgDps = Math.max(0, Math.min(50_000_000, Math.round(totalDamageDealt / Math.max(1, durationSeconds))));
 
@@ -277,7 +403,7 @@ export function sanitizeFeaturedRunPayload(
               .filter(Boolean);
           }
           if (typeof s.totalDamageDealt === 'number' && Number.isFinite(s.totalDamageDealt)) {
-            item.totalDamageDealt = clampIntClient(s.totalDamageDealt, 0, 5_000_000_000);
+            item.totalDamageDealt = clampIntClient(s.totalDamageDealt, 0, 50_000_000_000);
           }
           return item;
         })
@@ -329,11 +455,11 @@ export function sanitizeFeaturedRunPayload(
     monstersSlain,
     totalDamageDealt,
     avgDps,
-    bossesSlain: clampIntClient(d.bossesSlain, 0, 200),
-    highestHit: clampIntClient(d.highestHit, 0, 500_000_000),
-    levelReached: clampIntClient(d.levelReached ?? 1, 1, 500),
-    chestsOpened: clampIntClient(d.chestsOpened, 0, 500),
-    deathWavesSurvived: clampIntClient(d.deathWavesSurvived, 0, 100),
+    bossesSlain: clampIntClient(d.bossesSlain, 0, 2000),
+    highestHit: clampIntClient(d.highestHit, 0, 5_000_000_000),
+    levelReached: clampIntClient(d.levelReached ?? 1, 1, 2000),
+    chestsOpened: clampIntClient(d.chestsOpened, 0, 5000),
+    deathWavesSurvived: clampIntClient(d.deathWavesSurvived, 0, 1000),
     activeSpells,
     fusedSpells,
     items,

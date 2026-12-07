@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useRef, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { AlertTriangle, ShieldAlert, ShieldCheck, Trophy } from 'lucide-react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { GameEngine, HudSnapshot } from './game/engine';
@@ -15,9 +15,22 @@ import {
   UpgradeOption,
 } from './game/types';
 import { createInitialStats } from './game/rules';
+import { sound, type AudioSettingsState } from './game/audio';
+import {
+  applyFontScaleToDocument,
+  DEFAULT_USER_PREFERENCES,
+  FONT_SCALE_OPTIONS,
+  readStoredUserPreferences,
+  sanitizeUserPreferences,
+  writeStoredUserPreferences,
+  type FontScalePreset,
+  type UserAccountPreferences,
+} from './game/uiSettings';
+import { startGamepadMenuNavigation } from './game/gamepadMenuNav';
 import {
   getUnlockedClassIds,
   getUnlockedRaceIds,
+  isAdminOnlyClass,
   mergeRaceProgressMax,
   sanitizeRaceProgressSnapshot,
   type RaceProgressSnapshot,
@@ -28,6 +41,7 @@ import {
   authorizeMatchStart,
   checkServerAdminStatus,
   createRankingSession,
+  fetchMyPlayerName,
   fetchServerStatus,
   flushPendingRankingRuns,
   hydrateAndSyncAllAccountData,
@@ -41,7 +55,9 @@ import {
   syncMyAchievements,
   syncMyDungeonSave,
   syncMyRaceProgression,
+  syncMyUserPreferences,
   syncUserProgress,
+  type PlayerDisplayNameProfile,
   type RankingSessionDto,
   type ServerProgressionDto,
   type ServerStatusDto,
@@ -76,59 +92,28 @@ import {
   setDungeonSaveStorageScope,
 } from './game/dungeon/save';
 
-const PauseModal = lazy(() => import('./components/PauseModal').then((m) => ({ default: m.PauseModal })));
-const LevelUpModal = lazy(() => import('./components/LevelUpModal').then((m) => ({ default: m.LevelUpModal })));
-const EncyclopediaModal = lazy(() =>
-  import('./components/EncyclopediaModal').then((m) => ({ default: m.EncyclopediaModal }))
-);
-const ChestModal = lazy(() => import('./components/ChestModal').then((m) => ({ default: m.ChestModal })));
-const BlackMarketModal = lazy(() =>
-  import('./components/BlackMarketModal').then((m) => ({ default: m.BlackMarketModal }))
-);
-const AchievementsModal = lazy(() =>
-  import('./components/AchievementsModal').then((m) => ({ default: m.AchievementsModal }))
-);
-const SpiritContractsModal = lazy(() =>
-  import('./components/SpiritContractsModal').then((m) => ({ default: m.SpiritContractsModal }))
-);
-const GameOverModal = lazy(() =>
-  import('./components/GameOverModal').then((m) => ({ default: m.GameOverModal }))
-);
-const CharacterSelectModal = lazy(() =>
-  import('./components/CharacterSelectModal').then((m) => ({ default: m.CharacterSelectModal }))
-);
-const SettingsModal = lazy(() =>
-  import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal }))
-);
-const AdminTestModal = lazy(() =>
-  import('./components/AdminTestModal').then((m) => ({ default: m.AdminTestModal }))
-);
-const LeaderboardModal = lazy(() =>
-  import('./components/LeaderboardModal').then((m) => ({ default: m.LeaderboardModal }))
-);
-const DungeonSetupModal = lazy(() =>
-  import('./components/dungeon/DungeonSetupModal').then((m) => ({ default: m.DungeonSetupModal }))
-);
-const DungeonHUD = lazy(() =>
-  import('./components/dungeon/DungeonHUD').then((m) => ({ default: m.DungeonHUD }))
-);
-const DungeonLevelUpModal = lazy(() =>
-  import('./components/dungeon/DungeonModals').then((m) => ({ default: m.DungeonLevelUpModal }))
-);
-const DungeonChestModal = lazy(() =>
-  import('./components/dungeon/DungeonModals').then((m) => ({ default: m.DungeonChestModal }))
-);
-const AscensionModal = lazy(() =>
-  import('./components/dungeon/DungeonModals').then((m) => ({ default: m.AscensionModal }))
-);
-const DungeonRoomInteractionModal = lazy(() =>
-  import('./components/dungeon/DungeonModals').then((m) => ({
-    default: m.DungeonRoomInteractionModal,
-  }))
-);
-const DungeonEndModal = lazy(() =>
-  import('./components/dungeon/DungeonModals').then((m) => ({ default: m.DungeonEndModal }))
-);
+import { PauseModal } from './components/PauseModal';
+import { LevelUpModal } from './components/LevelUpModal';
+import { EncyclopediaModal, type CodexTab } from './components/EncyclopediaModal';
+import { ChestModal } from './components/ChestModal';
+import { BlackMarketModal } from './components/BlackMarketModal';
+import { AchievementsModal } from './components/AchievementsModal';
+import { SpiritContractsModal } from './components/SpiritContractsModal';
+import { GameOverModal } from './components/GameOverModal';
+import { CharacterSelectModal } from './components/CharacterSelectModal';
+import { SettingsModal } from './components/SettingsModal';
+import { TutorialModal } from './components/TutorialModal';
+import { AdminTestModal } from './components/AdminTestModal';
+import { LeaderboardModal } from './components/LeaderboardModal';
+import { DungeonSetupModal } from './components/dungeon/DungeonSetupModal';
+import { DungeonHUD } from './components/dungeon/DungeonHUD';
+import {
+  AscensionModal,
+  DungeonChestModal,
+  DungeonEndModal,
+  DungeonLevelUpModal,
+  DungeonRoomInteractionModal,
+} from './components/dungeon/DungeonModals';
 
 function buildLocalRaceProgress(
   ach: PersistentAchievementsState,
@@ -144,6 +129,21 @@ function buildLocalRaceProgress(
     deathWavesSurvived: ach.metrics.death_waves_survived || 0,
     achievementsUnlocked: ach.unlockedIds.length,
     dungeonClears: dSave.expeditionsCompleted || 0,
+  });
+}
+
+function serializeUserPrefsSignature(prefs: UserAccountPreferences): string {
+  const clean = sanitizeUserPreferences(prefs);
+  return JSON.stringify({
+    selectedSubject: clean.selectedSubject,
+    selectedClass: clean.selectedClass,
+    selectedArenaId: clean.selectedArenaId,
+    fontScale: clean.fontScale,
+    tutorialCompleted: clean.tutorialCompleted,
+    showDamageNumbers: clean.showDamageNumbers,
+    screenShakeEnabled: clean.screenShakeEnabled,
+    virtualJoystickEnabled: clean.virtualJoystickEnabled,
+    audio: clean.audio,
   });
 }
 
@@ -200,16 +200,25 @@ export default function App() {
   const dungeonCtrlRef = useRef<DungeonCanvasController | null>(null);
   const lastCollectionsVersionRef = useRef<number>(0);
 
+  const initialGuestPrefs = useMemo(() => readStoredUserPreferences(null), []);
+
   // High-level App State
   const [activeMode, setActiveMode] = useState<GameMode>('infinite');
-  const [selectedArenaId, setSelectedArenaId] = useState<InfiniteArenaId>('basalt_ruins');
+  const [selectedArenaId, setSelectedArenaId] = useState<InfiniteArenaId>(
+    initialGuestPrefs.selectedArenaId
+  );
   const [gameState, setGameState] = useState<GameState>('title');
   const [showEncyclopedia, setShowEncyclopedia] = useState<boolean>(false);
+  const [encyclopediaTarget, setEncyclopediaTarget] = useState<{
+    tab?: CodexTab;
+    classId?: ClassId;
+  } | null>(null);
   const [showCharacterSelect, setShowCharacterSelect] = useState<boolean>(false);
   const [showAchievements, setShowAchievements] = useState<boolean>(false);
   const [showBlackMarket, setShowBlackMarket] = useState<boolean>(false);
   const [showSpiritContracts, setShowSpiritContracts] = useState<boolean>(false);
   const [showSettings, setShowSettings] = useState<boolean>(false);
+  const [showTutorial, setShowTutorial] = useState<boolean>(false);
   const [showAdminSandbox, setShowAdminSandbox] = useState<boolean>(false);
   const [showLeaderboard, setShowLeaderboard] = useState<boolean>(false);
   const [serverStatus, setServerStatus] = useState<ServerStatusDto | null>(null);
@@ -224,18 +233,39 @@ export default function App() {
   const dungeonResultRecordedRef = useRef<string | null>(null);
   const dungeonUsedAdminBypassRef = useRef<boolean>(false);
 
-  const [showDamageNumbers, setShowDamageNumbers] = useState<boolean>(true);
-  const [screenShakeEnabled, setScreenShakeEnabled] = useState<boolean>(true);
-  const [virtualJoystickEnabled, setVirtualJoystickEnabled] = useState<boolean>(true);
+  const [showDamageNumbers, setShowDamageNumbers] = useState<boolean>(
+    initialGuestPrefs.showDamageNumbers
+  );
+  const [screenShakeEnabled, setScreenShakeEnabled] = useState<boolean>(
+    initialGuestPrefs.screenShakeEnabled
+  );
+  const [virtualJoystickEnabled, setVirtualJoystickEnabled] = useState<boolean>(
+    initialGuestPrefs.virtualJoystickEnabled
+  );
+  const [fontScale, setFontScale] = useState<FontScalePreset>(initialGuestPrefs.fontScale);
+  const [tutorialCompleted, setTutorialCompleted] = useState<boolean>(
+    initialGuestPrefs.tutorialCompleted
+  );
+  const [audioPrefsSnapshot, setAudioPrefsSnapshot] = useState<AudioSettingsState>(() =>
+    sound.getSettings()
+  );
 
-  const [selectedSubject, setSelectedSubject] = useState<SubjectId>('human');
-  const [selectedClass, setSelectedClass] = useState<ClassId>('wizard');
+  const [selectedSubject, setSelectedSubject] = useState<SubjectId>(
+    initialGuestPrefs.selectedSubject
+  );
+  const [selectedClass, setSelectedClass] = useState<ClassId>(initialGuestPrefs.selectedClass);
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(false);
   const [isAdminAuthorizedForGod, setIsAdminAuthorizedForGod] = useState<boolean>(false);
+  const [playerNameProfile, setPlayerNameProfile] = useState<PlayerDisplayNameProfile | null>(null);
   const [serverProgression, setServerProgression] = useState<ServerProgressionDto | null>(null);
   const [authNotice, setAuthNotice] = useState<{ text: string; ok: boolean } | null>(null);
   const authNoticeTimerRef = useRef<number | null>(null);
+  const currentPrefsUidRef = useRef<string | null>(null);
+  const prefsCloudSyncTimerRef = useRef<number | null>(null);
+  const prefsCloudDirtyRef = useRef<boolean>(false);
+  const lastSyncedPrefsSigRef = useRef<string>(serializeUserPrefsSignature(initialGuestPrefs));
+  const latestUserPrefsRef = useRef<UserAccountPreferences>(initialGuestPrefs);
 
   const [levelUpData, setLevelUpData] = useState<{ level: number; options: UpgradeOption[] } | null>(null);
   const [chestPayload, setChestPayload] = useState<ChestOpenPayload | null>(null);
@@ -245,6 +275,7 @@ export default function App() {
   const [achievementsState, setAchievementsState] = useState<PersistentAchievementsState>(() =>
     loadAchievementsState()
   );
+  const achievementsStateRef = useRef<PersistentAchievementsState>(achievementsState);
   const [achievementToast, setAchievementToast] = useState<AchievementDefinition | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const achievementsCloudDirtyRef = useRef<boolean>(false);
@@ -308,6 +339,130 @@ export default function App() {
     }, 4500);
   }, []);
 
+  const handleCycleFontScale = useCallback(() => {
+    setFontScale((prev) => {
+      const idx = FONT_SCALE_OPTIONS.findIndex((o) => o.id === prev);
+      const next = FONT_SCALE_OPTIONS[(idx + 1) % FONT_SCALE_OPTIONS.length];
+      return next.id;
+    });
+  }, []);
+
+  const applyHydratedUserPreferences = useCallback(
+    (
+      rawPrefs: UserAccountPreferences,
+      uid: string | null,
+      allowedRaces: SubjectId[],
+      allowedClasses: ClassId[]
+    ) => {
+      const clean = sanitizeUserPreferences(rawPrefs);
+      const safeSub: SubjectId = allowedRaces.includes(clean.selectedSubject)
+        ? clean.selectedSubject
+        : 'human';
+      const safeCls: ClassId = allowedClasses.includes(clean.selectedClass)
+        ? clean.selectedClass
+        : 'wizard';
+      const normalized: UserAccountPreferences = {
+        ...clean,
+        selectedSubject: safeSub,
+        selectedClass: safeCls,
+      };
+
+      if (prefsCloudSyncTimerRef.current) {
+        window.clearTimeout(prefsCloudSyncTimerRef.current);
+        prefsCloudSyncTimerRef.current = null;
+      }
+      prefsCloudDirtyRef.current = false;
+      currentPrefsUidRef.current = uid;
+      latestUserPrefsRef.current = normalized;
+      lastSyncedPrefsSigRef.current = serializeUserPrefsSignature(normalized);
+      writeStoredUserPreferences(normalized, uid);
+
+      setFontScale(normalized.fontScale);
+      applyFontScaleToDocument(normalized.fontScale);
+      setTutorialCompleted(normalized.tutorialCompleted);
+      setShowDamageNumbers(normalized.showDamageNumbers);
+      setScreenShakeEnabled(normalized.screenShakeEnabled);
+      setVirtualJoystickEnabled(normalized.virtualJoystickEnabled);
+      setSelectedArenaId(normalized.selectedArenaId);
+
+      const isAutostart =
+        typeof window !== 'undefined' &&
+        new URLSearchParams(window.location.search).get('autostart') === '1';
+      if (!isAutostart) {
+        setSelectedSubject(safeSub);
+        setSelectedClass(safeCls);
+        if (engineRef.current && engineRef.current.gameState === 'title') {
+          engineRef.current.setArena(normalized.selectedArenaId);
+          engineRef.current.setPreviewConfig(safeSub, safeCls);
+        }
+      }
+
+      sound.applyAccountAudioSettings(normalized.audio);
+      setAudioPrefsSnapshot(sound.getSettings());
+    },
+    []
+  );
+
+  // Sync audio changes into preference state
+  useEffect(() => {
+    return sound.subscribeSettings((next) => {
+      setAudioPrefsSnapshot(next);
+    });
+  }, []);
+
+  // Apply font scale immediately to <html> CSS var + dataset
+  useEffect(() => {
+    applyFontScaleToDocument(fontScale);
+  }, [fontScale]);
+
+  // Persist user preferences per UID locally and debounce sync to verified Google account
+  useEffect(() => {
+    const candidate = sanitizeUserPreferences({
+      selectedSubject,
+      selectedClass,
+      selectedArenaId,
+      fontScale,
+      tutorialCompleted,
+      showDamageNumbers,
+      screenShakeEnabled,
+      virtualJoystickEnabled,
+      audio: audioPrefsSnapshot,
+      updatedAtMs: latestUserPrefsRef.current.updatedAtMs,
+    });
+    const nextSig = serializeUserPrefsSignature(candidate);
+    if (nextSig === lastSyncedPrefsSigRef.current) return;
+
+    lastSyncedPrefsSigRef.current = nextSig;
+    const nextPrefs: UserAccountPreferences = {
+      ...candidate,
+      updatedAtMs: Date.now(),
+    };
+    latestUserPrefsRef.current = nextPrefs;
+    writeStoredUserPreferences(nextPrefs, currentPrefsUidRef.current);
+
+    const currentUser = auth.currentUser;
+    if (currentUser && !currentUser.isAnonymous && currentUser.emailVerified) {
+      prefsCloudDirtyRef.current = true;
+      if (prefsCloudSyncTimerRef.current) {
+        window.clearTimeout(prefsCloudSyncTimerRef.current);
+      }
+      prefsCloudSyncTimerRef.current = window.setTimeout(() => {
+        prefsCloudDirtyRef.current = false;
+        void syncMyUserPreferences(currentUser, nextPrefs);
+      }, 650);
+    }
+  }, [
+    selectedSubject,
+    selectedClass,
+    selectedArenaId,
+    fontScale,
+    tutorialCompleted,
+    showDamageNumbers,
+    screenShakeEnabled,
+    virtualJoystickEnabled,
+    audioPrefsSnapshot,
+  ]);
+
   // Throttled HUD Snapshot & Run State
   const [hudSnapshot, setHudSnapshot] = useState<HudSnapshot>(createInitialHudSnapshot);
   const [activeSpells, setActiveSpells] = useState<ActiveSpell[]>([]);
@@ -332,34 +487,35 @@ export default function App() {
         Record<import('./game/achievements').AchievementMetric, { add?: number; max?: number }>
       >
     ) => {
-      setAchievementsState((prev) => {
-        const res = trackAchievementProgress(prev, updates);
-        saveAchievementsState(res.state);
-        achievementsCloudDirtyRef.current = true;
-        if (res.newlyUnlocked.length > 0) {
-          setAchievementToast(res.newlyUnlocked[0]);
-          if (toastTimerRef.current) {
-            window.clearTimeout(toastTimerRef.current);
-          }
-          toastTimerRef.current = window.setTimeout(() => {
-            setAchievementToast(null);
-          }, 4200);
-          const currentUser = auth.currentUser;
-          if (
-            currentUser &&
-            !currentUser.isAnonymous &&
-            currentUser.emailVerified &&
-            !engineRef.current?.isSandboxTainted
-          ) {
-            achievementsCloudDirtyRef.current = false;
-            void syncMyAchievements(currentUser, res.state).then((synced) => {
-              saveAchievementsState(synced);
-              setAchievementsState(synced);
-            });
-          }
+      const res = trackAchievementProgress(achievementsStateRef.current, updates);
+      achievementsStateRef.current = res.state;
+      saveAchievementsState(res.state);
+      setAchievementsState(res.state);
+      achievementsCloudDirtyRef.current = true;
+      if (res.newlyUnlocked.length > 0) {
+        sound.playAchievementUnlock();
+        setAchievementToast(res.newlyUnlocked[0]);
+        if (toastTimerRef.current) {
+          window.clearTimeout(toastTimerRef.current);
         }
-        return res.state;
-      });
+        toastTimerRef.current = window.setTimeout(() => {
+          setAchievementToast(null);
+        }, 4200);
+        const currentUser = auth.currentUser;
+        if (
+          currentUser &&
+          !currentUser.isAnonymous &&
+          currentUser.emailVerified &&
+          !engineRef.current?.isSandboxTainted
+        ) {
+          achievementsCloudDirtyRef.current = false;
+          void syncMyAchievements(currentUser, res.state).then((synced) => {
+            achievementsStateRef.current = synced;
+            saveAchievementsState(synced);
+            setAchievementsState(synced);
+          });
+        }
+      }
     },
     []
   );
@@ -369,27 +525,35 @@ export default function App() {
       if (summary.sandboxTainted || engineRef.current?.isSandboxTainted) {
         activeRankingSessionRef.current = null;
         activeRankingSessionPromiseRef.current = null;
+        showNotice(
+          'Partida em Modo Sandbox QA / Deus dos Guardiões não entra no Ranking Global.',
+          false
+        );
         return;
       }
       const currentUser = auth.currentUser;
       if (!currentUser || !currentUser.emailVerified) return;
 
-      const latestAch = loadAchievementsState();
+      const latestAch = achievementsStateRef.current;
       achievementsCloudDirtyRef.current = false;
-      void syncUserProgress(currentUser, {
-        bestWave: Math.max(latestAch.metrics.best_wave || 0, summary.waveReached),
-        totalKills: Math.max(latestAch.metrics.total_kills || 0, summary.enemiesSlain),
-        achievementsUnlocked: latestAch.unlockedIds.length,
-      }).catch(() => {
-        // Non-fatal progression sync failure
-      });
-
-      if (!currentUser.isAnonymous) {
-        void syncMyAchievements(currentUser, latestAch).then((syncedAch) => {
-          saveAchievementsState(syncedAch);
-          setAchievementsState(syncedAch);
-        });
-      }
+      let syncedAchSnapshot = latestAch;
+      await Promise.all([
+        syncUserProgress(currentUser, {
+          bestWave: Math.max(latestAch.metrics.best_wave || 0, summary.waveReached),
+          totalKills: Math.max(latestAch.metrics.total_kills || 0, summary.enemiesSlain),
+          achievementsUnlocked: latestAch.unlockedIds.length,
+        }).catch(() => undefined),
+        !currentUser.isAnonymous
+          ? syncMyAchievements(currentUser, latestAch)
+              .then((syncedAch) => {
+                syncedAchSnapshot = syncedAch;
+                achievementsStateRef.current = syncedAch;
+                saveAchievementsState(syncedAch);
+                setAchievementsState(syncedAch);
+              })
+              .catch(() => undefined)
+          : Promise.resolve(),
+      ]);
 
       let session =
         activeRankingSessionRef.current ||
@@ -398,6 +562,7 @@ export default function App() {
       activeRankingSessionRef.current = null;
       activeRankingSessionPromiseRef.current = null;
 
+      let progressionSynced = false;
       if (!currentUser.isAnonymous) {
         if (!session) {
           session = await createRankingSession(currentUser);
@@ -420,7 +585,7 @@ export default function App() {
               levelReached: summary.levelReached,
               chestsOpened: summary.chestsOpened,
               deathWavesSurvived: summary.deathWavesSurvived,
-              achievementsUnlocked: latestAch.unlockedIds.length,
+              achievementsUnlocked: syncedAchSnapshot.unlockedIds.length,
               activeSpells: summary.activeSpells.map((s) => ({
                 id: s.id,
                 level: s.level,
@@ -444,6 +609,7 @@ export default function App() {
           });
           if (res.progression) {
             setServerProgression(res.progression);
+            progressionSynced = true;
           }
           if (res.ok) {
             showNotice('Partida registrada no Ranking Global!', true);
@@ -455,14 +621,13 @@ export default function App() {
           } else if (res.reason) {
             showNotice(res.reason, false);
           }
-          return;
         }
       }
 
-      if (!currentUser.isAnonymous) {
+      if (!currentUser.isAnonymous && !progressionSynced) {
         const prog = await syncMyRaceProgression(
           currentUser,
-          buildLocalRaceProgress(latestAch, loadDungeonSave())
+          buildLocalRaceProgress(syncedAchSnapshot, loadDungeonSave())
         );
         if (prog) setServerProgression(prog);
       }
@@ -478,8 +643,7 @@ export default function App() {
       const chosenSub: SubjectId = unlockedRaces.includes(requestedSub) ? requestedSub : 'human';
       const requestedCls = clsId || selectedClass;
       const chosenCls: ClassId = unlockedClasses.includes(requestedCls) ? requestedCls : 'wizard';
-      const usedAdminBypass =
-        !publicUnlockedRaces.includes(chosenSub) || !publicUnlockedClasses.includes(chosenCls);
+      const usedAdminBypass = isAdminOnlyClass(chosenCls);
       const bonusShards = getAchievementBonusShards(achievementsState);
 
       setLevelUpData(null);
@@ -550,7 +714,7 @@ export default function App() {
     cvs.width = window.innerWidth;
     cvs.height = window.innerHeight;
     if (!dungeonCtrlRef.current) {
-      dungeonCtrlRef.current = new DungeonCanvasController(cvs, (snap, localId) => {
+      const ctrl = new DungeonCanvasController(cvs, (snap, localId) => {
         setDungeonSnapshot(snap);
         setDungeonLocalPlayerId(localId);
         if (snap.status !== 'playing') {
@@ -558,31 +722,50 @@ export default function App() {
           if (dungeonResultRecordedRef.current !== snap.runId) {
             dungeonResultRecordedRef.current = snap.runId;
             let nextDungeonSave: DungeonPermanentSave | null = null;
+            const localP = snap.players.find((p) => p.id === localId) || snap.players[0];
+            const bossesDefeatedCount = Object.values(snap.map.rooms).filter(
+              (r) => (r.type === 'boss' || r.type === 'miniboss') && r.cleared
+            ).length;
+
             if (!dungeonUsedAdminBypassRef.current) {
               nextDungeonSave = recordDungeonRunResult(loadDungeonSave(), snap, localId);
               setDungeonSave(nextDungeonSave);
+              if (localP) {
+                handleAchievementUpdates({
+                  total_kills: { add: Math.max(0, localP.kills) },
+                  ...(bossesDefeatedCount > 0 ? { bosses_slain: { add: bossesDefeatedCount } } : {}),
+                });
+              }
             }
 
             const currentUser = auth.currentUser;
-            const localP = snap.players.find((p) => p.id === localId) || snap.players[0];
             if (
               !dungeonUsedAdminBypassRef.current &&
               currentUser &&
               !currentUser.isAnonymous &&
               currentUser.emailVerified
             ) {
-              if (nextDungeonSave) {
-                void syncMyDungeonSave(currentUser, nextDungeonSave).then((synced) => {
-                  saveDungeonProgress(synced);
-                  setDungeonSave(synced);
-                });
-              }
-              void syncMyAchievements(currentUser, loadAchievementsState()).then((syncedAch) => {
-                saveAchievementsState(syncedAch);
-                setAchievementsState(syncedAch);
-              });
-
               void (async () => {
+                const [syncedDungeonSave, syncedAch] = await Promise.all([
+                  nextDungeonSave
+                    ? syncMyDungeonSave(currentUser, nextDungeonSave)
+                        .then((synced) => {
+                          saveDungeonProgress(synced);
+                          setDungeonSave(synced);
+                          return synced;
+                        })
+                        .catch(() => nextDungeonSave)
+                    : Promise.resolve(null),
+                  syncMyAchievements(currentUser, achievementsStateRef.current)
+                    .then((synced) => {
+                      achievementsStateRef.current = synced;
+                      saveAchievementsState(synced);
+                      setAchievementsState(synced);
+                      return synced;
+                    })
+                    .catch(() => achievementsStateRef.current),
+                ]);
+
                 let session =
                   activeRankingSessionRef.current ||
                   (await activeRankingSessionPromiseRef.current?.catch(() => null)) ||
@@ -592,113 +775,125 @@ export default function App() {
                 if (!session) {
                   session = await createRankingSession(currentUser);
                 }
-                if (!session || !localP) return;
 
-                const depth = (snap.map.rooms[snap.currentRoomId]?.depth || 0) + 1;
-                const gearItems = Object.values(localP.gear || {})
-                  .filter((g): g is NonNullable<typeof g> => Boolean(g))
-                  .map((g) => ({
-                    id: g.id,
-                    namePt: g.namePt,
-                    level: 1,
-                    rarity: g.rarity,
-                    kind: g.slot,
-                  }));
-                const dungeonItems = [
-                  ...(localP.weapon
-                    ? [
-                        {
-                          id: localP.weapon.id,
-                          namePt: localP.weapon.namePt,
-                          level: localP.weapon.level || 1,
-                          rarity: localP.weapon.rarity,
-                          kind: 'weapon',
-                        },
-                      ]
-                    : []),
-                  ...gearItems,
-                  ...localP.relics.map((r) => ({
-                    id: r.id,
-                    namePt: r.namePt,
-                    level: 1,
-                    rarity: r.rarity,
-                    kind: 'relic',
-                  })),
-                ];
-                const archDef = DUNGEON_ARCHETYPES[localP.archetypeId];
-                const bossesDefeatedCount = Object.values(snap.map.rooms).filter(
-                  (r) => (r.type === 'boss' || r.type === 'miniboss') && r.cleared
-                ).length;
+                let progressionSynced = false;
+                if (session && localP) {
+                  const depth = (snap.map.rooms[snap.currentRoomId]?.depth || 0) + 1;
+                  const gearItems = Object.values(localP.gear || {})
+                    .filter((g): g is NonNullable<typeof g> => Boolean(g))
+                    .map((g) => ({
+                      id: g.id,
+                      namePt: g.namePt,
+                      level: 1,
+                      rarity: g.rarity,
+                      kind: g.slot,
+                    }));
+                  const dungeonItems = [
+                    ...(localP.weapon
+                      ? [
+                          {
+                            id: localP.weapon.id,
+                            namePt: localP.weapon.namePt,
+                            level: localP.weapon.level || 1,
+                            rarity: localP.weapon.rarity,
+                            kind: 'weapon',
+                          },
+                        ]
+                      : []),
+                    ...gearItems,
+                    ...localP.relics.map((r) => ({
+                      id: r.id,
+                      namePt: r.namePt,
+                      level: 1,
+                      rarity: r.rarity,
+                      kind: 'relic',
+                    })),
+                  ];
+                  const archDef = DUNGEON_ARCHETYPES[localP.archetypeId];
 
-                const res = await submitRankingRun(currentUser, {
-                  runId: session.runId,
-                  sessionToken: session.signature,
-                  issuedAt: session.issuedAt,
-                  monstersSlain: localP.kills,
-                  totalDamageDealt: Math.round(localP.damageDealt),
-                  bestWave: Math.max(1, depth),
-                  durationSeconds: Math.max(1, Math.round(snap.elapsedTime)),
-                  mode: 'dungeon',
-                  matchDetails: {
-                    characterClass: localP.archetypeId,
-                    subject: localP.subjectId,
-                    bossesSlain: bossesDefeatedCount,
-                    highestHit: 0,
-                    levelReached: localP.level,
-                    chestsOpened: 0,
-                    deathWavesSurvived: 0,
-                    achievementsUnlocked: loadAchievementsState().unlockedIds.length,
-                    activeSpells: [],
-                    fusedSpells: [],
-                    items: dungeonItems,
-                    activePassives: [],
-                    activeSkill: archDef?.activeSkill
-                      ? {
-                          id: archDef.activeSkill.id,
-                          namePt: archDef.activeSkill.namePt,
-                          cooldown: archDef.activeSkill.cooldown,
-                        }
-                      : undefined,
-                  },
-                });
-                if (res.progression) {
-                  setServerProgression(res.progression);
-                  if (res.progression.newlyUnlocked && res.progression.newlyUnlocked.length > 0) {
-                    const first = SUBJECTS[res.progression.newlyUnlocked[0]];
+                  const res = await submitRankingRun(currentUser, {
+                    runId: session.runId,
+                    sessionToken: session.signature,
+                    issuedAt: session.issuedAt,
+                    monstersSlain: localP.kills,
+                    totalDamageDealt: Math.round(localP.damageDealt),
+                    bestWave: Math.max(1, depth),
+                    durationSeconds: Math.max(1, Math.round(snap.elapsedTime)),
+                    mode: 'dungeon',
+                    matchDetails: {
+                      characterClass: localP.archetypeId,
+                      subject: localP.subjectId,
+                      bossesSlain: bossesDefeatedCount,
+                      highestHit: 0,
+                      levelReached: localP.level,
+                      chestsOpened: 0,
+                      deathWavesSurvived: 0,
+                      achievementsUnlocked: syncedAch.unlockedIds.length,
+                      activeSpells: [],
+                      fusedSpells: [],
+                      items: dungeonItems,
+                      activePassives: [],
+                      activeSkill: archDef?.activeSkill
+                        ? {
+                            id: archDef.activeSkill.id,
+                            namePt: archDef.activeSkill.namePt,
+                            cooldown: archDef.activeSkill.cooldown,
+                          }
+                        : undefined,
+                    },
+                  });
+                  if (res.progression) {
+                    setServerProgression(res.progression);
+                    progressionSynced = true;
+                    if (res.progression.newlyUnlocked && res.progression.newlyUnlocked.length > 0) {
+                      const first = SUBJECTS[res.progression.newlyUnlocked[0]];
+                      showNotice(
+                        `Raça Superior Desbloqueada: ${first?.namePt || res.progression.newlyUnlocked[0]}!`,
+                        true
+                      );
+                    } else if (
+                      res.progression.newlyUnlockedClasses &&
+                      res.progression.newlyUnlockedClasses.length > 0
+                    ) {
+                      const firstCls = CLASSES[res.progression.newlyUnlockedClasses[0]];
+                      showNotice(
+                        `Nova Classe Desbloqueada: ${firstCls?.namePt || res.progression.newlyUnlockedClasses[0]}!`,
+                        true
+                      );
+                    } else if (res.ok) {
+                      showNotice('Expedição registrada no Ranking Global!', true);
+                    }
+                  } else if (res.offlineQueued) {
                     showNotice(
-                      `Raça Superior Desbloqueada: ${first?.namePt || res.progression.newlyUnlocked[0]}!`,
-                      true
+                      res.reason || 'Offline: expedição salva localmente para envio ao Ranking.',
+                      false
                     );
-                  } else if (
-                    res.progression.newlyUnlockedClasses &&
-                    res.progression.newlyUnlockedClasses.length > 0
-                  ) {
-                    const firstCls = CLASSES[res.progression.newlyUnlockedClasses[0]];
-                    showNotice(
-                      `Nova Classe Desbloqueada: ${firstCls?.namePt || res.progression.newlyUnlockedClasses[0]}!`,
-                      true
-                    );
+                  } else if (!res.ok && res.reason) {
+                    showNotice(res.reason, false);
                   } else if (res.ok) {
                     showNotice('Expedição registrada no Ranking Global!', true);
                   }
-                } else if (res.offlineQueued) {
-                  showNotice(
-                    res.reason || 'Offline: expedição salva localmente para envio ao Ranking.',
-                    false
+                }
+
+                if (!progressionSynced) {
+                  const prog = await syncMyRaceProgression(
+                    currentUser,
+                    buildLocalRaceProgress(syncedAch, syncedDungeonSave || loadDungeonSave())
                   );
-                } else if (!res.ok && res.reason) {
-                  showNotice(res.reason, false);
-                } else if (res.ok) {
-                  showNotice('Expedição registrada no Ranking Global!', true);
+                  if (prog) setServerProgression(prog);
                 }
               })();
             }
           }
         }
       });
+      ctrl.onTogglePause = () => {
+        setShowSettings((prev) => !prev);
+      };
+      dungeonCtrlRef.current = ctrl;
     }
     return dungeonCtrlRef.current;
-  }, [showNotice]);
+  }, [handleAchievementUpdates, showNotice]);
 
   const handleStartSoloDungeon = useCallback(
     (config: {
@@ -716,9 +911,7 @@ export default function App() {
       )
         ? config.archetypeId
         : 'wizard';
-      const usedAdminBypass =
-        !publicUnlockedRaces.includes(safeSubject) ||
-        !publicUnlockedClasses.includes(safeArchetype as ClassId);
+      const usedAdminBypass = isAdminOnlyClass(safeArchetype as ClassId);
       dungeonUsedAdminBypassRef.current = usedAdminBypass;
       setShowDungeonSetup(false);
       setActiveMode('dungeon');
@@ -780,7 +973,9 @@ export default function App() {
   const applyScopedStorageForUser = useCallback((uid: string | null | undefined) => {
     setAchievementsStorageScope(uid);
     setDungeonSaveStorageScope(uid);
-    setAchievementsState(loadAchievementsState());
+    const scopedAch = loadAchievementsState();
+    achievementsStateRef.current = scopedAch;
+    setAchievementsState(scopedAch);
     setDungeonSave(loadDungeonSave());
   }, []);
 
@@ -796,22 +991,23 @@ export default function App() {
       if (!user) {
         setIsAdminAuthorizedForGod(false);
         setShowAdminSandbox(false);
+        setPlayerNameProfile(null);
         setServerProgression(null);
         const guestRaces = getUnlockedRaceIds(buildLocalRaceProgress(loadAchievementsState(), loadDungeonSave()), false);
         const guestClasses = getUnlockedClassIds(buildLocalRaceProgress(loadAchievementsState(), loadDungeonSave()), false);
         engineRef.current?.revokeAdminAccess(guestRaces, guestClasses);
-        setSelectedSubject((prev) => (guestRaces.includes(prev) ? prev : 'human'));
-        setSelectedClass((prev) => (guestClasses.includes(prev) ? prev : 'wizard'));
+        applyHydratedUserPreferences(readStoredUserPreferences(null), null, guestRaces, guestClasses);
         return;
       }
 
-      const syncResult = await hydrateAndSyncAllAccountData(
-        user,
-        loadAchievementsState(),
-        loadDungeonSave()
-      );
+      const [syncResult, nameProfile] = await Promise.all([
+        hydrateAndSyncAllAccountData(user, achievementsStateRef.current, loadDungeonSave()),
+        fetchMyPlayerName(user).catch(() => null),
+      ]);
       if (!active) return;
 
+      setPlayerNameProfile(nameProfile);
+      achievementsStateRef.current = syncResult.achievements;
       saveAchievementsState(syncResult.achievements);
       saveDungeonProgress(syncResult.dungeonSave);
       setAchievementsState(syncResult.achievements);
@@ -825,58 +1021,83 @@ export default function App() {
       } else {
         setServerProgression(null);
       }
+      const achIds = syncResult.achievements.unlockedIds;
+      const allowedRaces = status.authorized
+        ? getUnlockedRaceIds(
+            progression?.metrics ||
+              buildLocalRaceProgress(syncResult.achievements, syncResult.dungeonSave),
+            true,
+            achIds
+          )
+        : progression
+        ? getUnlockedRaceIds(progression.metrics, false, achIds)
+        : getUnlockedRaceIds(
+            buildLocalRaceProgress(syncResult.achievements, syncResult.dungeonSave),
+            false,
+            achIds
+          );
+      const allowedClasses = status.authorized
+        ? getUnlockedClassIds(
+            progression?.metrics ||
+              buildLocalRaceProgress(syncResult.achievements, syncResult.dungeonSave),
+            true,
+            achIds
+          )
+        : progression
+        ? getUnlockedClassIds(progression.metrics, false, achIds)
+        : getUnlockedClassIds(
+            buildLocalRaceProgress(syncResult.achievements, syncResult.dungeonSave),
+            false,
+            achIds
+          );
+
       if (!status.authorized) {
         setShowAdminSandbox(false);
-        const achIds = syncResult.achievements.unlockedIds;
-        const allowedRaces = progression
-          ? getUnlockedRaceIds(progression.metrics, false, achIds)
-          : getUnlockedRaceIds(
-              buildLocalRaceProgress(syncResult.achievements, syncResult.dungeonSave),
-              false,
-              achIds
-            );
-        const allowedClasses = progression
-          ? getUnlockedClassIds(progression.metrics, false, achIds)
-          : getUnlockedClassIds(
-              buildLocalRaceProgress(syncResult.achievements, syncResult.dungeonSave),
-              false,
-              achIds
-            );
         engineRef.current?.revokeAdminAccess(allowedRaces, allowedClasses);
-        setSelectedSubject((prev) => (allowedRaces.includes(prev) ? prev : 'human'));
-        setSelectedClass((prev) => (allowedClasses.includes(prev) ? prev : 'wizard'));
       } else if (engineRef.current) {
         engineRef.current.isAdminAuthorizedForGod = true;
       }
+
+      applyHydratedUserPreferences(
+        syncResult.preferences || readStoredUserPreferences(verifiedUid),
+        verifiedUid,
+        allowedRaces,
+        allowedClasses
+      );
     });
 
+    const flushPendingAccountState = () => {
+      const currentUser = auth.currentUser;
+      if (!currentUser || currentUser.isAnonymous || !currentUser.emailVerified) return;
+      if (achievementsCloudDirtyRef.current && !engineRef.current?.isSandboxTainted) {
+        achievementsCloudDirtyRef.current = false;
+        void syncMyAchievements(currentUser, achievementsStateRef.current);
+      }
+      if (prefsCloudDirtyRef.current) {
+        prefsCloudDirtyRef.current = false;
+        void syncMyUserPreferences(currentUser, latestUserPrefsRef.current);
+      }
+    };
     const flushAchievementsOnHide = () => {
       if (document.visibilityState !== 'hidden') return;
-      const currentUser = auth.currentUser;
-      if (
-        achievementsCloudDirtyRef.current &&
-        currentUser &&
-        !currentUser.isAnonymous &&
-        currentUser.emailVerified &&
-        !engineRef.current?.isSandboxTainted
-      ) {
-        achievementsCloudDirtyRef.current = false;
-        void syncMyAchievements(currentUser, loadAchievementsState());
-      }
+      flushPendingAccountState();
     };
     const handleOnlineFlush = () => {
       const currentUser = auth.currentUser;
       if (!currentUser || currentUser.isAnonymous || !currentUser.emailVerified) return;
-      const ach = loadAchievementsState();
+      const ach = achievementsStateRef.current;
       const dSave = loadDungeonSave();
       void registerVerifiedUserAccount(currentUser, ach, buildLocalRaceProgress(ach, dSave));
       if (!engineRef.current?.isSandboxTainted) {
         achievementsCloudDirtyRef.current = false;
         void syncMyAchievements(currentUser, ach).then((synced) => {
+          achievementsStateRef.current = synced;
           saveAchievementsState(synced);
           setAchievementsState(synced);
         });
       }
+      prefsCloudDirtyRef.current = false;
+      void syncMyUserPreferences(currentUser, latestUserPrefsRef.current);
       void flushPendingRankingRuns(currentUser).then((res) => {
         if (res.flushed > 0) {
           showNotice(`${res.flushed} partida(s) pendente(s) sincronizada(s) no Ranking Global!`, true);
@@ -884,25 +1105,30 @@ export default function App() {
       });
     };
     document.addEventListener('visibilitychange', flushAchievementsOnHide);
+    window.addEventListener('pagehide', flushPendingAccountState);
     window.addEventListener('online', handleOnlineFlush);
 
     return () => {
       active = false;
       unsubscribe();
       document.removeEventListener('visibilitychange', flushAchievementsOnHide);
+      window.removeEventListener('pagehide', flushPendingAccountState);
       window.removeEventListener('online', handleOnlineFlush);
       if (authNoticeTimerRef.current) {
         window.clearTimeout(authNoticeTimerRef.current);
       }
+      if (prefsCloudSyncTimerRef.current) {
+        window.clearTimeout(prefsCloudSyncTimerRef.current);
+      }
     };
-  }, [applyScopedStorageForUser, showNotice]);
+  }, [applyHydratedUserPreferences, applyScopedStorageForUser, showNotice]);
 
   // Continuous runtime revocation check: if admin authorization is revoked externally, expire privileges immediately
   useEffect(() => {
     if (!authUser || !isAdminAuthorizedForGod) return;
     let active = true;
     const verifyLiveAdmin = async () => {
-      const status = await checkServerAdminStatus(authUser, true);
+      const status = await checkServerAdminStatus(authUser, false);
       if (!active) return;
       if (!status.authorized) {
         setIsAdminAuthorizedForGod(false);
@@ -920,7 +1146,7 @@ export default function App() {
     };
     const timer = window.setInterval(() => {
       void verifyLiveAdmin();
-    }, 30_000);
+    }, 60_000);
     window.addEventListener('focus', onFocus);
     return () => {
       active = false;
@@ -936,11 +1162,12 @@ export default function App() {
       setAuthUser(user);
       const verifiedUid = !user.isAnonymous && user.emailVerified ? user.uid : null;
       applyScopedStorageForUser(verifiedUid);
-      const syncResult = await hydrateAndSyncAllAccountData(
-        user,
-        loadAchievementsState(),
-        loadDungeonSave()
-      );
+      const [syncResult, nameProfile] = await Promise.all([
+        hydrateAndSyncAllAccountData(user, achievementsStateRef.current, loadDungeonSave()),
+        fetchMyPlayerName(user).catch(() => null),
+      ]);
+      setPlayerNameProfile(nameProfile);
+      achievementsStateRef.current = syncResult.achievements;
       saveAchievementsState(syncResult.achievements);
       saveDungeonProgress(syncResult.dungeonSave);
       setAchievementsState(syncResult.achievements);
@@ -953,25 +1180,45 @@ export default function App() {
       if (engineRef.current) {
         engineRef.current.isAdminAuthorizedForGod = status.authorized;
       }
+      const achIds = syncResult.achievements.unlockedIds;
+      const allowedRaces = status.authorized
+        ? getUnlockedRaceIds(
+            progression?.metrics ||
+              buildLocalRaceProgress(syncResult.achievements, syncResult.dungeonSave),
+            true,
+            achIds
+          )
+        : progression
+        ? getUnlockedRaceIds(progression.metrics, false, achIds)
+        : getUnlockedRaceIds(
+            buildLocalRaceProgress(syncResult.achievements, syncResult.dungeonSave),
+            false,
+            achIds
+          );
+      const allowedClasses = status.authorized
+        ? getUnlockedClassIds(
+            progression?.metrics ||
+              buildLocalRaceProgress(syncResult.achievements, syncResult.dungeonSave),
+            true,
+            achIds
+          )
+        : progression
+        ? getUnlockedClassIds(progression.metrics, false, achIds)
+        : getUnlockedClassIds(
+            buildLocalRaceProgress(syncResult.achievements, syncResult.dungeonSave),
+            false,
+            achIds
+          );
       if (!status.authorized) {
         setShowAdminSandbox(false);
-        const achIds = syncResult.achievements.unlockedIds;
-        const allowedRaces = progression
-          ? getUnlockedRaceIds(progression.metrics, false, achIds)
-          : getUnlockedRaceIds(
-              buildLocalRaceProgress(syncResult.achievements, syncResult.dungeonSave),
-              false,
-              achIds
-            );
-        const allowedClasses = progression
-          ? getUnlockedClassIds(progression.metrics, false, achIds)
-          : getUnlockedClassIds(
-              buildLocalRaceProgress(syncResult.achievements, syncResult.dungeonSave),
-              false,
-              achIds
-            );
         engineRef.current?.revokeAdminAccess(allowedRaces, allowedClasses);
       }
+      applyHydratedUserPreferences(
+        syncResult.preferences || readStoredUserPreferences(verifiedUid),
+        verifiedUid,
+        allowedRaces,
+        allowedClasses
+      );
       if (status.authorized) {
         showNotice(`Conta administrativa verificada: ${status.email || user.email}`, true);
       } else if (user.emailVerified && !user.isAnonymous) {
@@ -1000,7 +1247,7 @@ export default function App() {
     } finally {
       setAuthLoading(false);
     }
-  }, [applyScopedStorageForUser, showNotice]);
+  }, [applyHydratedUserPreferences, applyScopedStorageForUser, showNotice]);
 
   const handleSignOut = useCallback(async () => {
     setAuthLoading(true);
@@ -1009,25 +1256,26 @@ export default function App() {
       setAuthUser(null);
       setIsAdminAuthorizedForGod(false);
       setShowAdminSandbox(false);
+      setPlayerNameProfile(null);
       setServerProgression(null);
       applyScopedStorageForUser(null);
       const guestProgress = buildLocalRaceProgress(loadAchievementsState(), loadDungeonSave());
       const guestRaces = getUnlockedRaceIds(guestProgress, false);
       const guestClasses = getUnlockedClassIds(guestProgress, false);
       engineRef.current?.revokeAdminAccess(guestRaces, guestClasses);
-      setSelectedSubject('human');
-      setSelectedClass('wizard');
+      applyHydratedUserPreferences(readStoredUserPreferences(null), null, guestRaces, guestClasses);
       showNotice('Sessão encerrada.', true);
     } catch {
       showNotice('Erro ao encerrar sessão.', false);
     } finally {
       setAuthLoading(false);
     }
-  }, [applyScopedStorageForUser, showNotice]);
+  }, [applyHydratedUserPreferences, applyScopedStorageForUser, showNotice]);
 
   // Pause / Resume
   const handlePause = useCallback(() => {
     if (!engineRef.current || gameState !== 'playing') return;
+    sound.playPause(true);
     engineRef.current.pauseGame();
     syncEngineCollections();
     setGameState('paused');
@@ -1038,13 +1286,16 @@ export default function App() {
     setShowBlackMarket(false);
     setShowSpiritContracts(false);
     setShowEncyclopedia(false);
+    sound.playPause(false);
     engineRef.current.resumeGame();
     setGameState('playing');
   }, [gameState]);
 
   const handleAbandon = useCallback(() => {
     if (!engineRef.current) return;
-    const activeSummary = engineRef.current.extractActiveRunSummary();
+    sound.stopAmbient();
+    const wasGameOver = engineRef.current.gameState === 'gameover';
+    const activeSummary = wasGameOver ? null : engineRef.current.extractActiveRunSummary();
     setShowBlackMarket(false);
     setShowSpiritContracts(false);
     setShowEncyclopedia(false);
@@ -1060,18 +1311,44 @@ export default function App() {
       !engineRef.current.isSandboxTainted &&
       (activeSummary.enemiesSlain > 0 || activeSummary.totalDamage > 0 || activeSummary.survivedTime >= 15)
     ) {
-      const updated = trackAchievementProgress(loadAchievementsState(), {
+      const updated = trackAchievementProgress(achievementsStateRef.current, {
         best_wave: { max: activeSummary.waveReached },
         best_survival_seconds: { max: Math.floor(activeSummary.survivedTime) },
       });
+      achievementsStateRef.current = updated.state;
       saveAchievementsState(updated.state);
       setAchievementsState(updated.state);
       void submitInfiniteRunSummary(activeSummary);
     } else {
+      const currentUser = auth.currentUser;
+      if (
+        achievementsCloudDirtyRef.current &&
+        currentUser &&
+        !currentUser.isAnonymous &&
+        currentUser.emailVerified &&
+        !engineRef.current.isSandboxTainted
+      ) {
+        achievementsCloudDirtyRef.current = false;
+        void syncMyAchievements(currentUser, achievementsStateRef.current).then((synced) => {
+          achievementsStateRef.current = synced;
+          saveAchievementsState(synced);
+          setAchievementsState(synced);
+        });
+      }
+      if (
+        activeSummary &&
+        (activeSummary.sandboxTainted || engineRef.current.isSandboxTainted) &&
+        (activeSummary.enemiesSlain > 0 || activeSummary.totalDamage > 0 || activeSummary.survivedTime >= 15)
+      ) {
+        showNotice(
+          'Partida em Modo Sandbox QA / Deus dos Guardiões não entra no Ranking Global.',
+          false
+        );
+      }
       activeRankingSessionRef.current = null;
       activeRankingSessionPromiseRef.current = null;
     }
-  }, [submitInfiniteRunSummary]);
+  }, [showNotice, submitInfiniteRunSummary]);
 
   // Level Up Choice
   const handleSelectUpgrade = useCallback(
@@ -1140,11 +1417,13 @@ export default function App() {
       eng.pauseGame();
     }
     syncEngineCollections();
+    setEncyclopediaTarget(null);
     setShowEncyclopedia(true);
   }, [syncEngineCollections]);
 
   const closeEncyclopediaModal = useCallback(() => {
     setShowEncyclopedia(false);
+    setEncyclopediaTarget(null);
     const eng = engineRef.current;
     if (eng && gameState === 'playing') {
       eng.resumeGame();
@@ -1195,6 +1474,12 @@ export default function App() {
     engineRef.current.virtualJoystickEnabled = virtualJoystickEnabled;
   }, [showDamageNumbers, screenShakeEnabled, virtualJoystickEnabled]);
 
+  useEffect(() => {
+    if (activeMode === 'dungeon' && dungeonCtrlRef.current) {
+      dungeonCtrlRef.current.paused = showSettings;
+    }
+  }, [activeMode, showSettings]);
+
   // Fetch initial server status & poll periodically for live maintenance notice
   useEffect(() => {
     let active = true;
@@ -1221,6 +1506,7 @@ export default function App() {
       showCharacterSelect ||
       showEncyclopedia ||
       showSettings ||
+      showTutorial ||
       showAchievements ||
       showBlackMarket ||
       showSpiritContracts ||
@@ -1232,6 +1518,7 @@ export default function App() {
     showCharacterSelect,
     showEncyclopedia,
     showSettings,
+    showTutorial,
     showAchievements,
     showBlackMarket,
     showSpiritContracts,
@@ -1245,6 +1532,25 @@ export default function App() {
     engineRef.current.setPreviewConfig(selectedSubject, selectedClass);
   }, [selectedSubject, selectedClass]);
 
+  // Global DOM Gamepad Navigation for Xbox, PlayStation (PS4/PS5), Switch & Generic Controllers
+  useEffect(() => {
+    return startGamepadMenuNavigation({
+      onResumePaused: () => {
+        if (activeModeRef.current === 'infinite' && engineRef.current?.gameState === 'paused') {
+          setShowBlackMarket(false);
+          setShowSpiritContracts(false);
+          setShowEncyclopedia(false);
+          setShowSettings(false);
+          setShowTutorial(false);
+          setShowAdminSandbox(false);
+          sound.playPause(false);
+          engineRef.current.resumeGame();
+          setGameState('playing');
+        }
+      },
+    });
+  }, []);
+
   // Keep latest modal guards and mode accessible to window keydown listener
   const activeModeRef = useRef<'infinite' | 'dungeon'>(activeMode);
   useEffect(() => {
@@ -1257,6 +1563,7 @@ export default function App() {
       levelUpData ||
         chestPayload ||
         showSettings ||
+        showTutorial ||
         showEncyclopedia ||
         showBlackMarket ||
         showSpiritContracts ||
@@ -1270,6 +1577,7 @@ export default function App() {
     levelUpData,
     chestPayload,
     showSettings,
+    showTutorial,
     showEncyclopedia,
     showBlackMarket,
     showSpiritContracts,
@@ -1319,6 +1627,19 @@ export default function App() {
         engine.pauseGame();
         syncEngineCollections();
         setShowBlackMarket(true);
+      },
+      onOpenSpiritContractsTrigger: () => {
+        engine.pauseGame();
+        syncEngineCollections();
+        setShowSpiritContracts(true);
+      },
+      onPauseTrigger: () => {
+        if (engine.gameState === 'playing') {
+          sound.playPause(true);
+          engine.pauseGame();
+          syncEngineCollections();
+          setGameState('paused');
+        }
       },
     });
 
@@ -1418,6 +1739,7 @@ export default function App() {
     showCharacterSelect ||
     showEncyclopedia ||
     showSettings ||
+    showTutorial ||
     showAchievements ||
     showDungeonSetup ||
     showLeaderboard;
@@ -1499,6 +1821,8 @@ export default function App() {
           startingBonusShards={getAchievementBonusShards(achievementsState)}
           dungeonCompletedCount={dungeonSave.expeditionsCompleted}
           authEmail={authUser?.email || null}
+          playerDisplayName={playerNameProfile?.displayName || null}
+          playerTag={playerNameProfile?.tag || null}
           isAdminAuthorizedForGod={isAdminAuthorizedForGod}
           authLoading={authLoading}
           onSignIn={() => void handleSignIn()}
@@ -1506,10 +1830,16 @@ export default function App() {
           onStart={() => handleStartGame()}
           onOpenDungeonSetup={() => setShowDungeonSetup(true)}
           onOpenLeaderboard={() => setShowLeaderboard(true)}
-          onOpenEncyclopedia={() => setShowEncyclopedia(true)}
+          onOpenEncyclopedia={() => {
+            setEncyclopediaTarget(null);
+            setShowEncyclopedia(true);
+          }}
           onOpenCharacterSelect={() => setShowCharacterSelect(true)}
           onOpenAchievements={() => setShowAchievements(true)}
           onOpenSettings={() => setShowSettings(true)}
+          onOpenTutorial={() => setShowTutorial(true)}
+          fontScale={fontScale}
+          onCycleFontScale={handleCycleFontScale}
           serverStatus={serverStatus}
         />
       )}
@@ -1524,11 +1854,12 @@ export default function App() {
         </div>
       )}
 
-      <Suspense fallback={null}>
-        {/* Global Ranking Modal (Registered Verified Accounts Only) */}
+      {/* Global Ranking Modal (Registered Verified Accounts Only) */}
         {showLeaderboard && (
           <LeaderboardModal
             authUser={authUser}
+            initialPlayerName={playerNameProfile}
+            onPlayerNameUpdated={(profile) => setPlayerNameProfile(profile)}
             onSignIn={() => void handleSignIn()}
             onClose={() => setShowLeaderboard(false)}
           />
@@ -1559,6 +1890,11 @@ export default function App() {
             unlockedRaces={unlockedRaces}
             unlockedClasses={unlockedClasses}
             unlockedAchievementIds={achievementsState.unlockedIds}
+            onOpenClassGuide={(clsId) => {
+              setShowCharacterSelect(false);
+              setEncyclopediaTarget({ tab: 'classes', classId: clsId });
+              setShowEncyclopedia(true);
+            }}
             onConfirm={(subId, clsId) => {
               const safeSub = unlockedRaces.includes(subId) ? subId : 'human';
               const safeCls = unlockedClasses.includes(clsId) ? clsId : 'wizard';
@@ -1727,9 +2063,13 @@ export default function App() {
               inventory={inventory}
               onResume={handleResume}
               onAbandon={handleAbandon}
-              onOpenEncyclopedia={() => setShowEncyclopedia(true)}
+              onOpenEncyclopedia={() => {
+                setEncyclopediaTarget(null);
+                setShowEncyclopedia(true);
+              }}
               onOpenMarket={openMarketModal}
               onOpenSettings={() => setShowSettings(true)}
+              onOpenTutorial={() => setShowTutorial(true)}
             />
           )}
 
@@ -1739,6 +2079,9 @@ export default function App() {
             activeSpells={activeSpells}
             activePassives={activePassives}
             runTime={hudSnapshot.time}
+            initialTab={encyclopediaTarget?.tab}
+            highlightClassId={encyclopediaTarget?.classId}
+            isAdmin={isAdminAuthorizedForGod}
             onClose={closeEncyclopediaModal}
           />
         )}
@@ -1753,6 +2096,37 @@ export default function App() {
             onToggleScreenShake={() => setScreenShakeEnabled(!screenShakeEnabled)}
             virtualJoystickEnabled={virtualJoystickEnabled}
             onToggleVirtualJoystick={() => setVirtualJoystickEnabled(!virtualJoystickEnabled)}
+            fontScale={fontScale}
+            onChangeFontScale={(next) => setFontScale(next)}
+            onOpenTutorial={() => {
+              setShowSettings(false);
+              setShowTutorial(true);
+            }}
+          />
+        )}
+
+        {/* Interactive Tutorial & Guide Modal */}
+        {showTutorial && (
+          <TutorialModal
+            tutorialCompleted={tutorialCompleted}
+            onMarkCompleted={() => setTutorialCompleted(true)}
+            onOpenCharacterSelect={
+              gameState === 'title'
+                ? () => {
+                    setShowTutorial(false);
+                    setShowCharacterSelect(true);
+                  }
+                : undefined
+            }
+            onOpenAchievements={() => {
+              setShowTutorial(false);
+              setShowAchievements(true);
+            }}
+            onOpenSettings={() => {
+              setShowTutorial(false);
+              setShowSettings(true);
+            }}
+            onClose={() => setShowTutorial(false)}
           />
         )}
 
@@ -1776,6 +2150,7 @@ export default function App() {
               onTriggerSkill={() => dungeonCtrlRef.current?.triggerSkill()}
               onInteract={() => dungeonCtrlRef.current?.interact()}
               onUseConsumable={(idx) => dungeonCtrlRef.current?.useConsumable(idx)}
+              onOpenSettings={() => setShowSettings(true)}
               onLeave={handleExitDungeon}
             />
 
@@ -1824,7 +2199,6 @@ export default function App() {
             )}
           </>
         )}
-      </Suspense>
     </div>
   );
 }

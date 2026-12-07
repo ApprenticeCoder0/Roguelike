@@ -91,6 +91,7 @@ export class SpellPixelRenderer {
       stone_spirit_elite: SpriteBaker.bake(spiritMatrix, { D: '#292524', M: '#57534e', L: '#a8a29e', W: '#f59e0b' }, 3.6, '#090705'),
       stone_spirit_king: SpriteBaker.bake(spiritMatrix, { D: '#451a03', M: '#c89d54', L: '#f3d078', W: '#ffffff' }, 4.2, '#090705'),
       god_of_spirits: SpriteBaker.bake(spiritMatrix, { D: '#c89d54', M: '#f3d078', L: '#fff5e4', W: '#ffffff' }, 4.8, '#090705'),
+      wisp_familiar: SpriteBaker.bake(spiritMatrix, { D: '#581c87', M: '#a855f7', L: '#e9d5ff', W: '#fff5e4' }, 3.2, '#090705'),
       skeleton_warrior: SpriteBaker.bake(skelMatrix, { W: '#e8dcc8', K: '#090705' }, 3.0, '#090705'),
       skeleton_archer: SpriteBaker.bake(skelMatrix, { W: '#a7f3d0', K: '#090705' }, 3.0, '#090705'),
       bone_knight: SpriteBaker.bake(skelMatrix, { W: '#c89d54', K: '#1e1b18' }, 3.7, '#090705'),
@@ -342,6 +343,29 @@ export class SpellPixelRenderer {
     const iy = Math.round(ep.y);
     const col = ep.color || '#d946ef';
     const core = ep.coreColor || '#fff5e4';
+
+    if (ep.kind === 'crescent') {
+      const ang = Math.atan2(ep.vy, ep.vx);
+      const size = Math.max(12, ep.radius * 1.35);
+      ctx.save();
+      ctx.translate(ix, iy);
+      ctx.rotate(ang);
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(0, 0, size, -Math.PI * 0.45, Math.PI * 0.45);
+      ctx.arc(-size * 0.35, 0, size * 0.85, Math.PI * 0.42, -Math.PI * 0.42, true);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = core;
+      ctx.beginPath();
+      ctx.arc(size * 0.08, 0, size * 0.72, -Math.PI * 0.38, Math.PI * 0.38);
+      ctx.arc(-size * 0.18, 0, size * 0.62, Math.PI * 0.35, -Math.PI * 0.35, true);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
 
     if (ep.behavior === 'boomerang' || ep.kind === 'scythe') {
       ctx.save();

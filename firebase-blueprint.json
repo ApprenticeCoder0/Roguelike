@@ -19,6 +19,14 @@
         "achievementsUnlocked": {
           "type": "number"
         },
+        "playerName": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "preferences": {
+          "type": "object",
+          "description": "PII-free UI, audio, font scaling, tutorial, and character/arena selection preferences synced across logins."
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time"

@@ -24,9 +24,31 @@
 }
 
 @layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    font-size: calc(16px * var(--ui-font-scale, 1));
+  }
+
+  @media (max-width: 639px) {
+    html {
+      font-size: clamp(
+        13.5px,
+        calc(3.55vw * var(--ui-font-scale, 1) + 1.5px),
+        calc(16px * var(--ui-font-scale, 1))
+      );
+    }
+  }
+
   html, body, #root {
     width: 100%;
+    max-width: 100%;
     height: 100%;
+    height: 100dvh;
     margin: 0;
     padding: 0;
     overflow: hidden;
@@ -38,6 +60,81 @@
     font-family: 'VT323', monospace;
     image-rendering: pixelated;
   }
+}
+
+/* Accessibility font scaling for fixed pixel-size utilities */
+html[data-font-scale="large"] .text-\[7px\] { font-size: 8.5px; }
+html[data-font-scale="large"] .text-\[8px\] { font-size: 9.5px; }
+html[data-font-scale="large"] .text-\[9px\] { font-size: 10.5px; }
+html[data-font-scale="large"] .text-\[10px\] { font-size: 11.5px; }
+html[data-font-scale="large"] .text-\[11px\] { font-size: 13px; }
+
+html[data-font-scale="xlarge"] .text-\[7px\] { font-size: 9.5px; }
+html[data-font-scale="xlarge"] .text-\[8px\] { font-size: 10.5px; }
+html[data-font-scale="xlarge"] .text-\[9px\] { font-size: 12px; }
+html[data-font-scale="xlarge"] .text-\[10px\] { font-size: 13px; }
+html[data-font-scale="xlarge"] .text-\[11px\] { font-size: 14.5px; }
+
+html[data-font-scale="xxlarge"] .text-\[7px\] { font-size: 10.5px; }
+html[data-font-scale="xxlarge"] .text-\[8px\] { font-size: 12px; }
+html[data-font-scale="xxlarge"] .text-\[9px\] { font-size: 13px; }
+html[data-font-scale="xxlarge"] .text-\[10px\] { font-size: 14.5px; }
+html[data-font-scale="xxlarge"] .text-\[11px\] { font-size: 16px; }
+
+/* Mobile viewport-adaptive container resizing when enlarged fonts are active */
+@media (max-width: 639px) {
+  html[data-font-scale="large"] .grimoire-folio,
+  html[data-font-scale="large"] .grimoire-folio-crimson,
+  html[data-font-scale="xlarge"] .grimoire-folio,
+  html[data-font-scale="xlarge"] .grimoire-folio-crimson,
+  html[data-font-scale="xxlarge"] .grimoire-folio,
+  html[data-font-scale="xxlarge"] .grimoire-folio-crimson {
+    padding: 0.625rem;
+    max-height: 96dvh;
+  }
+
+  html[data-font-scale="xlarge"] .vessel-shrine,
+  html[data-font-scale="xxlarge"] .vessel-shrine,
+  html[data-font-scale="xlarge"] .instrument-bar,
+  html[data-font-scale="xxlarge"] .instrument-bar,
+  html[data-font-scale="xlarge"] .deed-tablet,
+  html[data-font-scale="xxlarge"] .deed-tablet,
+  html[data-font-scale="xlarge"] .codex-folio-spine,
+  html[data-font-scale="xxlarge"] .codex-folio-spine,
+  html[data-font-scale="xlarge"] .soul-pact-plate,
+  html[data-font-scale="xxlarge"] .soul-pact-plate,
+  html[data-font-scale="xlarge"] .grimoire-dossier,
+  html[data-font-scale="xxlarge"] .grimoire-dossier {
+    padding: 0.625rem;
+  }
+
+  html[data-font-scale="xlarge"] .expedition-gate,
+  html[data-font-scale="xxlarge"] .expedition-gate {
+    padding: 0.65rem 0.75rem;
+  }
+
+  html[data-font-scale="xlarge"] .text-\[7px\] { font-size: 8.5px; }
+  html[data-font-scale="xlarge"] .text-\[8px\] { font-size: 9.5px; }
+  html[data-font-scale="xlarge"] .text-\[9px\] { font-size: 10.5px; }
+  html[data-font-scale="xlarge"] .text-\[10px\] { font-size: 11.5px; }
+  html[data-font-scale="xlarge"] .text-\[11px\] { font-size: 12.5px; }
+
+  html[data-font-scale="xxlarge"] .text-\[7px\] { font-size: 9.5px; }
+  html[data-font-scale="xxlarge"] .text-\[8px\] { font-size: 10.5px; }
+  html[data-font-scale="xxlarge"] .text-\[9px\] { font-size: 11.5px; }
+  html[data-font-scale="xxlarge"] .text-\[10px\] { font-size: 12.5px; }
+  html[data-font-scale="xxlarge"] .text-\[11px\] { font-size: 13.5px; }
+}
+
+.grimoire-folio,
+.grimoire-folio-crimson,
+.instrument-bar,
+.deed-tablet,
+.codex-folio-spine,
+.soul-pact-plate,
+.vessel-shrine {
+  max-width: 100%;
+  overflow-wrap: break-word;
 }
 
 /* ================= 3-TIER PIXEL TYPOGRAPHIC HIERARCHY ================= */
@@ -276,16 +373,60 @@ canvas,
   transition: transform 0.08s steps(2), border-color 0.1s, background 0.1s;
 }
 
-.instrument-bar:hover,
-.instrument-bar:focus-visible {
+button.instrument-bar:hover,
+button.instrument-bar:focus-visible,
+a.instrument-bar:hover,
+a.instrument-bar:focus-visible {
   border-color: var(--border-gold);
   background: linear-gradient(180deg, #1a1511 0%, #100c09 100%);
   outline: none;
 }
 
-.instrument-bar:active {
+button.instrument-bar:active,
+a.instrument-bar:active {
   transform: translateY(2px);
   box-shadow: 0 1px 0 0 #050403;
+}
+
+/* Pixel-art carved brass volume slider */
+.pixel-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 12px;
+  background: #090705;
+  border: 2px solid #4d3b2d;
+  box-shadow: inset 0 2px 0 #050403;
+  cursor: pointer;
+}
+
+.pixel-slider:hover:not(:disabled) {
+  border-color: var(--border-gold);
+}
+
+.pixel-slider:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pixel-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 22px;
+  background: linear-gradient(180deg, #f3d078 0%, #c89d54 60%, #8c6626 100%);
+  border: 2px solid #231910;
+  box-shadow: inset 1px 1px 0 #fff5e4, 0 2px 0 #050403;
+  cursor: pointer;
+}
+
+.pixel-slider::-moz-range-thumb {
+  width: 16px;
+  height: 22px;
+  border-radius: 0;
+  background: linear-gradient(180deg, #f3d078 0%, #c89d54 60%, #8c6626 100%);
+  border: 2px solid #231910;
+  box-shadow: inset 1px 1px 0 #fff5e4, 0 2px 0 #050403;
+  cursor: pointer;
 }
 
 /* RIGHT COLUMN: ARCHITECTURAL BOUND VESSEL SHRINE (NO CARD-WITHIN-CARD) */
@@ -428,12 +569,18 @@ canvas,
     0 1px 0 0 #050403;
 }
 
-/* Focus ring for keyboard accessibility */
+/* Focus ring for keyboard & gamepad navigation accessibility */
 button:focus-visible,
 select:focus-visible,
 input:focus-visible {
   outline: 2px solid var(--gold-bright);
   outline-offset: 2px;
+}
+
+.gamepad-focus {
+  outline: 3px solid var(--gold-bright) !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 14px rgba(243, 208, 120, 0.55) !important;
 }
 
 /* Torch ember pixel flicker */

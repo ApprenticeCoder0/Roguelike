@@ -42,9 +42,85 @@ service cloud.firestore {
       );
     }
 
+    function isValidAudioSettingsMap(a) {
+      return a is map
+        && a.keys().hasAll([
+          'isMuted',
+          'masterVolume',
+          'ambientVolume',
+          'natureVolume',
+          'sfxVolume',
+          'uiVolume',
+          'ambientEnabled',
+          'natureEnabled',
+          'sfxEnabled',
+          'uiEnabled'
+        ])
+        && a.keys().hasOnly([
+          'isMuted',
+          'masterVolume',
+          'ambientVolume',
+          'natureVolume',
+          'sfxVolume',
+          'uiVolume',
+          'ambientEnabled',
+          'natureEnabled',
+          'sfxEnabled',
+          'uiEnabled'
+        ])
+        && a.isMuted is bool
+        && a.masterVolume is number && a.masterVolume >= 0 && a.masterVolume <= 1
+        && a.ambientVolume is number && a.ambientVolume >= 0 && a.ambientVolume <= 1
+        && a.natureVolume is number && a.natureVolume >= 0 && a.natureVolume <= 1
+        && a.sfxVolume is number && a.sfxVolume >= 0 && a.sfxVolume <= 1
+        && a.uiVolume is number && a.uiVolume >= 0 && a.uiVolume <= 1
+        && a.ambientEnabled is bool
+        && a.natureEnabled is bool
+        && a.sfxEnabled is bool
+        && a.uiEnabled is bool;
+    }
+
+    function isValidUserPreferences(p) {
+      return p is map
+        && p.keys().hasAll([
+          'selectedSubject',
+          'selectedClass',
+          'selectedArenaId',
+          'fontScale',
+          'tutorialCompleted',
+          'showDamageNumbers',
+          'screenShakeEnabled',
+          'virtualJoystickEnabled',
+          'audio',
+          'updatedAtMs'
+        ])
+        && p.keys().hasOnly([
+          'selectedSubject',
+          'selectedClass',
+          'selectedArenaId',
+          'fontScale',
+          'tutorialCompleted',
+          'showDamageNumbers',
+          'screenShakeEnabled',
+          'virtualJoystickEnabled',
+          'audio',
+          'updatedAtMs'
+        ])
+        && p.selectedSubject is string && p.selectedSubject.size() > 0 && p.selectedSubject.size() <= 40
+        && p.selectedClass is string && p.selectedClass.size() > 0 && p.selectedClass.size() <= 40
+        && p.selectedArenaId is string && p.selectedArenaId.size() > 0 && p.selectedArenaId.size() <= 40
+        && p.fontScale is string && p.fontScale.size() <= 16 && p.fontScale in ['normal', 'large', 'xlarge', 'xxlarge']
+        && p.tutorialCompleted is bool
+        && p.showDamageNumbers is bool
+        && p.screenShakeEnabled is bool
+        && p.virtualJoystickEnabled is bool
+        && isValidAudioSettingsMap(p.audio)
+        && p.updatedAtMs is number && p.updatedAtMs >= 0 && p.updatedAtMs <= 9999999999999;
+    }
+
     function isValidUserProgress(data, userId) {
       return data.keys().hasAll(['uid', 'bestWave', 'totalKills', 'achievementsUnlocked', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'bestWave', 'totalKills', 'achievementsUnlocked', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'bestWave', 'totalKills', 'achievementsUnlocked', 'playerName', 'preferences', 'updatedAt'])
         && data.uid is string
         && data.uid.size() > 0
         && data.uid.size() <= 128
@@ -59,6 +135,13 @@ service cloud.firestore {
         && data.achievementsUnlocked is number
         && data.achievementsUnlocked >= 0
         && data.achievementsUnlocked <= 100
+        && (!('playerName' in data) || (
+          data.playerName is string
+          && data.playerName.size() >= 2
+          && data.playerName.size() <= 24
+          && !data.playerName.matches('.*@.*')
+        ))
+        && (!('preferences' in data) || isValidUserPreferences(data.preferences))
         && data.updatedAt == request.time;
     }
 
@@ -207,14 +290,14 @@ service cloud.firestore {
         && data.subject.size() <= 48
         && data.waveReached is number && data.waveReached >= 1 && data.waveReached <= 1000
         && data.durationSeconds is number && data.durationSeconds >= 1 && data.durationSeconds <= 864000
-        && data.monstersSlain is number && data.monstersSlain >= 0 && data.monstersSlain <= 250000
-        && data.totalDamageDealt is number && data.totalDamageDealt >= 0 && data.totalDamageDealt <= 5000000000
+        && data.monstersSlain is number && data.monstersSlain >= 0 && data.monstersSlain <= 1000000
+        && data.totalDamageDealt is number && data.totalDamageDealt >= 0 && data.totalDamageDealt <= 50000000000
         && data.avgDps is number && data.avgDps >= 0 && data.avgDps <= 50000000
-        && data.bossesSlain is number && data.bossesSlain >= 0 && data.bossesSlain <= 200
-        && data.highestHit is number && data.highestHit >= 0 && data.highestHit <= 500000000
-        && data.levelReached is number && data.levelReached >= 1 && data.levelReached <= 500
-        && data.chestsOpened is number && data.chestsOpened >= 0 && data.chestsOpened <= 500
-        && data.deathWavesSurvived is number && data.deathWavesSurvived >= 0 && data.deathWavesSurvived <= 100
+        && data.bossesSlain is number && data.bossesSlain >= 0 && data.bossesSlain <= 2000
+        && data.highestHit is number && data.highestHit >= 0 && data.highestHit <= 5000000000
+        && data.levelReached is number && data.levelReached >= 1 && data.levelReached <= 2000
+        && data.chestsOpened is number && data.chestsOpened >= 0 && data.chestsOpened <= 5000
+        && data.deathWavesSurvived is number && data.deathWavesSurvived >= 0 && data.deathWavesSurvived <= 1000
         && data.activeSpells is list && data.activeSpells.size() <= 12 && (data.activeSpells.size() == 0 || data.activeSpells[0] is map)
         && data.fusedSpells is list && data.fusedSpells.size() <= 12 && (data.fusedSpells.size() == 0 || data.fusedSpells[0] is string)
         && data.items is list && data.items.size() <= 24 && (data.items.size() == 0 || data.items[0] is map)
@@ -305,19 +388,19 @@ service cloud.firestore {
     }
 
     function isMonotonicAchievementMetrics(nextM, prevM) {
-      return nextM.total_kills >= prevM.total_kills
-        && nextM.total_chests >= prevM.total_chests
-        && nextM.best_wave >= prevM.best_wave
-        && nextM.best_survival_seconds >= prevM.best_survival_seconds
-        && nextM.bosses_slain >= prevM.bosses_slain
-        && nextM.death_waves_survived >= prevM.death_waves_survived
-        && nextM.divine_chests_opened >= prevM.divine_chests_opened
-        && nextM.black_market_trades >= prevM.black_market_trades
-        && nextM.spirits_contracted >= prevM.spirits_contracted
-        && nextM.undead_raised >= prevM.undead_raised
-        && nextM.berserker_triggers >= prevM.berserker_triggers
-        && nextM.fusions_forged >= prevM.fusions_forged
-        && nextM.ember_wyrm_slain >= prevM.ember_wyrm_slain;
+      return (!('total_kills' in prevM) || nextM.total_kills >= prevM.total_kills)
+        && (!('total_chests' in prevM) || nextM.total_chests >= prevM.total_chests)
+        && (!('best_wave' in prevM) || nextM.best_wave >= prevM.best_wave)
+        && (!('best_survival_seconds' in prevM) || nextM.best_survival_seconds >= prevM.best_survival_seconds)
+        && (!('bosses_slain' in prevM) || nextM.bosses_slain >= prevM.bosses_slain)
+        && (!('death_waves_survived' in prevM) || nextM.death_waves_survived >= prevM.death_waves_survived)
+        && (!('divine_chests_opened' in prevM) || nextM.divine_chests_opened >= prevM.divine_chests_opened)
+        && (!('black_market_trades' in prevM) || nextM.black_market_trades >= prevM.black_market_trades)
+        && (!('spirits_contracted' in prevM) || nextM.spirits_contracted >= prevM.spirits_contracted)
+        && (!('undead_raised' in prevM) || nextM.undead_raised >= prevM.undead_raised)
+        && (!('berserker_triggers' in prevM) || nextM.berserker_triggers >= prevM.berserker_triggers)
+        && (!('fusions_forged' in prevM) || nextM.fusions_forged >= prevM.fusions_forged)
+        && (!('ember_wyrm_slain' in prevM) || nextM.ember_wyrm_slain >= prevM.ember_wyrm_slain);
     }
 
     function isValidUserDungeonSave(data, userId) {
@@ -374,7 +457,7 @@ service cloud.firestore {
       allow list, write: if false;
     }
 
-    // PII-free user progression document
+    // PII-free user progression & public player display name document
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
       allow list: if false;
@@ -385,7 +468,11 @@ service cloud.firestore {
         && isValidUserProgress(incoming(), userId)
         && isOwner(userId)
         && incoming().uid == existing().uid
-        && incoming().diff(existing()).affectedKeys().hasOnly(['bestWave', 'totalKills', 'achievementsUnlocked', 'updatedAt']);
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['bestWave', 'totalKills', 'achievementsUnlocked', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['playerName', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['preferences', 'updatedAt'])
+        );
       allow delete: if false;
     }
 
@@ -402,15 +489,15 @@ service cloud.firestore {
         && isRegisteredVerifiedUser()
         && isOwner(userId)
         && incoming().uid == existing().uid
-        && incoming().bestWave >= existing().bestWave
-        && incoming().totalKills >= existing().totalKills
-        && incoming().bossesSlain >= existing().bossesSlain
-        && incoming().bestSurvivalSeconds >= existing().bestSurvivalSeconds
-        && incoming().fusionsForged >= existing().fusionsForged
-        && incoming().totalChests >= existing().totalChests
-        && incoming().deathWavesSurvived >= existing().deathWavesSurvived
-        && incoming().achievementsUnlocked >= existing().achievementsUnlocked
-        && incoming().dungeonClears >= existing().dungeonClears
+        && (!('bestWave' in existing()) || incoming().bestWave >= existing().bestWave)
+        && (!('totalKills' in existing()) || incoming().totalKills >= existing().totalKills)
+        && (!('bossesSlain' in existing()) || incoming().bossesSlain >= existing().bossesSlain)
+        && (!('bestSurvivalSeconds' in existing()) || incoming().bestSurvivalSeconds >= existing().bestSurvivalSeconds)
+        && (!('fusionsForged' in existing()) || incoming().fusionsForged >= existing().fusionsForged)
+        && (!('totalChests' in existing()) || incoming().totalChests >= existing().totalChests)
+        && (!('deathWavesSurvived' in existing()) || incoming().deathWavesSurvived >= existing().deathWavesSurvived)
+        && (!('achievementsUnlocked' in existing()) || incoming().achievementsUnlocked >= existing().achievementsUnlocked)
+        && (!('dungeonClears' in existing()) || incoming().dungeonClears >= existing().dungeonClears)
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'bestWave',
           'totalKills',
@@ -439,9 +526,9 @@ service cloud.firestore {
         && isRegisteredVerifiedUser()
         && isOwner(userId)
         && incoming().uid == existing().uid
-        && incoming().version == existing().version
-        && isMonotonicAchievementMetrics(incoming().metrics, existing().metrics)
-        && incoming().unlockedIds.size() >= existing().unlockedIds.size()
+        && (!('version' in existing()) || incoming().version == existing().version)
+        && (!('metrics' in existing()) || isMonotonicAchievementMetrics(incoming().metrics, existing().metrics))
+        && (!('unlockedIds' in existing()) || incoming().unlockedIds.size() >= existing().unlockedIds.size())
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'metrics',
           'unlockedIds',
@@ -463,15 +550,15 @@ service cloud.firestore {
         && isRegisteredVerifiedUser()
         && isOwner(userId)
         && incoming().uid == existing().uid
-        && incoming().version == existing().version
-        && incoming().expeditionsCompleted >= existing().expeditionsCompleted
-        && incoming().expeditionsAttempted >= existing().expeditionsAttempted
-        && incoming().regionsCleared.size() >= existing().regionsCleared.size()
-        && incoming().discoveredEvolutions.size() >= existing().discoveredEvolutions.size()
-        && incoming().discoveredRelics.size() >= existing().discoveredRelics.size()
-        && incoming().bossesDefeated.size() >= existing().bossesDefeated.size()
-        && incoming().bestSoloScore >= existing().bestSoloScore
-        && incoming().bestCoopScore >= existing().bestCoopScore
+        && (!('version' in existing()) || incoming().version == existing().version)
+        && (!('expeditionsCompleted' in existing()) || incoming().expeditionsCompleted >= existing().expeditionsCompleted)
+        && (!('expeditionsAttempted' in existing()) || incoming().expeditionsAttempted >= existing().expeditionsAttempted)
+        && (!('regionsCleared' in existing()) || incoming().regionsCleared.size() >= existing().regionsCleared.size())
+        && (!('discoveredEvolutions' in existing()) || incoming().discoveredEvolutions.size() >= existing().discoveredEvolutions.size())
+        && (!('discoveredRelics' in existing()) || incoming().discoveredRelics.size() >= existing().discoveredRelics.size())
+        && (!('bossesDefeated' in existing()) || incoming().bossesDefeated.size() >= existing().bossesDefeated.size())
+        && (!('bestSoloScore' in existing()) || incoming().bestSoloScore >= existing().bestSoloScore)
+        && (!('bestCoopScore' in existing()) || incoming().bestCoopScore >= existing().bestCoopScore)
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'expeditionsCompleted',
           'expeditionsAttempted',
@@ -499,10 +586,10 @@ service cloud.firestore {
         && isOwner(userId)
         && incoming().uid == existing().uid
         && incoming().tag == existing().tag
-        && incoming().monstersSlain >= existing().monstersSlain
-        && incoming().totalDamageDealt >= existing().totalDamageDealt
-        && incoming().bestWave >= existing().bestWave
-        && incoming().matchesCount >= existing().matchesCount
+        && (!('monstersSlain' in existing()) || incoming().monstersSlain >= existing().monstersSlain)
+        && (!('totalDamageDealt' in existing()) || incoming().totalDamageDealt >= existing().totalDamageDealt)
+        && (!('bestWave' in existing()) || incoming().bestWave >= existing().bestWave)
+        && (!('matchesCount' in existing()) || incoming().matchesCount >= existing().matchesCount)
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'displayName',
           'monstersSlain',

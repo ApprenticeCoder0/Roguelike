@@ -127,25 +127,28 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({ level, options, onSe
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-[#070504]/90 select-none">
-      <div className="relative w-full max-w-6xl flex flex-col items-center max-h-[94vh] overflow-y-auto py-2">
+    <div
+      data-gamepad-self-handled="true"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-6 bg-[#070504]/90 select-none overflow-hidden"
+    >
+      <div className="relative w-full max-w-6xl flex flex-col items-center max-h-[96dvh] overflow-y-auto overflow-x-hidden touch-pan-y overscroll-contain py-2">
         {/* Ornate Dark Fantasy Level Up Header */}
-        <div className="flex flex-col items-center mb-5 sm:mb-6 w-full max-w-md">
+        <div className="flex flex-col items-center mb-4 sm:mb-6 w-full max-w-md px-1">
           <div className="w-full mb-2">
             <OrnamentalDivider label="Despertar Arcano" />
           </div>
 
-          <div className="grimoire-folio px-7 py-3 relative">
+          <div className="grimoire-folio px-4 sm:px-7 py-2.5 sm:py-3 relative max-w-full">
             <PixelCornerBrackets tone="gold" />
             <h2
-              className="font-pixel-display text-lg sm:text-xl text-[#f3d078] text-center leading-none"
+              className="font-pixel-display text-base sm:text-xl text-[#f3d078] text-center leading-snug break-words"
               style={{ textShadow: '3px 3px 0 #3d110e' }}
             >
               LEVEL UP! [ {level} ]
             </h2>
           </div>
 
-          <p className="font-pixel text-lg sm:text-xl text-[#c4b59e] mt-2 text-center">
+          <p className="font-pixel text-base sm:text-xl text-[#c4b59e] mt-2 text-center break-words max-w-full">
             Escolha uma dádiva arcana · Teclas [1-{options.length}] ou D-Pad / [A]
           </p>
         </div>
@@ -154,7 +157,7 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({ level, options, onSe
         <div
           className={`grid grid-cols-1 sm:grid-cols-2 ${
             options.length >= 4 ? 'lg:grid-cols-4' : 'md:grid-cols-3'
-          } gap-3.5 w-full`}
+          } gap-3 sm:gap-3.5 w-full min-w-0`}
         >
           {options.map((opt, idx) => {
             const rarity = getRarityStyle(opt);
@@ -169,20 +172,20 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({ level, options, onSe
                   sound.playPowerup();
                   onSelect(opt);
                 }}
-                className={`group relative text-left p-4 sm:p-5 flex flex-col justify-between cursor-pointer transition-transform duration-75 ${rarity.boxClass} ${
+                className={`group relative text-left p-3.5 sm:p-5 flex flex-col justify-between cursor-pointer transition-transform duration-75 min-w-0 max-w-full ${rarity.boxClass} ${
                   isSelected ? 'ring-2 ring-[#f3d078] -translate-y-0.5' : 'opacity-95 hover:opacity-100'
                 }`}
               >
                 <PixelCornerBrackets tone={rarity.tone} />
 
                 {/* Rarity Ribbon + Key Hint */}
-                <div className="w-full flex items-center justify-between pb-2.5 border-b-2 border-[#2a2018] mb-3 gap-2">
+                <div className="w-full flex flex-wrap items-center justify-between pb-2.5 border-b-2 border-[#2a2018] mb-3 gap-1.5">
                   <span className={`px-2 py-0.5 font-pixel-ui text-[10px] font-bold border border-[#090705] ${rarity.ribbonClass}`}>
                     {rarity.label}
                   </span>
 
                   <span
-                    className={`px-2 py-0.5 font-pixel-ui text-xs font-bold border-2 ${
+                    className={`px-2 py-0.5 font-pixel-ui text-xs font-bold border-2 shrink-0 ${
                       isSelected
                         ? 'bg-[#c89d54] text-[#090705] border-[#f3d078]'
                         : 'bg-[#0b0806] border-[#4d3b2d] text-[#9e8f7a]'

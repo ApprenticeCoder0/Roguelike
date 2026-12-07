@@ -170,6 +170,27 @@ export function calculateDamage(
   };
 }
 
+/**
+ * Scales summoned ally damage with player attack, amplification, player level, and summonDamageMult
+ * so spirits, skeletons, turrets, and clones stay impactful into late waves.
+ */
+export function computeSummonAllyDamage(
+  baseDamage: number,
+  stats: PlayerStats,
+  playerLevel: number = 1,
+  effectiveMult: number = 1.0
+): number {
+  const capped = applyStatSoftCapsAndLimits(stats);
+  const attackRatio = Math.max(0.4, capped.attack / 100);
+  const amplifyRatio = 1 + capped.attackAmplify * 0.85;
+  const levelScale = 1 + Math.max(0, playerLevel - 1) * 0.085;
+  const summonMult = Math.max(0.5, capped.summonDamageMult);
+  return Math.max(
+    1,
+    Math.round(baseDamage * attackRatio * amplifyRatio * levelScale * summonMult * effectiveMult)
+  );
+}
+
 export interface DamageBreakdown {
   preCritDamage: number;
   isCrit: boolean;

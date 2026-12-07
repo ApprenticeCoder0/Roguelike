@@ -24,8 +24,8 @@ export const ELEMENTALIST_CONTRACTS: SpiritContractSpec[] = [
     namePt: 'Espírito de Fogo Comum',
     shardCost: 0,
     minLevel: 1,
-    damage: 38,
-    cooldown: 1.2,
+    damage: 48,
+    cooldown: 1.05,
     descriptionPt: 'Dispara faíscas flamejantes contínuas nos inimigos próximos.',
     color: '#f97316',
   },
@@ -37,8 +37,8 @@ export const ELEMENTALIST_CONTRACTS: SpiritContractSpec[] = [
     namePt: 'Espírito de Pedra Comum',
     shardCost: 15,
     minLevel: 2,
-    damage: 46,
-    cooldown: 1.8,
+    damage: 62,
+    cooldown: 1.5,
     descriptionPt: 'Arremessa estilhaços rochosos pesados com alto impacto e empurrão.',
     color: '#a8a29e',
   },
@@ -50,8 +50,8 @@ export const ELEMENTALIST_CONTRACTS: SpiritContractSpec[] = [
     namePt: 'Espírito de Fogo de Elite',
     shardCost: 35,
     minLevel: 4,
-    damage: 92,
-    cooldown: 1.4,
+    damage: 118,
+    cooldown: 1.2,
     descriptionPt: 'Lança esferas solares explosivas que aplicam Queimadura.',
     color: '#ef4444',
   },
@@ -63,8 +63,8 @@ export const ELEMENTALIST_CONTRACTS: SpiritContractSpec[] = [
     namePt: 'Espírito de Pedra de Elite',
     shardCost: 35,
     minLevel: 4,
-    damage: 110,
-    cooldown: 2.2,
+    damage: 145,
+    cooldown: 1.8,
     descriptionPt: 'Esmaga o solo com ondas sísmicas que atordoam e desaceleram hordas.',
     color: '#d6d3d1',
   },
@@ -76,8 +76,8 @@ export const ELEMENTALIST_CONTRACTS: SpiritContractSpec[] = [
     namePt: 'Rei Espírito do Fogo',
     shardCost: 75,
     minLevel: 7,
-    damage: 210,
-    cooldown: 1.9,
+    damage: 265,
+    cooldown: 1.5,
     descriptionPt: 'Conjura pilares infernais em cascata por toda a arena.',
     color: '#facc15',
   },
@@ -89,8 +89,8 @@ export const ELEMENTALIST_CONTRACTS: SpiritContractSpec[] = [
     namePt: 'Rei Espírito da Pedra',
     shardCost: 75,
     minLevel: 7,
-    damage: 240,
-    cooldown: 2.6,
+    damage: 310,
+    cooldown: 2.0,
     descriptionPt: 'Invoca meteoros telúricos e fortalece a armadura do Elementalista.',
     color: '#c89d54',
   },
@@ -103,8 +103,8 @@ export const ELEMENTALIST_CONTRACTS: SpiritContractSpec[] = [
     shardCost: 140,
     minLevel: 10,
     requiresSpiritMastery: 4, // Requires at least 4 prior spirit contracts active/unlocked
-    damage: 420,
-    cooldown: 1.35,
+    damage: 520,
+    cooldown: 0.95,
     descriptionPt: 'Contrato Lendário Supremo: irradia tempestades elementais combinadas de Fogo, Pedra e Luz.',
     color: '#fff5e4',
   },
@@ -577,19 +577,19 @@ export const CLASSES: Record<ClassId, ClassDefinition> = {
     name: 'Lich — Master of the Undead',
     namePt: 'Lich — Mestre dos Mortos-Vivos',
     startingSpell: 'frost_nova',
-    description: 'True necromancer raising fallen fiends as skeleton warriors, archers & bone knights.',
-    descriptionPt: 'Necromante supremo que ergue inimigos caídos em um exército de mortos-vivos.',
-    perkText: 'Raises fallen enemies as Skeleton Warriors/Archers · Active: Corpse Sacrifice',
-    perkTextPt: 'Ergue caídos como Esqueletos Guerreiros/Arqueiros · Ativa: Sacrifício Necrótico',
+    description: 'True necromancer starting with skeletal guards and raising fallen fiends as skeleton warriors, archers & bone knights.',
+    descriptionPt: 'Necromante supremo que inicia com 2 guardas e ergue inimigos caídos em um exército de mortos-vivos.',
+    perkText: 'Starts with 2 Skeletons · 65% Raise (100% Elite Bone Knight) · Active: Corpse Sacrifice + Re-raise',
+    perkTextPt: 'Inicia com 2 Esqueletos · Ergue 65% dos caídos (100% Cavaleiro em Elites) · Ativa: Sacrifício Necrótico',
     color: '#68a6a6',
     icon: 'skull',
     activeSkill: {
       id: 'undead_sacrifice',
       name: 'Necrotic Sacrifice',
       namePt: 'Sacrifício Necrótico',
-      description: 'Sacrifices up to 4 undead minions to unleash massive cursed detonations.',
-      descriptionPt: 'Sacrifica até 4 mortos-vivos para causar detonações necróticas devastadoras.',
-      cooldown: 10,
+      description: 'Sacrifices up to 5 undead minions for massive cursed blasts, heals 5% HP each, and raises 2 fresh warriors.',
+      descriptionPt: 'Sacrifica até 5 mortos-vivos em explosões necróticas, cura 5% HP cada e ergue 2 novos guerreiros.',
+      cooldown: 9,
       resourceName: 'SOULS',
       resourceCost: 0,
       icon: 'skull',
@@ -597,7 +597,7 @@ export const CLASSES: Record<ClassId, ClassDefinition> = {
     },
     apply: (stats) => {
       stats.sizeMultiplier += 0.15;
-      stats.summonDamageMult += 0.25;
+      stats.summonDamageMult += 0.35;
       stats.bonusSummonCap += 2;
     },
   },
@@ -683,25 +683,26 @@ export const CLASSES: Record<ClassId, ClassDefinition> = {
     name: 'Summoner',
     namePt: 'Invocador',
     startingSpell: 'spirit',
-    description: 'Calls upon ancestral spirit wisps that relentlessly hunt targets.',
-    descriptionPt: 'Convoca espíritos ancestrais que perseguem alvos implacavelmente.',
-    perkText: 'Starts with Spirit (+1 Wisp) · +20% Summon Damage · Active: Phantom Swarm',
-    perkTextPt: 'Inicia com Espírito (+1 Fogo-Fátuo) · Ativa: Enxame Espectral',
+    description: 'Commands persistent spectral familiars and ancestral wisps that relentlessly hunt targets.',
+    descriptionPt: 'Comanda familiares espectrais permanentes e espíritos ancestrais que caçam alvos implacavelmente.',
+    perkText: '2 Permanent Familiar Wisps (+Lv.4/Lv.8) · +30% Summon Damage · Active: Phantom Swarm',
+    perkTextPt: 'Inicia com 2 Familiares Espectrais (+Nv.4/Nv.8) · +30% Dano Invocação · Ativa: Enxame Espectral',
     color: '#8c6999',
     icon: 'ghost',
     activeSkill: {
       id: 'phantom_swarm',
       name: 'Spectral Swarm',
       namePt: 'Enxame Espectral',
-      description: 'Releases 8 homing phantom wisps seeking priority targets.',
-      descriptionPt: 'Libera 8 espíritos teleguiados buscando ameaças prioritárias.',
-      cooldown: 9,
+      description: 'Releases 10 homing phantom wisps and calls 2 temporary phantom familiars for 12s.',
+      descriptionPt: 'Libera 10 espíritos teleguiados e invoca 2 familiares extras por 12s.',
+      cooldown: 8,
       icon: 'ghost',
       color: '#c084fc',
     },
     apply: (stats) => {
-      stats.attackAmplify += 0.10;
-      stats.summonDamageMult += 0.20;
+      stats.attackAmplify += 0.12;
+      stats.summonDamageMult += 0.30;
+      stats.bonusSummonCap += 1;
     },
   },
   magma_mage: {
@@ -738,23 +739,23 @@ export const CLASSES: Record<ClassId, ClassDefinition> = {
     startingSpell: 'fireball',
     description: 'Commands Fire & Stone Spirits via contracts up to the legendary God of Spirits.',
     descriptionPt: 'Comanda Espíritos de Fogo e Pedra por contratos até o lendário Deus dos Espíritos.',
-    perkText: 'Spirit Contracts (Common/Elite/King/God) · Active: Elemental Convergence',
-    perkTextPt: 'Contratos Espirituais (Comum/Elite/Rei/Deus) · Ativa: Convergência Elemental',
+    perkText: 'Spirit Contracts (Common/Elite/King/God) · +45% Summon Dmg · Active: Convergence (+25% Surge)',
+    perkTextPt: 'Contratos Espirituais · +45% Dano Invocação · Ativa: Convergência (+25% Fúria 5s)',
     color: '#f97316',
     icon: 'flame',
     activeSkill: {
       id: 'elemental_convergence',
       name: 'Spirit Convergence',
       namePt: 'Convergência Espiritual',
-      description: 'Commands all contracted spirits to unleash synchronized burst attacks (+18% Spirit Fury).',
-      descriptionPt: 'Ordena todos os espíritos contratados a realizarem um ataque sincronizado.',
-      cooldown: 9,
+      description: 'Synchronizes all spirits to strike up to 520px and grants +25% Summon Damage for 5s.',
+      descriptionPt: 'Sincroniza todos os espíritos em ataques até 520px e concede +25% Dano de Invocação por 5s.',
+      cooldown: 8,
       resourceName: 'SPIRITS',
       icon: 'sparkles',
       color: '#f97316',
     },
     apply: (stats) => {
-      stats.summonDamageMult += 0.35;
+      stats.summonDamageMult += 0.45;
       stats.bonusSummonCap += 1;
     },
   },
@@ -773,8 +774,8 @@ export const CLASSES: Record<ClassId, ClassDefinition> = {
       id: 'chronostasis',
       name: 'Chronostasis Field',
       namePt: 'Domo de Cronoestase',
-      description: 'Slows nearby enemies & enemy projectiles for 4.5s, accelerates player (+25% speed), and summons a Temporal Clone.',
-      descriptionPt: 'Desacelera inimigos e projéteis por 4.5s, acelera o jogador e cria um Clone Temporal.',
+      description: 'Slows nearby enemies & enemy projectiles for 4.5s, accelerates player (+25% speed), and summons a 12s Temporal Clone.',
+      descriptionPt: 'Desacelera inimigos e projéteis por 4.5s, acelera o jogador e cria um Clone Temporal por 12s.',
       cooldown: 14,
       icon: 'clock',
       color: '#38bdf8',
@@ -783,6 +784,8 @@ export const CLASSES: Record<ClassId, ClassDefinition> = {
       stats.cooldownReduction = Math.min(0.65, stats.cooldownReduction + 0.14);
       stats.moveSpeed += 16;
       stats.durationMultiplier += 0.20;
+      stats.summonDurationMult += 0.25;
+      stats.summonDamageMult += 0.20;
     },
   },
   angel: {
@@ -846,24 +849,25 @@ export const CLASSES: Record<ClassId, ClassDefinition> = {
     name: 'Artificer',
     namePt: 'Artífice — Engenheiro Arcano',
     startingSpell: 'gravity_well',
-    description: 'Deploys autonomous arcane turrets and gravity traps across the ruins.',
-    descriptionPt: 'Implanta torres arcanas autônomas e armadilhas gravitacionais nas ruínas.',
-    perkText: 'Auto-deploys Arcane Turrets · +25% Construct Damage · Active: Overclock',
-    perkTextPt: 'Implanta Torres Arcanas · +25% Dano de Constructos · Ativa: Sobrecarga',
+    description: 'Deploys autonomous arcane turrets (auto-recall & piercing bolts) and gravity traps across the ruins.',
+    descriptionPt: 'Implanta torres arcanas autônomas (rechamada rápida e tiros perfurantes) e armadilhas gravitacionais.',
+    perkText: 'Auto-deploys Turrets every 8s (Cap 3+) · +35% Construct Dmg · Active: Overclock 2x',
+    perkTextPt: 'Torres Arcanas a cada 8s (Máx 3+) · +35% Dano Constructos · Ativa: Sobrecarga 2×',
     color: '#fbbf24',
     icon: 'zap',
     activeSkill: {
       id: 'overclock_turrets',
       name: 'Deploy & Overclock',
       namePt: 'Implantar e Sobrecarregar',
-      description: 'Spawns an Arcane Turret at your position and supercharges all constructs.',
-      descriptionPt: 'Posiciona uma Torre Arcana e acelera todos os constructos ativos.',
-      cooldown: 10,
+      description: 'Spawns an Arcane Turret, recalls distant turrets, and doubles turret fire rate for 5s.',
+      descriptionPt: 'Posiciona uma Torre Arcana, puxa torres distantes e dobra a cadência por 5s.',
+      cooldown: 9,
       icon: 'zap',
       color: '#fbbf24',
     },
     apply: (stats) => {
-      stats.summonDamageMult += 0.25;
+      stats.summonDamageMult += 0.35;
+      stats.bonusSummonCap += 1;
       stats.armor += 4;
     },
   },
