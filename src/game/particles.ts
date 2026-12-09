@@ -345,18 +345,20 @@ export class ParticleSystem {
       case 'fireball':
       case 'incineration':
       case 'demon_equation':
-      case 'flame_strike': {
-        // Fire embers and smoke puffs
+      case 'flame_strike':
+      case 'supernova':
+      case 'plasma_inferno': {
+        // Fire embers and smoke puffs (plus ionized arc sparks for plasma/supernova)
         this.emit(
           x + nx * radius * 0.7 + spread,
           y + ny * radius * 0.7 + spread,
           nx * 30 + (Math.random() - 0.5) * 20,
           ny * 30 - 20 + (Math.random() - 0.5) * 20,
           2 + Math.random() * (radius * 0.5),
-          Math.random() < 0.6 ? '#f97316' : '#fef08a',
+          spellId === 'supernova' && Math.random() < 0.35 ? '#c084fc' : Math.random() < 0.6 ? '#f97316' : '#fef08a',
           0.22 + Math.random() * 0.15,
-          'fire_ember',
-          '#ea580c'
+          spellId === 'plasma_inferno' && Math.random() < 0.4 ? 'electric_arc' : 'fire_ember',
+          spellId === 'plasma_inferno' ? '#38bdf8' : '#ea580c'
         );
         if (Math.random() < 0.3) {
           this.emit(
@@ -376,27 +378,33 @@ export class ParticleSystem {
       case 'thunderstorm':
       case 'electric_zone':
       case 'flash_shock':
-      case 'current_overload': {
+      case 'current_overload':
+      case 'railgun':
+      case 'heavenly_wrath':
+      case 'tempest_lance': {
         // Electric arc sparks
         const arcX = (Math.random() - 0.5) * radius * 1.5;
         const arcY = (Math.random() - 0.5) * radius * 1.5;
+        const isGolden = spellId === 'heavenly_wrath' || spellId === 'tempest_lance';
         this.emit(
           x + arcX,
           y + arcY,
           (Math.random() - 0.5) * 40,
           (Math.random() - 0.5) * 40,
           1.5 + Math.random() * 2.5,
-          Math.random() < 0.7 ? '#67e8f9' : '#ffffff',
+          isGolden ? (Math.random() < 0.7 ? '#fde047' : '#fff5e4') : Math.random() < 0.7 ? '#67e8f9' : '#ffffff',
           0.12 + Math.random() * 0.1,
           'electric_arc',
-          '#06b6d4'
+          isGolden ? '#f59e0b' : '#06b6d4'
         );
         break;
       }
 
       case 'cyclone':
       case 'frost_storm':
-      case 'winter_storm': {
+      case 'winter_storm':
+      case 'eternal_glacier':
+      case 'meissner_field': {
         // Spiraling wind & frost shards
         const a = Math.random() * Math.PI * 2;
         this.emit(
@@ -405,7 +413,7 @@ export class ParticleSystem {
           -Math.sin(a) * 60 + nx * 20,
           Math.cos(a) * 60 + ny * 20,
           2 + Math.random() * 2,
-          Math.random() < 0.5 ? '#e0f2fe' : '#7dd3fc',
+          spellId === 'meissner_field' && Math.random() < 0.35 ? '#a855f7' : Math.random() < 0.5 ? '#e0f2fe' : '#7dd3fc',
           0.25 + Math.random() * 0.15,
           'frost_flake'
         );
@@ -413,7 +421,8 @@ export class ParticleSystem {
       }
 
       case 'blizzard':
-      case 'frost_nova': {
+      case 'frost_nova':
+      case 'zero_singularity': {
         // Frost crystals
         this.emit(
           x + (Math.random() - 0.5) * radius,
@@ -421,28 +430,69 @@ export class ParticleSystem {
           (Math.random() - 0.5) * 15,
           (Math.random() - 0.5) * 15,
           2 + Math.random() * 2,
-          '#bae6fd',
+          spellId === 'zero_singularity' && Math.random() < 0.4 ? '#c084fc' : '#bae6fd',
           0.3,
-          'frost_flake',
+          spellId === 'zero_singularity' && Math.random() < 0.3 ? 'void_mote' : 'frost_flake',
           '#38bdf8'
+        );
+        break;
+      }
+
+      case 'abyssal_tide': {
+        this.emit(
+          x + nx * radius * 0.5 + spread,
+          y + ny * radius * 0.5 + spread,
+          nx * 25 + (Math.random() - 0.5) * 18,
+          ny * 25 + (Math.random() - 0.5) * 18,
+          2 + Math.random() * 2.2,
+          Math.random() < 0.6 ? '#06b6d4' : '#a855f7',
+          0.24,
+          Math.random() < 0.5 ? 'spark' : 'void_mote',
+          '#6b21a8'
         );
         break;
       }
 
       case 'arcane_ray':
       case 'void':
-      case 'celestial_ray': {
-        // Cosmic void motes and glints
+      case 'celestial_ray':
+      case 'astral_orbit':
+      case 'chrono_overload':
+      case 'paradox_echo':
+      case 'seraphic_halo': {
+        // Cosmic void motes and star glints
+        const isChrono = spellId === 'chrono_overload' || spellId === 'paradox_echo';
+        const isSeraph = spellId === 'seraphic_halo' || spellId === 'celestial_ray';
         this.emit(
           x + (Math.random() - 0.5) * radius * 0.8,
           y + (Math.random() - 0.5) * radius * 0.8,
           (Math.random() - 0.5) * 20,
           (Math.random() - 0.5) * 20,
-          1.5 + Math.random() * 2,
-          Math.random() < 0.5 ? '#f472b6' : '#c084fc',
-          0.2,
-          'void_mote',
-          '#d946ef'
+          1.8 + Math.random() * 2.2,
+          isChrono
+            ? Math.random() < 0.55 ? '#67e8f9' : '#facc15'
+            : isSeraph
+            ? Math.random() < 0.55 ? '#fff5e4' : '#f59e0b'
+            : Math.random() < 0.5 ? '#f472b6' : '#c084fc',
+          0.22,
+          isChrono || isSeraph ? 'star_glint' : 'void_mote',
+          glowColor
+        );
+        break;
+      }
+
+      case 'judgment_blades':
+      case 'crimson_scythe': {
+        this.emit(
+          x + nx * radius * 0.5 + spread,
+          y + ny * radius * 0.5 + spread,
+          nx * 24 + (Math.random() - 0.5) * 18,
+          ny * 24 + (Math.random() - 0.5) * 18,
+          2 + Math.random() * 2.4,
+          spellId === 'judgment_blades' ? (Math.random() < 0.5 ? '#fb7185' : '#fde68a') : Math.random() < 0.6 ? '#ef4444' : '#e879f9',
+          0.22,
+          'star_glint',
+          glowColor
         );
         break;
       }

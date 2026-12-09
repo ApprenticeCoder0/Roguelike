@@ -18,12 +18,12 @@ import { SUBJECTS, CLASSES } from './subjects';
  */
 export const XP_PROGRESSION_CONFIG = {
   baseLevel1Mana: 15,
-  linearPerLevel: 14,
-  polynomialFactor: 13,
-  polynomialExponent: 1.75,
-  lateGameThreshold: 8,
-  lateGameSurgeFactor: 4.5,
-  lateGameExponent: 2.1,
+  linearPerLevel: 11,
+  polynomialFactor: 7.4,
+  polynomialExponent: 1.58,
+  lateGameThreshold: 18,
+  lateGameSurgeFactor: 2.0,
+  lateGameExponent: 1.85,
 };
 
 export function getRequiredMana(level: number): number {
@@ -47,36 +47,54 @@ export function getRequiredMana(level: number): number {
 }
 
 /**
- * Balanced XP rewards per enemy archetype/tier (stronger foes grant more XP without breaking the curve).
+ * Wave-synchronized XP rewards per enemy archetype/tier:
+ * scales smoothly as wave EHP rises so players unlock synergies and fusions on schedule.
  */
 export function getEnemyXpReward(
   type: EnemyArchetype,
   tier: EnemyTier,
   wave: number = 1
 ): number {
-  if (tier === 'boss') return Math.round(45 + Math.min(40, wave * 2.5));
-  if (tier === 'elite') return 14;
-  if (tier === 'miniboss' || type === 'goliath') return 7;
+  const w = Math.max(1, Math.floor(wave));
+  const waveScale = 1 + Math.min(2.6, Math.max(0, w - 1) * 0.11);
+
+  if (tier === 'boss') {
+    return Math.round(50 + Math.min(140, w * 4.2));
+  }
+  if (tier === 'elite') {
+    const eliteScale = 1 + Math.min(2.0, Math.max(0, w - 1) * 0.09);
+    return Math.max(14, Math.round(14 * eliteScale));
+  }
+  if (tier === 'miniboss' || type === 'goliath') {
+    return Math.max(7, Math.round(7 * waveScale));
+  }
+
+  let baseXp = 1;
   if (
     type === 'bulwark' ||
     type === 'summoner' ||
     type === 'soul_drainer' ||
     type === 'slag_titan' ||
-    type === 'dread_sentinel'
+    type === 'dread_sentinel' ||
+    type === 'chrono_gear' ||
+    type === 'frost_sentinel'
   ) {
-    return 3;
-  }
-  if (
+    baseXp = 3;
+  } else if (
     type === 'artillery' ||
     type === 'plague_carrier' ||
     type === 'rift_hunter' ||
     type === 'thorn_stalker' ||
     type === 'umbral_reaver' ||
-    type === 'void_eye'
+    type === 'void_eye' ||
+    type === 'star_wraith' ||
+    type === 'fallen_acolyte' ||
+    type === 'brood_weaver'
   ) {
-    return 2;
+    baseXp = 2;
   }
-  return 1;
+
+  return Math.max(1, Math.round(baseXp * waveScale));
 }
 
 export const STAT_CAPS = {

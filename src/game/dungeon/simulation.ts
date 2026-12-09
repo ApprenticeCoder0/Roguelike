@@ -1148,6 +1148,7 @@ export class DungeonSimulation {
     isCrit: boolean,
     tags: SynergyTag[]
   ): void {
+    if (enemy.hp <= 0) return;
     let dmg = rawDmg;
 
     // Shatter synergy: bonus physical/impact dmg vs frozen targets
@@ -1178,34 +1179,41 @@ export class DungeonSimulation {
       enemy.frostTimer = Math.max(enemy.frostTimer, 2.5 * attacker.stats.durationMultiplier);
     }
 
-    const finalDmg = Math.round(dmg);
+    const finalDmg = Math.max(0, Math.round(dmg));
+    let absorbed = 0;
+    let overflow = finalDmg;
     if (enemy.shieldHp > 0) {
-      const absorbed = Math.min(enemy.shieldHp, finalDmg);
+      absorbed = Math.min(enemy.shieldHp, finalDmg);
       enemy.shieldHp -= absorbed;
-      const overflow = finalDmg - absorbed;
-      enemy.hp -= overflow;
-    } else {
-      enemy.hp -= finalDmg;
+      overflow = finalDmg - absorbed;
     }
 
+    const hpBefore = Math.max(0, enemy.hp);
+    const actualHpDmg = Math.max(0, Math.min(overflow, hpBefore));
+    const actualTotalDmg = absorbed + actualHpDmg;
+    enemy.hp = hpBefore - actualHpDmg;
+
     enemy.hitFlashTimer = 0.1;
-    attacker.damageDealt += finalDmg;
+    attacker.damageDealt += actualTotalDmg;
 
     // Lifesteal
-    if (attacker.stats.lifesteal > 0) {
-      const heal = Math.round(finalDmg * attacker.stats.lifesteal);
+    if (attacker.stats.lifesteal > 0 && actualTotalDmg > 0) {
+      const heal = Math.round(actualTotalDmg * attacker.stats.lifesteal);
       if (heal > 0) this.applyHeal(attacker, heal, false);
     }
 
     // Fire explosion synergy
     if (
+      actualTotalDmg > 0 &&
       tags.includes('fire') &&
       (tags.includes('explosion') || attacker.activeSynergies.some((s) => s.id === 'syn_pyre_detonation'))
     ) {
       const splashDmg = Math.round(finalDmg * 0.35);
       for (const other of this.state.enemies) {
-        if (other.id !== enemy.id && Math.hypot(other.x - enemy.x, other.y - enemy.y) <= 68) {
-          other.hp -= splashDmg;
+        if (other.id !== enemy.id && other.hp > 0 && Math.hypot(other.x - enemy.x, other.y - enemy.y) <= 68) {
+          const splashActual = Math.min(splashDmg, other.hp);
+          other.hp = Math.max(0, other.hp - splashActual);
+          attacker.damageDealt += splashActual;
           other.hitFlashTimer = 0.08;
         }
       }
@@ -1233,13 +1241,15 @@ export class DungeonSimulation {
       });
     }
 
-    this.pushFloatText(
-      enemy.x,
-      enemy.y - enemy.radius - 4,
-      `${finalDmg}${isCrit ? '!' : ''}`,
-      isCrit ? '#facc15' : '#e8dcc8',
-      isCrit
-    );
+    if (actualTotalDmg > 0) {
+      this.pushFloatText(
+        enemy.x,
+        enemy.y - enemy.radius - 4,
+        `${actualTotalDmg}${isCrit ? '!' : ''}`,
+        isCrit ? '#facc15' : '#e8dcc8',
+        isCrit
+      );
+    }
   }
 
   private applyHeal(player: DungeonPlayerState, amount: number, showText = true): void {
@@ -1280,8 +1290,10 @@ export class DungeonSimulation {
     ) {
       const counterDmg = Math.round(player.stats.thornsDamage + player.stats.armor * 1.4);
       for (const e of this.state.enemies) {
-        if (Math.hypot(e.x - player.x, e.y - player.y) <= 105) {
-          e.hp -= counterDmg;
+        if (e.hp > 0 && Math.hypot(e.x - player.x, e.y - player.y) <= 105) {
+          const actualCounter = Math.min(counterDmg, e.hp);
+          e.hp = Math.max(0, e.hp - actualCounter);
+          player.damageDealt += actualCounter;
           e.hitFlashTimer = 0.08;
         }
       }
@@ -1316,16 +1328,16 @@ export class DungeonSimulation {
       if (e.bleedTimer > 0 && e.bleedStacks > 0) {
         e.bleedTimer -= dt;
         const bleedDps = e.bleedStacks * 6.5;
-        e.hp -= bleedDps * dt;
+        e.hp = Math.max(0, e.hp - bleedDps * dt);
       }
       if (e.poisonTimer > 0 && e.poisonStacks > 0) {
         e.poisonTimer -= dt;
         const poisonDps = e.poisonStacks * 7.5;
-        e.hp -= poisonDps * dt;
+        e.hp = Math.max(0, e.hp - poisonDps * dt);
       }
       if (e.burnTimer > 0) {
         e.burnTimer -= dt;
-        e.hp -= 12 * dt;
+        e.hp = Math.max(0, e.hp - 12 * dt);
       }
       if (e.frostTimer > 0) {
         e.frostTimer = Math.max(0, e.frostTimer - dt);

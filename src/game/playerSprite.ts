@@ -1,5 +1,12 @@
 import { SubjectId, ClassId } from './types';
 import { SpriteBaker } from './spriteBaker';
+import {
+  BakedSkinDirection,
+  generateSkinMatrix,
+  getSkinPalette,
+  SKIN_PIXEL_SCALE,
+  SkinDirection,
+} from './playerSkins';
 
 interface ClassPaletteConfig {
   robeDark: string;
@@ -36,7 +43,7 @@ interface VesselPaletteConfig {
   eyeColor: string;
 }
 
-const CLASS_PALETTES: Record<ClassId, ClassPaletteConfig> = {
+export const CLASS_PALETTES: Record<ClassId, ClassPaletteConfig> = {
   wizard: { robeDark: '#1c2536', robeLight: '#2f3e59', trim: '#c89d54', accent: '#6b9ac4', staff: '#8fb9de' },
   pyromancer: { robeDark: '#3d130e', robeLight: '#6b221a', trim: '#e69d45', accent: '#d96b27', staff: '#f3a847' },
   electromancer: { robeDark: '#26231c', robeLight: '#423c2f', trim: '#f3d078', accent: '#e5b94c', staff: '#fff5e4' },
@@ -69,14 +76,14 @@ const CLASS_PALETTES: Record<ClassId, ClassPaletteConfig> = {
   god_of_guardians: { robeDark: '#3d2d10', robeLight: '#73551c', trim: '#fff8eb', accent: '#f3d078', staff: '#ffffff' },
 };
 
-const VESSEL_CONFIGS: Record<SubjectId, VesselPaletteConfig> = {
+export const VESSEL_CONFIGS: Record<SubjectId, VesselPaletteConfig> = {
   human: { headType: 'hood', eyeColor: '#f3d078' },
   demon: { headType: 'horns', eyeColor: '#e0534c' },
   spirit: { headType: 'crown', eyeColor: '#d9b8e6' },
   elf: { headType: 'elf', eyeColor: '#a3d9b5' },
   jack_o_lantern: { headType: 'pumpkin', eyeColor: '#f3d078' },
   scholar: { headType: 'hat', eyeColor: '#e8dcc8' },
-  vampire: { headType: 'fangs', eyeColor: '#ff4d6d' },
+  vampire: { headType: 'fangs', eyeColor: '#d62839' },
   golem: { headType: 'golem', eyeColor: '#f59e0b' },
   seraph_vessel: { headType: 'halo', eyeColor: '#fff5e4' },
   void_wraith: { headType: 'void_mask', eyeColor: '#c084fc' },
@@ -95,300 +102,45 @@ const VESSEL_CONFIGS: Record<SubjectId, VesselPaletteConfig> = {
   eclipse_fiend: { headType: 'eclipse_halo', eyeColor: '#ff5c6c' },
 };
 
-const HEAD_MATRICES: Record<VesselPaletteConfig['headType'], string[]> = {
-  hood: [
-    '....KKKK....',
-    '...KDDDDK...',
-    '..KDBBBBDK..',
-    '..KDKEEKKK..',
-  ],
-  horns: [
-    '..H......H..',
-    '.HHKDDDDKHH.',
-    '..KDBBBBDK..',
-    '..KDKEEKKK..',
-  ],
-  crown: [
-    '...G.GG.G...',
-    '...KDDDDK...',
-    '..KDBBBBDK..',
-    '..KDKEEKKK..',
-  ],
-  elf: [
-    '...VVVVVV...',
-    '.KKKDDDDKKK.',
-    '..KDBBBBDK..',
-    '..KDKEEKKK..',
-  ],
-  pumpkin: [
-    '.....VV.....',
-    '...OOOOOO...',
-    '..OOOOOOOO..',
-    '..OOEOOEOO..',
-  ],
-  hat: [
-    '....GGGG....',
-    '..GGGGGGGG..',
-    '.GGGGGGGGGG.',
-    '..KDKEEKKK..',
-  ],
-  fangs: [
-    '..K.KKKK.K..',
-    '..KDDDDDDK..',
-    '..KDKEEKKK..',
-    '..KWHKKHWK..',
-  ],
-  golem: [
-    '..KRRRRRRK..',
-    '.KRRGGGGRRK.',
-    '.KRKEEEEKRK.',
-    '..KRRRRRRK..',
-  ],
-  halo: [
-    '..WWWWWWWW..',
-    '.W..DDDD..W.',
-    '..KDBBBBDK..',
-    '..KDKEEKKK..',
-  ],
-  void_mask: [
-    '.P..KKKK..P.',
-    '..KPPPPPPK..',
-    '..KPKEEKPK..',
-    '...KPPPPK...',
-  ],
-  frost_crown: [
-    '..I.IIII.I..',
-    '..IKIIIIKI..',
-    '..KIDDDDIK..',
-    '..KDKEEKKK..',
-  ],
-  gear_helm: [
-    '.G..GGGG..G.',
-    '.GKDDDDDDKG.',
-    '..GKEEEEKG..',
-    '..KGGGGGGK..',
-  ],
-  dragon_horns: [
-    '.O........O.',
-    'OOKOOOOOOKOO',
-    '..KOBBBBOK..',
-    '..KOKEEKKK..',
-  ],
-  shadow_elf: [
-    '...PPPPPP...',
-    'PKKKDDDDKKKP',
-    '..KDBBBBDK..',
-    '..KDKEEKKK..',
-  ],
-  oni_mask: [
-    '.H..RRRR..H.',
-    '.HKRRRRRRKH.',
-    '..KRKEEKPK..',
-    '..KHHKKHHK..',
-  ],
-  star_crown: [
-    '..W.W..W.W..',
-    '..KPPPPPPK..',
-    '..KPKEEKPK..',
-    '..KDBBBBDK..',
-  ],
-  plague_beak: [
-    '....KKKK....',
-    '...KVVVVKK..',
-    '..KVKEEKHH..',
-    '...KVKKHH...',
-  ],
-  valkyrie_wing: [
-    '.W........W.',
-    'WWKRRRRRRKWW',
-    '..KRKEEEKR..',
-    '..KRRRRRRK..',
-  ],
-  necro_crown: [
-    '..V.V..V.V..',
-    '..KVDDDDVK..',
-    '..KDKEEKDK..',
-    '..KHHKKHHK..',
-  ],
-  titan_helm: [
-    '..I.GGGG.I..',
-    '.IGRRRRRRGI.',
-    '..KRKEEEKR..',
-    '..KGGGGGGK..',
-  ],
-  crimson_veil: [
-    '....OOOO....',
-    '..KOOOOOOK..',
-    '..KOKEEKOK..',
-    '..KDDDDDDK..',
-  ],
-  eclipse_halo: [
-    '..GGGGGGGG..',
-    '.G.KKKKKK.G.',
-    '..KKKEEKPK..',
-    '...KGGGGK...',
-  ],
-};
-
-// 4-frame walk & cast animation matrices (12x8 body)
-const BODY_FRAMES: string[][] = [
-  [
-    '..KDBBBBDK..',
-    '.TKDDDDDDKT.',
-    'T.KDBBBBDK.T',
-    '..KDDDDDDK..',
-    '..KDBBBBDK..',
-    '.KDDDDDDDDK.',
-    '.KDBBKKBBDK.',
-    '.KK..KK..KK.',
-  ],
-  [
-    '..KDBBBBDK..',
-    '.TKDDDDDDKT.',
-    '..KDBBBBDK.S',
-    '.TKDDDDDDKT.',
-    '..KDBBBBDK..',
-    '.KDDDDDDDDK.',
-    'KK.DBBBBD.KK',
-    '...KK..KK...',
-  ],
-  [
-    '..KDBBBBDK..',
-    '.TKDDDDDDKT.',
-    'S.KDBBBBDK.T',
-    '..KDDDDDDK..',
-    '..KDBBBBDK..',
-    '.KDDDDDDDDK.',
-    '.KDBBKKBBDK.',
-    '..KK....KK..',
-  ],
-  [
-    '..KDBBBBDK..',
-    '.TKDDDDDDKT.',
-    '..KDBBBBDK..',
-    '.TKDDDDDDKTS',
-    '..KDBBBBDK..',
-    '.KDDDDDDDDK.',
-    'KK.DBBBBD.KK',
-    '.KK......KK.',
-  ],
-];
-
 /**
  * 16-Bit Dark Fantasy Pixel Art Player Sprite Manager
- * Uses SpriteBaker to pre-bake crisp outlined sprites for every Vessel + Class combination.
+ * Uses procedural 24x24 skin matrices baked at scale 2 (52x52 canvases) with lazy per-direction caching.
  */
 export class PlayerSpriteManager {
   private static sharedFramesMap = new Map<string, HTMLCanvasElement[]>();
   private static sharedFlashMap = new Map<string, HTMLCanvasElement[]>();
-  private readonly PIXEL_SCALE = 3;
+  private readonly PIXEL_SCALE = SKIN_PIXEL_SCALE;
 
   constructor() {
-    // Only pre-bake the default starter character (< 1ms) so startup never blocks the main thread.
-    // All other Vessel + Class + Berserk combinations are baked lazily on demand and cached globally.
-    this.ensureSheet('human', 'wizard', false);
+    // Only pre-bake the default starter character in front direction (< 1ms) so startup never blocks.
+    this.ensureSheet('human', 'wizard', false, 'd');
   }
 
-  private getKey(subject: SubjectId, charClass: ClassId, berserk: boolean): string {
-    return `${subject}_${charClass}_${berserk ? 'berserk' : 'normal'}`;
+  private resolveBakedDir(dir?: SkinDirection): BakedSkinDirection {
+    if (dir === 'u') return 'u';
+    if (dir === 'l' || dir === 'r') return 'l';
+    return 'd';
   }
 
-  private ensureSheet(subject: SubjectId, charClass: ClassId, berserk: boolean): void {
-    const key = this.getKey(subject, charClass, berserk);
+  private getKey(subject: SubjectId, charClass: ClassId, berserk: boolean, dir: BakedSkinDirection): string {
+    return `${subject}__${charClass}__${berserk ? 'berserk' : 'normal'}__${dir}`;
+  }
+
+  private ensureSheet(
+    subject: SubjectId,
+    charClass: ClassId,
+    berserk: boolean,
+    dir: BakedSkinDirection
+  ): void {
+    const key = this.getKey(subject, charClass, berserk, dir);
     if (PlayerSpriteManager.sharedFramesMap.has(key)) return;
 
-    const cls = CLASS_PALETTES[charClass] || CLASS_PALETTES.wizard;
-    const vsl = VESSEL_CONFIGS[subject] || VESSEL_CONFIGS.human;
-
-    const palette: Record<string, string> = {
-      K: '#090705',
-      D: berserk ? '#4a120f' : cls.robeDark,
-      B: berserk ? '#8f2622' : cls.robeLight,
-      T: berserk ? '#f3d078' : cls.trim,
-      S: berserk ? '#fff5e4' : cls.staff,
-      E: berserk ? '#fff5e4' : vsl.eyeColor,
-      H: '#d6cbb8',
-      G: '#c89d54',
-      O: '#c95b1e',
-      V: '#4a7a44',
-      W: '#fff5e4',
-      I: '#7dd3fc',
-      R: '#78716c',
-      P: '#7e22ce',
-    };
-
-    const head = HEAD_MATRICES[vsl.headType];
-    const bakedFrames = BODY_FRAMES.map((body, idx) => {
-      if (charClass === 'dulahan') {
-        const flameShift = idx % 2 === 0;
-        const headlessTop = flameShift
-          ? [
-              '............',
-              '.....SS.....',
-              '....SEES....',
-              '...TKKKKT...',
-            ]
-          : [
-              '.....S......',
-              '....SEES....',
-              '....SSSS....',
-              '...TKKKKT...',
-            ];
-        const lanternArmRow4 = idx % 2 === 0 ? 'K.KDBBBBDK.S' : '..KDBBBBDKSS';
-        const lanternArmRow5 = idx % 2 === 0 ? 'E.KDDDDDDK..' : '..KDDDDDDKKE';
-        const lanternArmRow6 = idx % 2 === 0 ? 'K.KDBBBBDK..' : '..KDBBBBDKEK';
-        const dulahanMatrix = [
-          ...headlessTop,
-          'TTKDBBBBDKTT',
-          lanternArmRow4,
-          lanternArmRow5,
-          lanternArmRow6,
-          '..KDBBBBDK..',
-          '.KDDDDDDDDK.',
-          body[6],
-          body[7],
-        ];
-        return SpriteBaker.bake(dulahanMatrix, palette, this.PIXEL_SCALE, '#090705');
-      }
-      const frameMatrix = [...head, ...body].map((r) => r);
-      // Celestial wing motifs for Angel, Sky, God of Guardians, or Seraphic Vessel
-      if (
-        charClass === 'angel' ||
-        charClass === 'sky' ||
-        charClass === 'god_of_guardians' ||
-        charClass === 'astral_herald' ||
-        subject === 'seraph_vessel' ||
-        subject === 'iron_valkyrie'
-      ) {
-        const wingChar =
-          charClass === 'god_of_guardians' || charClass === 'astral_herald'
-            ? 'G'
-            : subject === 'iron_valkyrie'
-            ? 'R'
-            : 'W';
-        frameMatrix[4] = wingChar + frameMatrix[4].slice(1, 11) + wingChar;
-        frameMatrix[5] = wingChar + frameMatrix[5].slice(1, 11) + wingChar;
-        if (charClass === 'god_of_guardians') {
-          frameMatrix[0] = '..G.GGGG.G..';
-        }
-      } else if (subject === 'scholar' && idx % 2 === 1) {
-        frameMatrix[4] = frameMatrix[4].slice(0, 11) + 'G';
-        frameMatrix[5] = frameMatrix[5].slice(0, 11) + 'S';
-      } else if (subject === 'vampire' || subject === 'flesh_weaver') {
-        frameMatrix[4] = 'O' + frameMatrix[4].slice(1, 11) + 'O';
-      } else if (subject === 'clockwork_automaton' && idx % 2 === 0) {
-        frameMatrix[6] = 'G' + frameMatrix[6].slice(1, 11) + 'G';
-      } else if (
-        (charClass === 'astronomer' ||
-          charClass === 'bishop' ||
-          charClass === 'void_emperor' ||
-          charClass === 'inquisitor') &&
-        idx % 2 === 0
-      ) {
-        frameMatrix[0] = 'G' + frameMatrix[0].slice(1);
-      }
-      return SpriteBaker.bake(frameMatrix, palette, this.PIXEL_SCALE, '#090705');
-    });
+    const palette = getSkinPalette(subject, charClass, berserk);
+    const bakedFrames: HTMLCanvasElement[] = [];
+    for (let f = 0; f < 4; f++) {
+      const frameMatrix = generateSkinMatrix(subject, charClass, f, dir);
+      bakedFrames.push(SpriteBaker.bake(frameMatrix, palette, this.PIXEL_SCALE, '#090705'));
+    }
 
     const bakedFlashes = bakedFrames.map((f) => SpriteBaker.bakeHitFlash(f, '#fff5e4'));
     PlayerSpriteManager.sharedFramesMap.set(key, bakedFrames);
@@ -400,17 +152,21 @@ export class PlayerSpriteManager {
     charClass: ClassId,
     berserk: boolean,
     frame: number,
-    isHit: boolean = false
+    isHit: boolean = false,
+    dir?: SkinDirection
   ): HTMLCanvasElement | undefined {
-    this.ensureSheet(subject, charClass, berserk);
-    const key = this.getKey(subject, charClass, berserk);
+    const bakedDir = this.resolveBakedDir(dir);
+    this.ensureSheet(subject, charClass, berserk, bakedDir);
+    const key = this.getKey(subject, charClass, berserk, bakedDir);
+    const fallbackKey = this.getKey('human', 'wizard', false, 'd');
     const list = isHit
       ? PlayerSpriteManager.sharedFlashMap.get(key) ||
-        PlayerSpriteManager.sharedFlashMap.get(this.getKey('human', 'wizard', false))
+        PlayerSpriteManager.sharedFlashMap.get(fallbackKey)
       : PlayerSpriteManager.sharedFramesMap.get(key) ||
-        PlayerSpriteManager.sharedFramesMap.get(this.getKey('human', 'wizard', false));
+        PlayerSpriteManager.sharedFramesMap.get(fallbackKey);
     if (!list || list.length === 0) return undefined;
-    return list[Math.abs(frame) % list.length];
+    const idx = ((Math.trunc(frame) % list.length) + list.length) % list.length;
+    return list[idx];
   }
 
   public drawPlayer(
@@ -423,13 +179,15 @@ export class PlayerSpriteManager {
     frame: number,
     flipX: boolean,
     isHit: boolean = false,
-    drawShadow: boolean = true
+    drawShadow: boolean = true,
+    dir?: SkinDirection
   ): void {
-    const spr = this.getFrameCanvas(subject, charClass, berserk, frame, isHit);
+    const spr = this.getFrameCanvas(subject, charClass, berserk, frame, isHit, dir);
     if (!spr) return;
 
     const ix = Math.round(x);
     const iy = Math.round(y);
+    const shouldMirror = dir !== undefined ? dir === 'r' : flipX;
 
     if (drawShadow) {
       ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
@@ -438,7 +196,7 @@ export class PlayerSpriteManager {
 
     ctx.save();
     ctx.translate(ix, iy);
-    if (flipX) {
+    if (shouldMirror) {
       ctx.scale(-1, 1);
     }
     ctx.imageSmoothingEnabled = false;

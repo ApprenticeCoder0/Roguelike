@@ -377,6 +377,27 @@ export class SpriteSheetManager {
       return set;
     }
 
+    if (spriteKey === 'eclipse_sovereign_p2') {
+      const meta = MIRROR_BOSS_AURA.eclipse_sovereign;
+      const walk = buildMirrorBossFrames('eclipse_sovereign', true);
+      const flash = walk.map((f) => SpriteBaker.bakeHitFlash(f, '#fff5e4'));
+      const frozen = walk.map((f) => SpriteBaker.bakeTinted(f, '#7eb4cc', 0.52));
+      const burning = walk.map((f) => SpriteBaker.bakeTinted(f, '#e07a2c', 0.45));
+      const death = this.bakeDeathFrames(walk[0], 'eclipse_sovereign', '#ff1e4d');
+
+      const set: BakedEnemySet = {
+        walk,
+        flash,
+        frozen,
+        burning,
+        death,
+        glow: 'rgba(255, 30, 77, 0.44)',
+        hpColor: '#ff1e4d',
+      };
+      SpriteSheetManager.sharedSets.set(spriteKey, set);
+      return set;
+    }
+
     if (spriteKey in MIRROR_BOSS_AURA) {
       const bossKey = spriteKey as MirrorBossKey;
       const meta = MIRROR_BOSS_AURA[bossKey];
@@ -476,9 +497,15 @@ export class SpriteSheetManager {
     isFrozen: boolean,
     isBurning: boolean,
     tier: EnemyTier = 'normal',
-    bossArchetype?: BossArchetype
+    bossArchetype?: BossArchetype,
+    bossPhase?: number
   ): void {
-    const spriteKey = tier === 'boss' ? bossArchetype || 'boss' : type;
+    const spriteKey =
+      tier === 'boss'
+        ? bossArchetype === 'eclipse_sovereign' && bossPhase === 2
+          ? 'eclipse_sovereign_p2'
+          : bossArchetype || 'boss'
+        : type;
     const set = this.getOrBakeSet(spriteKey) || this.getOrBakeSet('crawler');
     if (!set) return;
 

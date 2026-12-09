@@ -107,6 +107,10 @@ export class SpellPixelRenderer {
     const orbMatrix = ['.MM.', 'MLLM', 'MLWM', '.DD.'];
     const bigOrbMatrix = ['..MM..', '.MLLM.', 'MLWWLM', 'MLWWLM', '.DLLD.', '..DD..'];
     const bladeMatrix = ['...W..', '..WLL.', '.WLLM.', 'WLLM..', 'DDD...'];
+    const scytheMatrix = ['.WWWW.', 'WLLLMD', 'WLMM.D', '.DM...', 'D.....'];
+    const lanceMatrix = ['....WW', '..WWLL', 'WWLLMD', '.DDMM.', 'DD....'];
+    const crystalMatrix = ['..W..', '.WLW.', 'WLMLW', '.DMD.', '..D..'];
+    const astralMatrix = ['..LL..', '.LWWL.', 'LMMWML', 'DMMWMD', '.DMMD.', '..DD..'];
 
     this.projectileSprites.set('energy_bolt', SpriteBaker.bake(orbMatrix, { D: '#385773', M: '#6b9ac4', L: '#c8e0f5', W: '#fff5e4' }, 3, '#090705'));
     this.projectileSprites.set('fireball', SpriteBaker.bake(bigOrbMatrix, { D: '#8f2622', M: '#d96b27', L: '#f3d078', W: '#fff5e4' }, 3.2, '#090705'));
@@ -116,6 +120,17 @@ export class SpellPixelRenderer {
     this.projectileSprites.set('phantom_blades', SpriteBaker.bake(bladeMatrix, { D: '#7f1d1d', M: '#f43f5e', L: '#fecdd3', W: '#fff5e4' }, 3.8, '#090705'));
     this.projectileSprites.set('satellite', SpriteBaker.bake(orbMatrix, { D: '#8c6626', M: '#c89d54', L: '#f3d078', W: '#fff5e4' }, 3.2, '#090705'));
     this.projectileSprites.set('solar_core', SpriteBaker.bake(bigOrbMatrix, { D: '#8f2622', M: '#d96b27', L: '#f3d078', W: '#fff5e4' }, 3.8, '#090705'));
+
+    // New Fusion & Reworked Spell Sprites
+    this.projectileSprites.set('railgun', SpriteBaker.bake(lanceMatrix, { D: '#0369a1', M: '#38bdf8', L: '#fde047', W: '#ffffff' }, 3.8, '#090705'));
+    this.projectileSprites.set('judgment_blades', SpriteBaker.bake(bladeMatrix, { D: '#9f1239', M: '#fb7185', L: '#fde68a', W: '#ffffff' }, 4.0, '#090705'));
+    this.projectileSprites.set('crimson_scythe', SpriteBaker.bake(scytheMatrix, { D: '#7f1d1d', M: '#ef4444', L: '#e879f9', W: '#fff5e4' }, 4.0, '#090705'));
+    this.projectileSprites.set('paradox_echo', SpriteBaker.bake(crystalMatrix, { D: '#0e7490', M: '#38bdf8', L: '#67e8f9', W: '#fff5e4' }, 3.8, '#090705'));
+    this.projectileSprites.set('astral_orbit', SpriteBaker.bake(astralMatrix, { D: '#581c87', M: '#c084fc', L: '#f3d078', W: '#fff5e4' }, 3.6, '#090705'));
+    this.projectileSprites.set('tempest_lance', SpriteBaker.bake(lanceMatrix, { D: '#0284c7', M: '#38bdf8', L: '#fef08a', W: '#ffffff' }, 4.0, '#090705'));
+    this.projectileSprites.set('frenzy', SpriteBaker.bake(bladeMatrix, { D: '#0891b2', M: '#67e8f9', L: '#e0f2fe', W: '#ffffff' }, 3.8, '#090705'));
+    this.projectileSprites.set('lightning_breath', SpriteBaker.bake(bigOrbMatrix, { D: '#0369a1', M: '#38bdf8', L: '#facc15', W: '#ffffff' }, 3.6, '#090705'));
+    this.projectileSprites.set('celestial_ray', SpriteBaker.bake(crystalMatrix, { D: '#b45309', M: '#f59e0b', L: '#fef08a', W: '#ffffff' }, 3.8, '#090705'));
   }
 
   public drawOrb(ctx: CanvasRenderingContext2D, orb: ManaOrb, runTime: number = 0): void {
@@ -437,6 +452,26 @@ export class SpellPixelRenderer {
     );
   }
 
+  private drawFourPointRunicSparkle(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    armLen: number,
+    rot: number,
+    color: string,
+    coreColor: string = '#fff5e4'
+  ): void {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.fillStyle = color;
+    ctx.fillRect(-armLen, -1, armLen * 2, 2);
+    ctx.fillRect(-1, -armLen, 2, armLen * 2);
+    ctx.fillStyle = coreColor;
+    ctx.fillRect(-2, -2, 4, 4);
+    ctx.restore();
+  }
+
   public drawProjectile(
     ctx: CanvasRenderingContext2D,
     spellId: SpellId,
@@ -445,27 +480,72 @@ export class SpellPixelRenderer {
     vx: number,
     vy: number,
     radius: number,
-    color: string
+    color: string,
+    glowColor: string = color,
+    runTime: number = 0
   ): void {
     const spr = this.projectileSprites.get(spellId);
     const ix = Math.round(x);
     const iy = Math.round(y);
+    const speed = Math.hypot(vx, vy);
+
+    // Directional glowing afterimage trail opposite velocity vector (zero allocation)
+    if (speed > 20) {
+      const nx = -vx / speed;
+      const ny = -vy / speed;
+      for (let t = 1; t <= 4; t++) {
+        const dist = t * Math.max(4, radius * 0.65);
+        const tx = Math.round(ix + nx * dist);
+        const ty = Math.round(iy + ny * dist);
+        const ts = Math.max(3, Math.round(radius * (1.25 - t * 0.22)));
+        const th = Math.round(ts / 2);
+        ctx.globalAlpha = 0.42 - t * 0.085;
+        ctx.fillStyle = glowColor;
+        ctx.fillRect(tx - th, ty - th, ts, ts);
+      }
+      ctx.globalAlpha = 1;
+    }
 
     if (spr) {
-      const targetDim = Math.max(spr.width, Math.round(radius * 2.1));
+      const targetDim = Math.max(spr.width, Math.round(radius * 2.15));
+      const half = Math.round(targetDim / 2);
       ctx.save();
       ctx.translate(ix, iy);
-      if (spellId === 'spirit_blade' || spellId === 'phantom_blades') {
+
+      // Subtle glowing aura halo for large/fused projectiles
+      if (targetDim >= 18) {
+        ctx.globalAlpha = 0.28 + Math.sin(runTime * 10 + ix * 0.03) * 0.08;
+        ctx.fillStyle = glowColor;
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.round(targetDim * 0.56), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+
+      if (
+        spellId === 'spirit_blade' ||
+        spellId === 'phantom_blades' ||
+        spellId === 'judgment_blades' ||
+        spellId === 'railgun' ||
+        spellId === 'tempest_lance' ||
+        spellId === 'frenzy'
+      ) {
         ctx.rotate(Math.atan2(vy, vx) + Math.PI / 4);
+      } else if (spellId === 'crimson_scythe') {
+        ctx.rotate(runTime * 15 + ix * 0.02);
       }
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(spr, -Math.round(targetDim / 2), -Math.round(targetDim / 2), targetDim, targetDim);
+      ctx.drawImage(spr, -half, -half, targetDim, targetDim);
       ctx.restore();
       return;
     }
 
     const size = Math.max(8, Math.round(radius * 1.6));
     const half = Math.round(size / 2);
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = glowColor;
+    ctx.fillRect(ix - half - 4, iy - half - 4, size + 8, size + 8);
+    ctx.globalAlpha = 1;
     ctx.fillStyle = '#090705';
     ctx.fillRect(ix - half - 2, iy - half - 2, size + 4, size + 4);
     ctx.fillStyle = color;
@@ -474,66 +554,203 @@ export class SpellPixelRenderer {
     ctx.fillRect(ix - Math.round(half / 2), iy - Math.round(half / 2), Math.max(3, half), Math.max(3, half));
   }
 
-  public drawSatellite(ctx: CanvasRenderingContext2D, isSolar: boolean, x: number, y: number, radius: number): void {
-    const spr = this.projectileSprites.get(isSolar ? 'solar_core' : 'satellite');
+  public drawSatellite(
+    ctx: CanvasRenderingContext2D,
+    isSolar: boolean,
+    x: number,
+    y: number,
+    radius: number,
+    runTime: number = 0,
+    spellId?: SpellId
+  ): void {
+    const key = spellId === 'astral_orbit' ? 'astral_orbit' : isSolar ? 'solar_core' : 'satellite';
+    const spr = this.projectileSprites.get(key);
     const ix = Math.round(x);
     const iy = Math.round(y);
+    const dim = spr ? Math.max(spr.width, Math.round(radius * 2.25)) : Math.max(16, Math.round(radius * 2.2));
+
+    // Outer pulsing energy halo + rotating 4-point runic star
+    const pulse = 1 + Math.sin(runTime * 8 + x * 0.04) * 0.14;
+    ctx.save();
+    ctx.globalAlpha = 0.34;
+    ctx.fillStyle = spellId === 'astral_orbit' ? '#c084fc' : isSolar ? '#ef4444' : '#f3d078';
+    ctx.beginPath();
+    ctx.arc(ix, iy, Math.round(dim * 0.65 * pulse), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 0.9;
+    this.drawFourPointRunicSparkle(
+      ctx,
+      ix,
+      iy,
+      Math.round(dim * 0.72),
+      runTime * (spellId === 'astral_orbit' ? 3.8 : 2.6),
+      spellId === 'astral_orbit' ? '#f3d078' : isSolar ? '#fef08a' : '#fff5e4'
+    );
+    ctx.restore();
+
     if (spr) {
-      const dim = Math.max(spr.width, Math.round(radius * 2.2));
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(spr, ix - Math.round(dim / 2), iy - Math.round(dim / 2), dim, dim);
     } else {
-      ctx.fillStyle = isSolar ? '#d96b27' : '#c89d54';
+      ctx.fillStyle = spellId === 'astral_orbit' ? '#c084fc' : isSolar ? '#d96b27' : '#c89d54';
       ctx.fillRect(ix - 8, iy - 8, 16, 16);
       ctx.fillStyle = '#fff5e4';
       ctx.fillRect(ix - 4, iy - 4, 8, 8);
     }
   }
 
-  public drawMagicCircle(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, runTime: number): void {
+  public drawMagicCircle(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    radius: number,
+    runTime: number,
+    primaryColor: string = 'rgba(200, 157, 84, 0.72)',
+    secondaryColor: string = 'rgba(243, 208, 120, 0.58)',
+    spellId?: SpellId
+  ): void {
     const ix = Math.round(x);
     const iy = Math.round(y);
-    const rot = runTime * 0.3;
+    const rot = runTime * (spellId === 'chrono_overload' ? 0.95 : spellId === 'seraphic_halo' ? 0.65 : 0.4);
     const p = 3;
-    const steps = 28;
-    ctx.fillStyle = 'rgba(200, 157, 84, 0.55)';
+    const steps = 32;
+    const isChrono = spellId === 'chrono_overload';
+    const isSeraph = spellId === 'seraphic_halo';
+    const outerCol = isChrono ? 'rgba(103, 232, 249, 0.72)' : isSeraph ? 'rgba(255, 245, 228, 0.78)' : primaryColor;
+    const innerCol = isChrono ? 'rgba(250, 204, 21, 0.68)' : isSeraph ? 'rgba(245, 158, 11, 0.72)' : secondaryColor;
+
+    // Subtle sacred floor aura
+    ctx.save();
+    ctx.globalAlpha = 0.14 + Math.sin(runTime * 4) * 0.04;
+    ctx.fillStyle = isChrono ? '#06b6d4' : isSeraph ? '#f59e0b' : '#eab308';
+    ctx.beginPath();
+    ctx.arc(ix, iy, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    // Counter-rotating dual runic pixel rings
     for (let i = 0; i < steps; i++) {
       const a = rot + (i / steps) * Math.PI * 2;
       const rx = Math.round((ix + Math.cos(a) * radius) / p) * p;
       const ry = Math.round((iy + Math.sin(a) * radius) / p) * p;
-      ctx.fillRect(rx, ry, p * 2, p * 2);
+      ctx.fillStyle = i % 4 === 0 ? innerCol : outerCol;
+      ctx.fillRect(rx - 2, ry - 2, i % 4 === 0 ? p * 2 + 2 : p * 2, i % 4 === 0 ? p * 2 + 2 : p * 2);
+
       if (i % 2 === 0) {
-        const irx = Math.round((ix + Math.cos(-a) * radius * 0.62) / p) * p;
-        const iry = Math.round((iy + Math.sin(-a) * radius * 0.62) / p) * p;
-        ctx.fillStyle = 'rgba(243, 208, 120, 0.45)';
-        ctx.fillRect(irx, iry, p * 2, p * 2);
-        ctx.fillStyle = 'rgba(200, 157, 84, 0.55)';
+        const irx = Math.round((ix + Math.cos(-a * 1.4) * radius * 0.64) / p) * p;
+        const iry = Math.round((iy + Math.sin(-a * 1.4) * radius * 0.64) / p) * p;
+        ctx.fillStyle = innerCol;
+        ctx.fillRect(irx - 2, iry - 2, p * 2, p * 2);
       }
     }
+
+    // Inscribed sacred polygon (rotating square + diamond)
+    ctx.strokeStyle = innerCol;
+    ctx.lineWidth = 2;
+    for (let k = 0; k < 2; k++) {
+      const baseRot = (k === 0 ? rot : -rot) + (k * Math.PI) / 4;
+      ctx.beginPath();
+      for (let v = 0; v <= 4; v++) {
+        const va = baseRot + (v * Math.PI) / 2;
+        const vx = ix + Math.cos(va) * radius * 0.78;
+        const vy = iy + Math.sin(va) * radius * 0.78;
+        if (v === 0) ctx.moveTo(vx, vy);
+        else ctx.lineTo(vx, vy);
+      }
+      ctx.stroke();
+    }
+
+    // Rotating 4-point runic stars at cardinal vertices
+    if (isChrono || isSeraph) {
+      for (let v = 0; v < 4; v++) {
+        const va = rot + (v * Math.PI) / 2;
+        this.drawFourPointRunicSparkle(
+          ctx,
+          Math.round(ix + Math.cos(va) * radius),
+          Math.round(iy + Math.sin(va) * radius),
+          7,
+          runTime * 3,
+          isChrono ? '#67e8f9' : '#fff5e4',
+          isChrono ? '#facc15' : '#f59e0b'
+        );
+      }
+    }
+    ctx.restore();
   }
 
-  public drawVoidZone(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, runTime: number): void {
+  public drawVoidZone(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    radius: number,
+    runTime: number,
+    primaryColor: string = '#9c6ba6',
+    glowColor: string = '#c89d54',
+    spellId?: SpellId
+  ): void {
     const ix = Math.round(x);
     const iy = Math.round(y);
-    const core = Math.round(radius * 0.45);
-    const outer = Math.round(radius * 0.82);
+    const pulse = 1 + Math.sin(runTime * 7) * 0.08;
+    const core = Math.round(radius * 0.38 * pulse);
+    const outer = Math.round(radius * 0.92);
 
-    ctx.fillStyle = 'rgba(45, 27, 54, 0.45)';
-    ctx.fillRect(ix - outer, iy - outer, outer * 2, outer * 2);
-    ctx.fillStyle = '#090705';
+    const isSupernova = spellId === 'supernova';
+    const isZero = spellId === 'zero_singularity';
+    const isTide = spellId === 'abyssal_tide';
+
+    ctx.save();
+    ctx.fillStyle = isSupernova
+      ? 'rgba(255, 107, 53, 0.24)'
+      : isZero
+      ? 'rgba(56, 189, 248, 0.22)'
+      : isTide
+      ? 'rgba(6, 182, 212, 0.22)'
+      : 'rgba(88, 28, 135, 0.34)';
+    ctx.beginPath();
+    ctx.arc(ix, iy, outer, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Outer counter-rotating horizon ring
+    ctx.strokeStyle = glowColor;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(ix, iy, Math.round(radius * 0.78), 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Central singularity core
+    ctx.fillStyle = isSupernova ? '#fff5e4' : '#090705';
     ctx.fillRect(ix - core, iy - core, core * 2, core * 2);
-    ctx.strokeStyle = '#9c6ba6';
+    ctx.strokeStyle = primaryColor;
     ctx.lineWidth = 3;
     ctx.strokeRect(ix - core, iy - core, core * 2, core * 2);
 
-    for (let i = 0; i < 8; i++) {
-      const a = -runTime * 3 + (i / 8) * Math.PI * 2;
+    if (isSupernova) {
+      ctx.fillStyle = '#ff6b35';
+      const innerFlare = Math.max(4, Math.round(core * 0.55));
+      ctx.fillRect(ix - innerFlare, iy - innerFlare, innerFlare * 2, innerFlare * 2);
+    }
+
+    // Swirling runic debris nodes
+    for (let i = 0; i < 12; i++) {
+      const a = -runTime * 3.4 + (i / 12) * Math.PI * 2;
       const d = core + ((i % 3) + 1) * (radius * 0.16);
       const dx = Math.round(ix + Math.cos(a) * d);
       const dy = Math.round(iy + Math.sin(a) * d);
-      ctx.fillStyle = i % 2 === 0 ? '#c89d54' : '#c793d1';
+      ctx.fillStyle = i % 2 === 0 ? glowColor : primaryColor;
       ctx.fillRect(dx - 3, dy - 3, 6, 6);
     }
+
+    // Rotating 4-point singularity star at center
+    this.drawFourPointRunicSparkle(
+      ctx,
+      ix,
+      iy,
+      Math.max(8, Math.round(core * 0.8)),
+      runTime * 2.5,
+      primaryColor,
+      isZero ? '#bae6fd' : '#fff5e4'
+    );
+    ctx.restore();
   }
 
   public drawFlameCone(
@@ -543,7 +760,8 @@ export class SpellPixelRenderer {
     radius: number,
     angle: number,
     coneAngle: number,
-    runTime: number
+    runTime: number,
+    isPlasma: boolean = false
   ): void {
     const startA = angle - coneAngle / 2;
     const p = 6;
@@ -557,7 +775,21 @@ export class SpellPixelRenderer {
         const a = startA + t * coneAngle + jitter;
         const fx = Math.round((x + Math.cos(a) * dist) / p) * p;
         const fy = Math.round((y + Math.sin(a) * dist) / p) * p;
-        const color = r <= 2 ? '#fff5e4' : r === 3 ? '#f3d078' : r === 4 ? '#d96b27' : '#8f2622';
+        const color = isPlasma
+          ? r <= 2
+            ? '#ffffff'
+            : r === 3
+            ? '#38bdf8'
+            : r === 4
+            ? '#fb923c'
+            : '#c084fc'
+          : r <= 2
+          ? '#fff5e4'
+          : r === 3
+          ? '#f3d078'
+          : r === 4
+          ? '#d96b27'
+          : '#8f2622';
         ctx.fillStyle = '#090705';
         ctx.fillRect(fx - 2, fy - 2, p + 4, p + 4);
         ctx.fillStyle = color;
@@ -572,22 +804,39 @@ export class SpellPixelRenderer {
     y: number,
     radius: number,
     isFrost: boolean,
-    runTime: number
+    runTime: number,
+    primaryColor?: string,
+    secondaryColor?: string
   ): void {
     const rot = runTime * (isFrost ? 5.2 : 4.2);
     const p = 4;
-    for (let arm = 0; arm < 3; arm++) {
-      const armOffset = (arm * Math.PI * 2) / 3 + rot;
+    const colA = primaryColor || (isFrost ? '#7dd3fc' : '#e8dcc8');
+    const colB = secondaryColor || (isFrost ? '#e0f2fe' : '#9e8f7a');
+
+    // Subtle ground vortex ring
+    ctx.save();
+    ctx.globalAlpha = 0.22;
+    ctx.strokeStyle = colA;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(Math.round(x), Math.round(y), Math.round(radius * 0.92), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    for (let arm = 0; arm < 4; arm++) {
+      const armOffset = (arm * Math.PI * 2) / 4 + rot;
       for (let s = 1; s <= 10; s++) {
         const t = s / 10;
         const theta = t * Math.PI * 2.8 + armOffset;
         const r = t * radius;
         const px = Math.round((x + Math.cos(theta) * r) / p) * p;
         const py = Math.round((y + Math.sin(theta) * r) / p) * p;
-        ctx.fillStyle = isFrost ? (s % 2 === 0 ? '#a6cde8' : '#e8dcc8') : (s % 2 === 0 ? '#e8dcc8' : '#9e8f7a');
+        ctx.fillStyle = s % 2 === 0 ? colA : colB;
         ctx.fillRect(px, py, p + 1, p + 1);
       }
     }
+
+    this.drawFourPointRunicSparkle(ctx, Math.round(x), Math.round(y), 8, -rot, colA, '#ffffff');
   }
 
   public drawLightning(
@@ -596,6 +845,7 @@ export class SpellPixelRenderer {
     color: string
   ): void {
     if (segments.length < 2) return;
+    ctx.save();
     ctx.lineCap = 'square';
     ctx.lineJoin = 'miter';
 
@@ -616,12 +866,18 @@ export class SpellPixelRenderer {
     ctx.lineWidth = 2;
     ctx.stroke();
 
+    // Luminous junction nodes on midpoint and strike endpoint
+    const mid = segments[Math.floor(segments.length / 2)];
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.round(mid.x) - 3, Math.round(mid.y) - 3, 6, 6);
+
     const last = segments[segments.length - 1];
     const lx = Math.round(last.x);
     const ly = Math.round(last.y);
     ctx.fillStyle = '#fff5e4';
-    ctx.fillRect(lx - 8, ly - 2, 16, 4);
-    ctx.fillRect(lx - 2, ly - 8, 4, 16);
+    ctx.fillRect(lx - 9, ly - 2, 18, 4);
+    ctx.fillRect(lx - 2, ly - 9, 4, 18);
+    ctx.restore();
   }
 
   /**

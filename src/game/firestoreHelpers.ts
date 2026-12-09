@@ -750,3 +750,29 @@ export function parseUserDungeonSaveDoc(
   return mergeDungeonSaves(raw as Partial<DungeonPermanentSave>, null);
 }
 
+export function isDuplicateRunSubmission(
+  existingProcessedIds: unknown,
+  runId: string,
+  sentinelExists: boolean
+): boolean {
+  if (sentinelExists) return true;
+  if (!Array.isArray(existingProcessedIds) || !runId) return false;
+  return existingProcessedIds.includes(runId);
+}
+
+export function mergeProcessedRunIds(
+  existingProcessedIds: unknown,
+  runId: string,
+  maxEntries: number = 50
+): string[] {
+  const safeCap = Math.max(1, Math.min(50, Math.floor(maxEntries)));
+  const clean = Array.isArray(existingProcessedIds)
+    ? existingProcessedIds.filter(
+        (id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 128 && id !== runId
+      )
+    : [];
+  if (runId && runId.length <= 128) {
+    clean.push(runId);
+  }
+  return clean.slice(-safeCap);
+}

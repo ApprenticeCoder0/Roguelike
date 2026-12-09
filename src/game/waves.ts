@@ -4,8 +4,14 @@ import {
   EliteModifier,
   EnemyArchetype,
   EnemyRace,
+  EnemyTier,
   PowerClass,
 } from './types';
+import {
+  ARCHETYPE_DEFAULT_RACE,
+  getDefaultPowerClassForEnemy,
+  RACE_DEFINITIONS,
+} from './bestiary';
 
 export const WAVE_DURATION_SECONDS = 35;
 export const BOSS_WAVE_INTERVAL = 5;
@@ -650,8 +656,8 @@ export const DEATH_EVENT_CATALOG: Record<string, DeathEventDefinition> = {
     descriptionPt: 'Hordas vampíricas frenéticas surgem sob a lua carmesim.',
     isHighLevel: false,
     durationSeconds: 26,
-    spawnBoostMult: 1.45,
-    aggressionMult: 1.18,
+    spawnBoostMult: 1.25,
+    aggressionMult: 1.12,
     hazardInterval: 4.5,
     rewardChestTier: 'rare',
   },
@@ -662,9 +668,9 @@ export const DEATH_EVENT_CATALOG: Record<string, DeathEventDefinition> = {
     descriptionPt: 'Aracnídeos, portadores de praga e artilharia cercam a arena.',
     isHighLevel: false,
     durationSeconds: 28,
-    spawnBoostMult: 1.5,
-    aggressionMult: 1.2,
-    hazardInterval: 3.5,
+    spawnBoostMult: 1.28,
+    aggressionMult: 1.12,
+    hazardInterval: 3.8,
     rewardChestTier: 'epic',
   },
   high_level_death_wave: {
@@ -673,44 +679,103 @@ export const DEATH_EVENT_CATALOG: Record<string, DeathEventDefinition> = {
     namePt: 'Onda da Morte de Alto Nível',
     descriptionPt: 'Sobreviva ao ataque abissal supremo para invocar um Baú Divino.',
     isHighLevel: true,
-    durationSeconds: 34,
-    spawnBoostMult: 1.75,
-    aggressionMult: 1.28,
-    hazardInterval: 2.6,
+    durationSeconds: 32,
+    spawnBoostMult: 1.38,
+    aggressionMult: 1.16,
+    hazardInterval: 2.9,
     rewardChestTier: 'divine',
   },
 };
 
+export interface EnemyArchetypeBaseStats {
+  baseHp: number;
+  speed: number;
+  speedJitter?: number;
+  damage: number;
+  armorRatio: number;
+  color: string;
+  glowColor: string;
+  role: 'swarmer' | 'flanker' | 'ranged' | 'tank' | 'miniboss' | 'elite';
+}
+
+export const ENEMY_ARCHETYPE_BASE_STATS: Record<EnemyArchetype, EnemyArchetypeBaseStats> = {
+  // Swarmers: low HP, pack pressure
+  crawler: { baseHp: 32, speed: 94, speedJitter: 14, damage: 9, armorRatio: 0, color: '#0f172a', glowColor: '#334155', role: 'swarmer' },
+  blood_thrall: { baseHp: 40, speed: 112, damage: 13, armorRatio: 0, color: '#7c1d2e', glowColor: '#ff5c6c', role: 'swarmer' },
+  // Flankers / Chargers: fast mobility, moderate HP, distinct threat
+  stalker: { baseHp: 48, speed: 114, damage: 13, armorRatio: 0, color: '#1e1b4b', glowColor: '#818cf8', role: 'flanker' },
+  leaper: { baseHp: 44, speed: 104, damage: 15, armorRatio: 0, color: '#7f1d1d', glowColor: '#ef4444', role: 'flanker' },
+  blight_hound: { baseHp: 40, speed: 118, damage: 13, armorRatio: 0, color: '#3f6212', glowColor: '#a3e635', role: 'flanker' },
+  rift_hunter: { baseHp: 54, speed: 106, damage: 17, armorRatio: 0, color: '#4c1d95', glowColor: '#c084fc', role: 'flanker' },
+  umbral_reaver: { baseHp: 62, speed: 110, damage: 18, armorRatio: 0, color: '#312e81', glowColor: '#6366f1', role: 'flanker' },
+  // Ranged / Casters / Area Control: fragile bodies, clear projectile/hazard roles
+  spitter: { baseHp: 38, speed: 74, damage: 14, armorRatio: 0, color: '#3b0764', glowColor: '#d946ef', role: 'ranged' },
+  artillery: { baseHp: 46, speed: 66, damage: 16, armorRatio: 0, color: '#7c2d12', glowColor: '#f97316', role: 'ranged' },
+  plague_carrier: { baseHp: 58, speed: 80, damage: 13, armorRatio: 0, color: '#365314', glowColor: '#84cc16', role: 'ranged' },
+  summoner: { baseHp: 68, speed: 62, damage: 13, armorRatio: 0, color: '#312e81', glowColor: '#a855f7', role: 'ranged' },
+  brood_weaver: { baseHp: 50, speed: 82, damage: 14, armorRatio: 0, color: '#1e3528', glowColor: '#6ce856', role: 'ranged' },
+  fallen_acolyte: { baseHp: 58, speed: 74, damage: 16, armorRatio: 0, color: '#5c4218', glowColor: '#f3d078', role: 'ranged' },
+  star_wraith: { baseHp: 64, speed: 88, damage: 17, armorRatio: 0, color: '#2b1b47', glowColor: '#d957c8', role: 'ranged' },
+  thorn_stalker: { baseHp: 56, speed: 82, damage: 14, armorRatio: 0, color: '#15803d', glowColor: '#22c55e', role: 'ranged' },
+  void_eye: { baseHp: 64, speed: 84, damage: 18, armorRatio: 0, color: '#3b0764', glowColor: '#ec4899', role: 'ranged' },
+  // Bruisers / Tanks: slower pace, sturdy armor/shield without brick-wall caps
+  frost_sentinel: { baseHp: 74, speed: 70, damage: 16, armorRatio: 0, color: '#1b3b5c', glowColor: '#90e0ef', role: 'tank' },
+  soul_drainer: { baseHp: 62, speed: 84, damage: 17, armorRatio: 0, color: '#064e3b', glowColor: '#34d399', role: 'tank' },
+  chrono_gear: { baseHp: 84, speed: 68, damage: 17, armorRatio: 0.16, color: '#524028', glowColor: '#d9a74a', role: 'tank' },
+  dread_sentinel: { baseHp: 96, speed: 68, damage: 18, armorRatio: 0.20, color: '#1e293b', glowColor: '#34d399', role: 'tank' },
+  bulwark: { baseHp: 108, speed: 60, damage: 19, armorRatio: 0.28, color: '#3f3f46', glowColor: '#c89d54', role: 'tank' },
+  slag_titan: { baseHp: 122, speed: 60, damage: 20, armorRatio: 0.22, color: '#7c2d12', glowColor: '#fb923c', role: 'tank' },
+  // Miniboss & Elite anchor
+  goliath: { baseHp: 255, speed: 54, damage: 26, armorRatio: 0.10, color: '#1c1917', glowColor: '#dc2626', role: 'miniboss' },
+  elite: { baseHp: 300, speed: 72, damage: 26, armorRatio: 0, color: '#713f12', glowColor: '#eab308', role: 'elite' },
+};
+
 /**
  * Multi-dimensional progressive wave difficulty curve:
- * - Escalates smoothly through waves 1-10, then steps up with controlled armor/HP/damage curves
- *   so late waves (15-30+) remain genuinely tense without sudden unplayable jumps.
+ * - Phase 1 (W1-5): smooth adaptation and build startup
+ * - Phase 2 (W6-10): rising pressure, NO Wave 9 stat wall
+ * - Phase 3 (W11-18): tactical synergy & fusion test, Wave 18 remains fair and survivable
+ * - Phase 4 (W19-30+): controlled progressive challenge without runaway exponential HP/damage bloat
  */
 export function getWaveDifficultyProfile(
   wave: number,
   bossInterval: number = BOSS_WAVE_INTERVAL
 ): WaveDifficultyProfile {
   const w = Math.max(1, Math.floor(wave));
-  const tierBlock = Math.floor((w - 1) / 3);
 
   const hpMultiplier =
     1 +
-    (w - 1) * 0.28 +
-    Math.pow(Math.max(0, w - 3), 1.42) * 0.16 +
-    Math.pow(Math.max(0, w - 15), 1.35) * 0.22;
+    Math.min(0.88, (w - 1) * 0.22) +
+    Math.min(1.70, Math.max(0, w - 5) * 0.34) +
+    Math.min(3.84, Math.max(0, w - 10) * 0.48) +
+    Math.pow(Math.max(0, w - 12), 1.12) * 0.08 +
+    Math.pow(Math.max(0, w - 18), 1.15) * 0.36;
+
   const damageMultiplier =
-    1 + (w - 1) * 0.11 + tierBlock * 0.09 + Math.max(0, w - 16) * 0.04;
-  const speedMultiplier = Math.min(1.92, 1 + (w - 1) * 0.045);
-  const attackCadenceMultiplier = Math.max(0.40, 1 - (w - 1) * 0.038);
-  const projectileSpeedMultiplier = Math.min(1.85, 1 + (w - 1) * 0.048);
-  const enemyArmorBonus = Math.min(0.32, Math.max(0, w - 6) * 0.015);
+    1 +
+    Math.min(0.68, (w - 1) * 0.068) +
+    Math.min(0.45, Math.max(0, w - 11) * 0.045) +
+    Math.pow(Math.max(0, w - 21), 0.85) * 0.045;
+
+  const speedMultiplier = Math.min(1.42, 1 + (w - 1) * 0.022);
+  const attackCadenceMultiplier = Math.max(0.62, 1 - (w - 1) * 0.020);
+  const projectileSpeedMultiplier = Math.min(1.42, 1 + (w - 1) * 0.022);
+  const enemyArmorBonus = Math.min(0.14, Math.max(0, w - 7) * 0.008);
+
+  // Bosses already carry strong baseHp jumps across tiers in BOSS_DEFINITIONS; keep wave scale bounded
   const bossHpScale =
-    1 + Math.max(0, w / bossInterval - 1) * 0.52 + Math.pow(Math.max(0, w - 12), 1.22) * 0.14;
-  const spawnInterval = Math.max(0.17, 0.90 - (w - 1) * 0.045);
-  const packSize = Math.min(16, 4 + Math.floor(w * 0.72));
-  const maxConcurrentEnemies = Math.min(240, 55 + w * 11);
-  const eliteChance = w < 2 ? 0 : Math.min(0.32, 0.04 + (w - 2) * 0.02);
-  const maxEliteModifiers = w >= 12 ? 3 : w >= 6 ? 2 : 1;
+    1 +
+    Math.max(0, w / bossInterval - 1) * 0.24 +
+    Math.pow(Math.max(0, w - 15), 1.05) * 0.02;
+
+  const spawnInterval = Math.max(
+    0.42,
+    0.96 - Math.min(0.32, (w - 1) * 0.032) - Math.min(0.22, Math.max(0, w - 11) * 0.018)
+  );
+  const packSize = Math.min(11, 4 + Math.floor(w * 0.36));
+  const maxConcurrentEnemies = Math.min(165, 48 + w * 5);
+  const eliteChance = w < 2 ? 0 : Math.min(0.26, 0.04 + (w - 2) * 0.016);
+  const maxEliteModifiers = w >= 14 ? 3 : w >= 6 ? 2 : 1;
 
   const archetypePool: EnemyArchetype[] = ['crawler', 'stalker'];
   if (w >= 2) archetypePool.push('spitter', 'leaper', 'blood_thrall');
@@ -746,14 +811,151 @@ export function getWaveDifficultyProfile(
     bossHpScale,
     spawnInterval,
     packSize,
-    maxConcurrentEnemies: isBossWave ? Math.max(30, Math.round(maxConcurrentEnemies * 0.72)) : maxConcurrentEnemies,
+    maxConcurrentEnemies: isBossWave ? Math.max(30, Math.round(maxConcurrentEnemies * 0.70)) : maxConcurrentEnemies,
     eliteChance,
     maxEliteModifiers,
     archetypePool,
     isBossWave,
     bossArchetype,
     secondaryBossArchetype,
-    bossMinionThrottle: isBossWave ? 0.58 : 1.0,
+    bossMinionThrottle: isBossWave ? 0.56 : 1.0,
+  };
+}
+
+export interface ResolvedEnemySpawnStats {
+  hp: number;
+  shieldHp: number;
+  armorRatio: number;
+  damage: number;
+  speed: number;
+  race: EnemyRace;
+  powerClass: PowerClass;
+  color: string;
+  glowColor: string;
+}
+
+/**
+ * Pure single source of truth for normal, elite, and miniboss stats used by GameEngine & tests.
+ * Eliminates double-compounding powerClass HP multipliers and bounds armor mitigation <= 48%.
+ */
+export function resolveEnemySpawnStats(params: {
+  type: EnemyArchetype;
+  tier: EnemyTier;
+  wave: number;
+  enemyHpMult?: number;
+  enemyDamageMult?: number;
+  enemySpeedMult?: number;
+  chaosEnemyHpMult?: number;
+  deathEventAggressionMult?: number;
+  eliteModifiers?: EliteModifier[];
+  speedJitterRoll?: number;
+}): ResolvedEnemySpawnStats {
+  const profile = getWaveDifficultyProfile(params.wave, BOSS_WAVE_INTERVAL);
+  const spec = ENEMY_ARCHETYPE_BASE_STATS[params.type] || ENEMY_ARCHETYPE_BASE_STATS.crawler;
+  const race: EnemyRace = ARCHETYPE_DEFAULT_RACE[params.type] || 'aberration';
+  const powerClass: PowerClass = getDefaultPowerClassForEnemy(params.tier, params.wave);
+  const raceDef = RACE_DEFINITIONS[race];
+
+  const arenaHpMult = params.enemyHpMult ?? 1.0;
+  const arenaDmgMult = params.enemyDamageMult ?? 1.0;
+  const arenaSpdMult = params.enemySpeedMult ?? 1.0;
+  const chaosMult = params.chaosEnemyHpMult ?? 1.0;
+  const aggMult = params.deathEventAggressionMult ?? 1.0;
+
+  // Normalize promoted archetype elites so a promoted crawler isn't 7x weaker than a native elite
+  const effectiveBaseHp =
+    params.tier === 'elite' ? Math.max(spec.baseHp, 175) : spec.baseHp;
+  const tierHpMult = params.tier === 'elite' ? 2.1 : 1.0;
+  const hp = Math.round(effectiveBaseHp * profile.hpMultiplier * arenaHpMult * chaosMult * tierHpMult);
+
+  const rawArmor =
+    spec.armorRatio + (raceDef?.bonusArmorRatio || 0) * 0.75 + profile.enemyArmorBonus;
+  const armorRatio = Math.min(0.48, Math.max(0, rawArmor));
+
+  let shieldHp =
+    race === 'frostkin'
+      ? Math.round(hp * 0.18)
+      : params.type === 'dread_sentinel'
+      ? Math.round(hp * 0.14)
+      : 0;
+  if (params.tier === 'elite' && params.eliteModifiers?.includes('temp_shield')) {
+    shieldHp = Math.max(shieldHp, Math.round(hp * 0.26));
+  }
+
+  const tierDmgMult = params.tier === 'elite' ? 1.05 : 1.0;
+  const damage = Math.max(
+    1,
+    Math.round(spec.damage * profile.damageMultiplier * arenaDmgMult * aggMult * tierDmgMult)
+  );
+
+  const jitter = spec.speedJitter ? (params.speedJitterRoll ?? 0.5) * spec.speedJitter : 0;
+  let speed = (spec.speed + jitter) * profile.speedMultiplier * arenaSpdMult * aggMult;
+  if (params.tier === 'elite' && params.eliteModifiers?.includes('haste')) {
+    speed *= 1.24;
+  }
+
+  return {
+    hp,
+    shieldHp,
+    armorRatio,
+    damage,
+    speed,
+    race,
+    powerClass,
+    color: spec.color,
+    glowColor: spec.glowColor,
+  };
+}
+
+export interface ResolvedBossSpawnStats {
+  hp: number;
+  armorRatio: number;
+  damage: number;
+  speed: number;
+}
+
+/**
+ * Pure single source of truth for Boss stats: respects BOSS_DEFINITIONS tiered baseHp/damage
+ * without double-stacking powerFactor HP multipliers or runaway damageMultiplier compounding.
+ */
+export function resolveBossSpawnStats(params: {
+  archetype: BossArchetype;
+  wave: number;
+  bossHpMult?: number;
+  bossDamageMult?: number;
+  enemySpeedMult?: number;
+  chaosEnemyHpMult?: number;
+}): ResolvedBossSpawnStats {
+  const def = BOSS_DEFINITIONS[params.archetype];
+  const profile = getWaveDifficultyProfile(params.wave, BOSS_WAVE_INTERVAL);
+  const raceDef = RACE_DEFINITIONS[def.race];
+
+  const arenaBossHpMult = params.bossHpMult ?? 1.0;
+  const arenaBossDmgMult = params.bossDamageMult ?? 1.0;
+  const arenaSpdMult = params.enemySpeedMult ?? 1.0;
+  const chaosMult = params.chaosEnemyHpMult ?? 1.0;
+
+  const hp = Math.round(def.baseHp * profile.bossHpScale * arenaBossHpMult * chaosMult);
+  const armorRatio = Math.min(
+    0.28,
+    (raceDef?.bonusArmorRatio || 0) * 0.65 + (def.ultraHard ? 0.10 : 0.04)
+  );
+
+  // Dedicated gentle boss damage curve since def.damage already encodes Tier I..Apex Supremo (30..118)
+  const w = Math.max(1, Math.floor(params.wave));
+  const bossDamageWaveScale = 1 + Math.max(0, w - 5) * 0.036;
+  const damage = Math.max(
+    12,
+    Math.round(def.damage * bossDamageWaveScale * arenaBossDmgMult * (def.ultraHard ? 1.08 : 1.0))
+  );
+
+  const speed = def.speed * Math.min(1.26, 1 + Math.max(0, w - 5) * 0.01) * arenaSpdMult;
+
+  return {
+    hp,
+    armorRatio,
+    damage,
+    speed,
   };
 }
 

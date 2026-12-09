@@ -114,6 +114,8 @@ import {
   DungeonLevelUpModal,
   DungeonRoomInteractionModal,
 } from './components/dungeon/DungeonModals';
+import { BossDialogueBanner } from './components/BossDialogueBanner';
+import { GodHandCutsceneModal, type BossDialogueLine } from './components/GodHandCutsceneModal';
 
 function buildLocalRaceProgress(
   ach: PersistentAchievementsState,
@@ -270,6 +272,13 @@ export default function App() {
   const [levelUpData, setLevelUpData] = useState<{ level: number; options: UpgradeOption[] } | null>(null);
   const [chestPayload, setChestPayload] = useState<ChestOpenPayload | null>(null);
   const [runSummary, setRunSummary] = useState<RunSummary | null>(null);
+  const [bossDialogue, setBossDialogue] = useState<{
+    lines: BossDialogueLine[];
+    onComplete?: () => void;
+  } | null>(null);
+  const [eclipseCutscene, setEclipseCutscene] = useState<{
+    onComplete: () => void;
+  } | null>(null);
 
   // Persistent Achievements & Toasts
   const [achievementsState, setAchievementsState] = useState<PersistentAchievementsState>(() =>
@@ -649,6 +658,8 @@ export default function App() {
       setLevelUpData(null);
       setChestPayload(null);
       setRunSummary(null);
+      setBossDialogue(null);
+      setEclipseCutscene(null);
       setShowEncyclopedia(false);
       setShowCharacterSelect(false);
       setShowAchievements(false);
@@ -1301,6 +1312,8 @@ export default function App() {
     setShowEncyclopedia(false);
     setShowSettings(false);
     setShowAdminSandbox(false);
+    setBossDialogue(null);
+    setEclipseCutscene(null);
     setGameState('title');
     document.body.dataset.state = 'title';
     engineRef.current.gameState = 'title';
@@ -1511,7 +1524,8 @@ export default function App() {
       showBlackMarket ||
       showSpiritContracts ||
       showAdminSandbox ||
-      showLeaderboard;
+      showLeaderboard ||
+      Boolean(eclipseCutscene);
   }, [
     activeMode,
     showDungeonSetup,
@@ -1524,6 +1538,7 @@ export default function App() {
     showSpiritContracts,
     showAdminSandbox,
     showLeaderboard,
+    eclipseCutscene,
   ]);
 
   // Sync live preview hero on Title canvas whenever selection changes
@@ -1571,7 +1586,9 @@ export default function App() {
         showLeaderboard ||
         showAchievements ||
         showCharacterSelect ||
-        showDungeonSetup
+        showDungeonSetup ||
+        bossDialogue ||
+        eclipseCutscene
     );
   }, [
     levelUpData,
@@ -1586,6 +1603,8 @@ export default function App() {
     showAchievements,
     showCharacterSelect,
     showDungeonSetup,
+    bossDialogue,
+    eclipseCutscene,
   ]);
 
   // Mount Game Engine Once and never tear down during state changes
@@ -1640,6 +1659,13 @@ export default function App() {
           syncEngineCollections();
           setGameState('paused');
         }
+      },
+      onBossDialogueTrigger: (lines, onComplete) => {
+        setBossDialogue({ lines, onComplete });
+      },
+      onEclipseCutsceneTrigger: (onComplete) => {
+        setBossDialogue(null);
+        setEclipseCutscene({ onComplete });
       },
     });
 
@@ -2198,6 +2224,28 @@ export default function App() {
               />
             )}
           </>
+        )}
+        {/* Boss Dialogue Typewriter Banner (Solaris Intro & Phase II) */}
+        {bossDialogue && !eclipseCutscene && (
+          <BossDialogueBanner
+            lines={bossDialogue.lines}
+            onComplete={() => {
+              const cb = bossDialogue.onComplete;
+              setBossDialogue(null);
+              cb?.();
+            }}
+          />
+        )}
+
+        {/* Three.js 3D Cutscene: A Mão de God & Porta da Verdade */}
+        {eclipseCutscene && (
+          <GodHandCutsceneModal
+            onComplete={() => {
+              const cb = eclipseCutscene.onComplete;
+              setEclipseCutscene(null);
+              cb();
+            }}
+          />
         )}
     </div>
   );

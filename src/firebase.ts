@@ -24,6 +24,7 @@ import {
   persistentLocalCache,
   persistentMultipleTabManager,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   setLogLevel,
@@ -57,6 +58,8 @@ import {
   derivePublicTagClient,
   evaluateClientAdminStatus,
   formatFirestoreDateIso,
+  isDuplicateRunSubmission,
+  mergeProcessedRunIds,
   mergeProgressionMetricsSafe,
   mergeRunOutcomeMetrics,
   parseUserAchievementsDoc,
@@ -1219,99 +1222,116 @@ export async function submitRankingRun(
     }
 
     let savedEntry: RankingEntryDto | null = null;
+    let duplicateDetected = false;
+    const processedRunRef = doc(db, 'leaderboard', uid, 'processedRuns', payload.runId);
     try {
-      for (let attempt = 0; attempt < 2; attempt += 1) {
-        const existingSnap = await getDocFromServer(boardRef);
+      await runTransaction(db, async (tx) => {
+        const [existingSnap, processedSnap] = await Promise.all([
+          tx.get(boardRef),
+          tx.get(processedRunRef),
+        ]);
+        const existingData = existingSnap.exists() ? existingSnap.data() : null;
+        if (isDuplicateRunSubmission(existingData?.processedRunIds, payload.runId, processedSnap.exists())) {
+          duplicateDetected = true;
+          return;
+        }
+
         const existingBoardNameCheck =
-          existingSnap.exists() && typeof existingSnap.data()?.displayName === 'string'
-            ? validatePlayerDisplayNameInput(existingSnap.data()?.displayName)
+          existingData && typeof existingData.displayName === 'string'
+            ? validatePlayerDisplayNameInput(existingData.displayName)
             : { ok: false, normalized: '' };
         const cleanName = customPlayerNameCheck.ok
           ? customPlayerNameCheck.normalized
           : existingBoardNameCheck.ok
           ? existingBoardNameCheck.normalized
           : fallbackName;
-        try {
-          if (existingSnap.exists()) {
-            const prev = existingSnap.data();
-            const nextMonstersSlain = Math.min(
-              100_000_000,
-              Math.max(0, Number(prev.monstersSlain || 0)) + runKills
-            );
-            const nextTotalDamage = Math.min(
-              100_000_000_000,
-              Math.max(0, Number(prev.totalDamageDealt || 0)) + runDamage
-            );
-            const nextBestWave = Math.min(1000, Math.max(1, Number(prev.bestWave || 1), runWave));
-            const nextMatches = Math.min(
-              1_000_000,
-              Math.max(1, Number(prev.matchesCount || 0) + 1)
-            );
-            const existingTag =
-              typeof prev.tag === 'string' && prev.tag.length >= 2 ? prev.tag : derivedTag;
 
-            await updateDoc(boardRef, {
-              displayName: cleanName,
-              monstersSlain: nextMonstersSlain,
-              totalDamageDealt: nextTotalDamage,
-              bestWave: nextBestWave,
-              matchesCount: nextMatches,
-              hasMatchDetails: true,
-              updatedAt: serverTimestamp(),
-            });
+        const nextProcessedIds = mergeProcessedRunIds(existingData?.processedRunIds, payload.runId, 50);
 
-            savedEntry = {
-              rank: 0,
-              tag: existingTag,
-              displayName: cleanName,
-              monstersSlain: nextMonstersSlain,
-              totalDamageDealt: nextTotalDamage,
-              bestWave: nextBestWave,
-              matchesCount: nextMatches,
-              updatedAt: new Date().toISOString(),
-              hasMatchDetails: true,
-              isSelf: true,
-            };
-          } else {
-            await setDoc(boardRef, {
-              uid,
-              tag: derivedTag,
-              displayName: cleanName,
-              monstersSlain: runKills,
-              totalDamageDealt: runDamage,
-              bestWave: runWave,
-              matchesCount: 1,
-              hasMatchDetails: true,
-              updatedAt: serverTimestamp(),
-            });
+        if (existingSnap.exists() && existingData) {
+          const nextMonstersSlain = Math.min(
+            100_000_000,
+            Math.max(0, Number(existingData.monstersSlain || 0)) + runKills
+          );
+          const nextTotalDamage = Math.min(
+            100_000_000_000,
+            Math.max(0, Number(existingData.totalDamageDealt || 0)) + runDamage
+          );
+          const nextBestWave = Math.min(1000, Math.max(1, Number(existingData.bestWave || 1), runWave));
+          const nextMatches = Math.min(
+            1_000_000,
+            Math.max(1, Number(existingData.matchesCount || 0) + 1)
+          );
+          const existingTag =
+            typeof existingData.tag === 'string' && existingData.tag.length >= 2 ? existingData.tag : derivedTag;
 
-            savedEntry = {
-              rank: 0,
-              tag: derivedTag,
-              displayName: cleanName,
-              monstersSlain: runKills,
-              totalDamageDealt: runDamage,
-              bestWave: runWave,
-              matchesCount: 1,
-              updatedAt: new Date().toISOString(),
-              hasMatchDetails: true,
-              isSelf: true,
-            };
-          }
-          break;
-        } catch (writeErr) {
-          if (attempt === 0 && isRetryableConflictError(writeErr)) {
-            continue;
-          }
-          throw writeErr;
+          tx.update(boardRef, {
+            displayName: cleanName,
+            monstersSlain: nextMonstersSlain,
+            totalDamageDealt: nextTotalDamage,
+            bestWave: nextBestWave,
+            matchesCount: nextMatches,
+            hasMatchDetails: true,
+            processedRunIds: nextProcessedIds,
+            updatedAt: serverTimestamp(),
+          });
+
+          savedEntry = {
+            rank: 0,
+            tag: existingTag,
+            displayName: cleanName,
+            monstersSlain: nextMonstersSlain,
+            totalDamageDealt: nextTotalDamage,
+            bestWave: nextBestWave,
+            matchesCount: nextMatches,
+            updatedAt: new Date().toISOString(),
+            hasMatchDetails: true,
+            isSelf: true,
+          };
+        } else {
+          tx.set(boardRef, {
+            uid,
+            tag: derivedTag,
+            displayName: cleanName,
+            monstersSlain: runKills,
+            totalDamageDealt: runDamage,
+            bestWave: runWave,
+            matchesCount: 1,
+            hasMatchDetails: true,
+            processedRunIds: nextProcessedIds,
+            updatedAt: serverTimestamp(),
+          });
+
+          savedEntry = {
+            rank: 0,
+            tag: derivedTag,
+            displayName: cleanName,
+            monstersSlain: runKills,
+            totalDamageDealt: runDamage,
+            bestWave: runWave,
+            matchesCount: 1,
+            updatedAt: new Date().toISOString(),
+            hasMatchDetails: true,
+            isSelf: true,
+          };
         }
-      }
+
+        tx.set(processedRunRef, {
+          uid,
+          runId: payload.runId,
+          recordedAt: serverTimestamp(),
+        });
+      });
 
       processedClientRunIds.add(payload.runId);
       removePendingRankingRun(uid, payload.runId);
       if (processedClientRunIds.size > 50) {
         const first = processedClientRunIds.values().next().value;
         if (first) processedClientRunIds.delete(first);
+      }
+
+      if (duplicateDetected) {
+        return { ok: false, reason: 'Partida já registrada anteriormente.' };
       }
     } catch (error) {
       if (isTransientOfflineFirestoreError(error)) {

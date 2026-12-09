@@ -144,12 +144,38 @@
         "hasMatchDetails": {
           "type": "boolean"
         },
+        "processedRunIds": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time"
         }
       },
       "required": ["uid", "tag", "displayName", "monstersSlain", "totalDamageDealt", "bestWave", "matchesCount", "updatedAt"]
+    },
+    "ProcessedRunSentinel": {
+      "title": "ProcessedRunSentinel",
+      "description": "Immutable per-runId sentinel preventing duplicate match submissions across tabs, logins, and devices.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "runId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recordedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "runId", "recordedAt"]
     },
     "FeaturedRunRecord": {
       "title": "FeaturedRunRecord",
@@ -403,6 +429,10 @@
     "/leaderboard/{userId}": {
       "schema": { "$ref": "#/entities/LeaderboardEntry" },
       "description": "Publicly readable PII-free Global Ranking entry writable only by matching non-anonymous verified users."
+    },
+    "/leaderboard/{userId}/processedRuns/{runId}": {
+      "schema": { "$ref": "#/entities/ProcessedRunSentinel" },
+      "description": "Owner-only create-once sentinel documents preventing duplicate ranking runId aggregation."
     },
     "/leaderboard/{userId}/runs/{runKey}": {
       "schema": { "$ref": "#/entities/FeaturedRunRecord" },

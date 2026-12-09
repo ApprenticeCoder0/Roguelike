@@ -2,6 +2,7 @@ import { DUNGEON_ARCHETYPES, CLASS_EVOLUTIONS } from './archetypes';
 import { DUNGEON_REGIONS } from './regions';
 import { SpriteSheetManager } from '../animation';
 import { PlayerSpriteManager } from '../playerSprite';
+import { resolveFacingDirection, SkinDirection } from '../playerSkins';
 import { EnemyScaleManager } from '../scale';
 import type { BossArchetype, ClassId, EnemyTier } from '../types';
 import {
@@ -15,6 +16,7 @@ import {
 let cachedSpriteManager: SpriteSheetManager | null = null;
 let cachedPlayerSpriteManager: PlayerSpriteManager | null = null;
 const biomeBackdropCache = new Map<string, HTMLCanvasElement>();
+const dungeonPlayerFacingDirs = new Map<string, SkinDirection>();
 
 function getSpriteManager(): SpriteSheetManager {
   if (!cachedSpriteManager) {
@@ -324,6 +326,9 @@ export function renderDungeonSnapshot(
 
   // 5) Players (16-bit Pixel Sprites + Weapons + Evolution Auras + Nameplates)
   const playerSprites = getPlayerSpriteManager();
+  if (snapshot.elapsedTime < 0.25) {
+    dungeonPlayerFacingDirs.clear();
+  }
   for (const p of snapshot.players) {
     if (p.dead) continue;
     drawDungeonPlayer(ctx, p, p.id === localPlayerId, snapshot.elapsedTime, playerSprites);
@@ -628,16 +633,17 @@ function drawDungeonPlayer(
   const accent = evo ? evo.accentColor : arch.accentColor;
 
   const moving = Math.hypot(p.vx, p.vy) > 6;
-  const frameIdx = moving ? Math.floor(time * 8) % 4 : Math.floor(time * 2.5) % 4;
-  const flipX =
-    Math.abs(p.vx) > 4 ? p.vx < 0 : Math.cos(p.facingAngle) < 0;
+  const frameIdx = moving ? Math.floor(time * 8) % 4 : 0;
+  const prevDir = dungeonPlayerFacingDirs.get(p.id) || 'd';
+  const dir = resolveFacingDirection(p.vx, p.vy, prevDir, 5);
+  dungeonPlayerFacingDirs.set(p.id, dir);
   const berserk = p.stats.hp < p.stats.maxHp * 0.3;
   const invulnBlink = p.invulnTimer > 0 && Math.floor(time * 14) % 2 === 0;
 
   ctx.save();
-  // Evolution Ascended Halo behind player
+  // Evolution Ascended Halo behind player (sized for 52x52 sprites)
   if (evo) {
-    const auraR = 23 + Math.sin(time * 5) * 2;
+    const auraR = 29 + Math.sin(time * 5) * 2;
     ctx.strokeStyle = evo.color;
     ctx.lineWidth = 2;
     ctx.globalAlpha = 0.72;
@@ -652,13 +658,13 @@ function drawDungeonPlayer(
     ctx.strokeStyle = '#facc15';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 28, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, 32, 0, Math.PI * 2);
     ctx.stroke();
     if (p.reviveProgress > 0) {
       ctx.strokeStyle = '#7ac78f';
       ctx.lineWidth = 5;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 28, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p.reviveProgress);
+      ctx.arc(p.x, p.y, 32, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p.reviveProgress);
       ctx.stroke();
     }
   }
@@ -675,14 +681,15 @@ function drawDungeonPlayer(
     p.archetypeId as ClassId,
     berserk,
     frameIdx,
-    flipX,
     false,
-    true
+    false,
+    true,
+    dir
   );
   ctx.globalAlpha = 1;
 
   // Equipped Weapon Aim Indicator along facingAngle
-  const weaponDist = 20;
+  const weaponDist = 26;
   const wx = p.x + Math.cos(p.facingAngle) * weaponDist;
   const wy = p.y + Math.sin(p.facingAngle) * weaponDist;
   ctx.save();
@@ -701,22 +708,22 @@ function drawDungeonPlayer(
     ctx.strokeStyle = '#38bdf8';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 22, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, 28, 0, Math.PI * 2);
     ctx.stroke();
   }
 
-  // HP Mini Bar & Nameplate above sprite
+  // HP Mini Bar & Nameplate above 52x52 sprite
   const hpPct = Math.max(0, Math.min(1, p.stats.hp / Math.max(1, p.stats.maxHp)));
   ctx.fillStyle = '#090705';
-  ctx.fillRect(Math.round(p.x - 16), Math.round(p.y - 28), 32, 4);
+  ctx.fillRect(Math.round(p.x - 16), Math.round(p.y - 32), 32, 4);
   ctx.fillStyle = isLocal ? '#4ade80' : '#38bdf8';
-  ctx.fillRect(Math.round(p.x - 15), Math.round(p.y - 27), Math.round(30 * hpPct), 2);
+  ctx.fillRect(Math.round(p.x - 15), Math.round(p.y - 31), Math.round(30 * hpPct), 2);
 
   ctx.font = 'bold 11px monospace';
   ctx.textAlign = 'center';
   ctx.fillStyle = '#090705';
-  ctx.fillText(p.name, Math.round(p.x + 1), Math.round(p.y - 33));
+  ctx.fillText(p.name, Math.round(p.x + 1), Math.round(p.y - 37));
   ctx.fillStyle = isLocal ? '#f3d078' : '#e8dcc8';
-  ctx.fillText(p.name, Math.round(p.x), Math.round(p.y - 34));
+  ctx.fillText(p.name, Math.round(p.x), Math.round(p.y - 38));
   ctx.restore();
 }

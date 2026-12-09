@@ -1,0 +1,1496 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Solaris Eclipse • Batalha Cinemática de Boss Final</title>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        :root {
+            --bg-void: #090608;
+            --stone-dark: #151013;
+            --stone-mid: #22181f;
+            --border-iron: #4a3542;
+            --border-gold: #c89d54;
+            --gold-bright: #f3d078;
+            --crimson-mid: #8f2622;
+            --magenta: #ff387d;
+            --parchment: #efe4d2;
+            --parchment-dim: #a89689;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: var(--bg-void);
+            color: var(--parchment);
+            font-family: 'VT323', monospace;
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden;
+            user-select: none;
+            position: relative;
+        }
+        .pixel-title { font-family: 'Press Start 2P', monospace; letter-spacing: 0.5px; }
+
+        canvas#arena {
+            display: block;
+            width: 100%;
+            height: 100%;
+            image-rendering: pixelated;
+        }
+        canvas#cutscene3d {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 18;
+            opacity: 0;
+            transition: opacity 0.6s ease;
+        }
+        canvas#cutscene3d.active { opacity: 1; }
+
+        /* Letterbox Cinematográfico */
+        .letterbox-bar {
+            position: absolute;
+            left: 0; right: 0;
+            height: 0px;
+            background: #050305;
+            z-index: 20;
+            transition: height 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+            pointer-events: none;
+        }
+        .letterbox-top { top: 0; border-bottom: 2px solid rgba(200, 157, 84, 0.35); }
+        .letterbox-bottom { bottom: 0; border-top: 2px solid rgba(200, 157, 84, 0.35); }
+        body.cutscene .letterbox-bar { height: 64px; }
+
+        /* Barra do Boss (Soulslike / Roguelike Apex) */
+        .boss-hud {
+            position: absolute;
+            top: 18px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: min(680px, 90vw);
+            z-index: 15;
+            opacity: 0;
+            transition: opacity 0.6s ease, transform 0.6s ease;
+            pointer-events: none;
+        }
+        .boss-hud.visible { opacity: 1; }
+        .boss-hud-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            margin-bottom: 6px;
+            text-shadow: 2px 2px 0 #000;
+        }
+        .boss-name { font-size: 12px; color: var(--gold-bright); }
+        .boss-sub { font-size: 18px; color: #ff85b3; }
+        .boss-bar-outer {
+            height: 16px;
+            background: #12090d;
+            border: 3px solid var(--border-gold);
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.85), inset 0 0 8px #000;
+            position: relative;
+        }
+        .boss-bar-trail {
+            position: absolute; inset: 0;
+            background: #ffe46b;
+            width: 100%;
+            transition: width 0.45s ease-out;
+        }
+        .boss-bar-fill {
+            position: absolute; inset: 0;
+            background: linear-gradient(90deg, #7a1438, #d9165f, #ff387d);
+            width: 100%;
+            transition: width 0.12s linear;
+        }
+        .boss-hp-num {
+            position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+            font-size: 14px; color: #fff8eb; text-shadow: 1px 1px 0 #000;
+        }
+
+        /* HUD do Jogador (canto inferior esquerdo) */
+        .player-hud {
+            position: absolute;
+            bottom: 16px; left: 16px;
+            background: rgba(16, 11, 14, 0.88);
+            border: 3px solid var(--border-iron);
+            padding: 10px 12px;
+            z-index: 15;
+            display: flex; flex-direction: column; gap: 6px;
+            min-width: 210px;
+            transition: opacity 0.4s;
+        }
+        body.cutscene .player-hud { opacity: 0.15; }
+        .p-hp-bg { width: 100%; height: 10px; background: #1a0908; border: 2px solid #090705; }
+        .p-hp-fill { height: 100%; background: #4e9a67; width: 100%; transition: width 0.15s; }
+        .p-dash-bg { width: 100%; height: 6px; background: #12101a; border: 1px solid #090705; }
+        .p-dash-fill { height: 100%; background: #f3d078; width: 100%; }
+
+        /* Controles de Diretor (canto superior direito) */
+        .director-bar {
+            position: absolute;
+            top: 14px; right: 14px;
+            display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end;
+            max-width: 340px;
+            z-index: 30;
+        }
+        .dir-btn {
+            background: rgba(21, 16, 19, 0.9);
+            border: 2px solid var(--border-iron);
+            color: var(--parchment);
+            padding: 6px 9px;
+            font-size: 8px;
+            cursor: pointer;
+            box-shadow: 0 3px 0 #050304;
+        }
+        .dir-btn:hover { border-color: var(--border-gold); color: var(--gold-bright); }
+        .dir-btn.active { background: var(--crimson-mid); border-color: var(--border-gold); color: #fff; }
+
+        /* Caixa de Diálogo Cinemática */
+        .dialogue-box {
+            position: absolute;
+            bottom: 82px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: min(760px, 92vw);
+            background: rgba(15, 10, 14, 0.95);
+            border: 4px solid var(--border-gold);
+            box-shadow: inset 0 0 0 2px #090608, 0 10px 30px rgba(0,0,0,0.9);
+            padding: 14px 18px;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            z-index: 25;
+            cursor: pointer;
+        }
+        .dialogue-box.hidden { display: none; }
+        .portrait-frame {
+            width: 82px; height: 82px;
+            background: #0c060c;
+            border: 3px solid var(--magenta);
+            display: grid; place-items: center;
+            flex-shrink: 0;
+        }
+        .portrait-frame canvas { image-rendering: pixelated; width: 72px; height: 72px; }
+        .dialogue-content { flex: 1; }
+        .dialogue-speaker { font-size: 10px; color: var(--gold-bright); margin-bottom: 6px; }
+        .dialogue-text { font-size: 22px; line-height: 1.25; color: var(--parchment); min-height: 52px; }
+        .dialogue-next {
+            font-size: 9px; color: #ff85b3; text-align: right; margin-top: 6px;
+            animation: blink 0.9s infinite;
+        }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+        /* Callout rápido de magia durante o combate */
+        .spell-callout {
+            position: absolute;
+            top: 84px; left: 50%; transform: translateX(-50%);
+            background: rgba(33, 9, 36, 0.92);
+            border: 2px solid var(--magenta);
+            padding: 7px 16px;
+            font-size: 10px;
+            color: #ffe8f3;
+            z-index: 16;
+            opacity: 0;
+            transition: opacity 0.25s;
+            pointer-events: none;
+            text-align: center;
+            white-space: nowrap;
+        }
+        .spell-callout.show { opacity: 1; }
+
+        /* Banner de Vitória / Game Over */
+        .outcome-overlay {
+            position: absolute; inset: 0;
+            background: rgba(7, 4, 8, 0.78);
+            display: grid; place-items: center;
+            z-index: 35;
+        }
+        .outcome-overlay.hidden { display: none; }
+        .outcome-card {
+            background: var(--stone-dark);
+            border: 4px solid var(--border-gold);
+            padding: 28px 34px;
+            text-align: center;
+            max-width: 460px;
+            box-shadow: 0 12px 40px #000;
+        }
+        .outcome-card h2 { font-size: 18px; color: var(--gold-bright); margin-bottom: 12px; }
+        .outcome-card p { font-size: 22px; color: var(--parchment-dim); margin-bottom: 20px; }
+        .outcome-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+        /* Controles Touch / Mobile */
+        .touch-hint {
+            position: absolute; bottom: 16px; right: 16px;
+            background: rgba(16, 11, 14, 0.8);
+            border: 2px solid var(--border-iron);
+            padding: 6px 10px; font-size: 16px; color: var(--parchment-dim);
+            z-index: 15; pointer-events: none;
+        }
+        body.cutscene .touch-hint { opacity: 0; }
+    </style>
+</head>
+<body class="cutscene">
+
+<canvas id="arena"></canvas>
+<canvas id="cutscene3d"></canvas>
+
+<div class="letterbox-bar letterbox-top"></div>
+<div class="letterbox-bar letterbox-bottom"></div>
+
+<!-- Barra Superior do Boss -->
+<div class="boss-hud" id="bossHud">
+    <div class="boss-hud-header">
+        <div>
+            <div class="boss-name pixel-title" id="bossTitle">SOLARIS ECLIPSE • ARQUIMAGO DO 9º CÍRCULO</div>
+            <div class="boss-sub" id="bossSubtitle">Soberano da Aniquilação • Fase I</div>
+        </div>
+        <div class="pixel-title" style="font-size:9px; color:#ffe46b;" id="bossCircleHud">CÍRCULOS: 3/9</div>
+    </div>
+    <div class="boss-bar-outer">
+        <div class="boss-bar-trail" id="bossHpTrail"></div>
+        <div class="boss-bar-fill" id="bossHpFill"></div>
+        <div class="boss-hp-num pixel-title" id="bossHpNum">68000 / 68000</div>
+    </div>
+</div>
+
+<!-- Callout de Magias -->
+<div class="spell-callout pixel-title" id="spellCallout">✦ NONO CÍRCULO: ECLIPSE ABSOLUTO ✦</div>
+
+<!-- HUD do Jogador -->
+<div class="player-hud">
+    <div style="display:flex; justify-content:space-between; font-size:9px; color:var(--gold-bright);" class="pixel-title">
+        <span>MAGO (VOCÊ)</span>
+        <span id="playerHpTxt">100/100</span>
+    </div>
+    <div class="p-hp-bg"><div class="p-hp-fill" id="playerHpFill"></div></div>
+    <div style="display:flex; justify-content:space-between; font-size:15px; color:var(--parchment-dim);">
+        <span>Dash Arcano [ESPAÇO]</span>
+        <span id="dashReadyTxt" style="color:#f3d078;">PRONTO</span>
+    </div>
+    <div class="p-dash-bg"><div class="p-dash-fill" id="playerDashFill"></div></div>
+</div>
+
+<div class="touch-hint">[WASD / Setas] Mover • [Espaço] Dash • Ataque Automático</div>
+
+<!-- Barra de Diretor (Testar cenas instantaneamente) -->
+<div class="director-bar">
+    <button class="dir-btn pixel-title" id="btnReplayIntro">▶ INTRO</button>
+    <button class="dir-btn pixel-title" id="btnForceP2">🔥 FASE II</button>
+    <button class="dir-btn pixel-title" id="btnForceUlt">🌀 9º CÍRCULO</button>
+    <button class="dir-btn pixel-title" id="btnForceDeath">✨ DERROTA & LORE</button>
+    <button class="dir-btn pixel-title" id="btnSound">♫ SOM: OFF</button>
+</div>
+
+<!-- Caixa de Diálogo Cinemática -->
+<div class="dialogue-box hidden" id="dialogueBox">
+    <div class="portrait-frame">
+        <canvas id="portraitCanvas"></canvas>
+    </div>
+    <div class="dialogue-content">
+        <div class="dialogue-speaker pixel-title" id="dlgSpeaker">SOLARIS ECLIPSE</div>
+        <div class="dialogue-text" id="dlgText"></div>
+        <div class="dialogue-next pixel-title" id="dlgNext">[CLIQUE OU ENTER PARA CONTINUAR ▼]</div>
+    </div>
+</div>
+
+<!-- Overlay de Vitória / Derrota -->
+<div class="outcome-overlay hidden" id="outcomeOverlay">
+    <div class="outcome-card">
+        <h2 class="pixel-title" id="outcomeTitle">ECLIPSE DESFEITO!</h2>
+        <p id="outcomeDesc">Você sobreviveu aos Nove Círculos e derrotou o Arquimago Supremo.</p>
+        <div class="outcome-actions">
+            <button class="dir-btn active pixel-title" id="btnRestartBattle" style="padding:10px 16px; font-size:10px;">↻ LUTAR NOVAMENTE</button>
+            <button class="dir-btn pixel-title" id="btnReplayFromWin" style="padding:10px 16px; font-size:10px;">▶ REVER CUTSCENE</button>
+        </div>
+    </div>
+</div>
+
+<script>
+/**
+ * ============================================================================
+ * 1. SPRITE BAKER & BOSS 48x48 (10 FRAMES) + PLAYER SPRITE
+ * ============================================================================
+ */
+class SpriteBaker {
+    static bake(matrix, palette, pixelSize = 2.5, outline = '#080605') {
+        const rows = matrix.length, cols = matrix[0].length;
+        const off = document.createElement('canvas');
+        off.width = (cols + 2) * pixelSize;
+        off.height = (rows + 2) * pixelSize;
+        const ctx = off.getContext('2d');
+        if (outline) {
+            ctx.fillStyle = outline;
+            for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+                const ch = matrix[r][c];
+                if (ch !== '.' && palette[ch]) {
+                    const ox = (c + 1) * pixelSize, oy = (r + 1) * pixelSize;
+                    ctx.fillRect(ox - pixelSize, oy, pixelSize, pixelSize);
+                    ctx.fillRect(ox + pixelSize, oy, pixelSize, pixelSize);
+                    ctx.fillRect(ox, oy - pixelSize, pixelSize, pixelSize);
+                    ctx.fillRect(ox, oy + pixelSize, pixelSize, pixelSize);
+                }
+            }
+        }
+        for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+            const ch = matrix[r][c];
+            if (ch !== '.' && palette[ch]) {
+                ctx.fillStyle = palette[ch];
+                ctx.fillRect((c + 1) * pixelSize, (r + 1) * pixelSize, pixelSize, pixelSize);
+            }
+        }
+        return off;
+    }
+    static bakeFlash(src) {
+        const off = document.createElement('canvas');
+        off.width = src.width; off.height = src.height;
+        const ctx = off.getContext('2d');
+        ctx.drawImage(src, 0, 0);
+        ctx.globalCompositeOperation = 'source-in';
+        ctx.fillStyle = '#fff5e4';
+        ctx.fillRect(0, 0, off.width, off.height);
+        return off;
+    }
+}
+
+function makeHelper(grid) {
+    const set = (x, y, ch) => {
+        const rx = Math.round(x), ry = Math.round(y);
+        if (ry >= 0 && ry < 48 && rx >= 0 && rx < 48) grid[ry][rx] = ch;
+    };
+    const rect = (x, y, w, h, ch) => {
+        for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) set(x + dx, y + dy, ch);
+    };
+    return { set, rect };
+}
+
+function buildBossFrames(scale = 2.6, crimsonMode = false) {
+    const pal = {
+        K: '#210924', C: '#59163d',
+        M: crimsonMode ? '#b80f2e' : '#9e0e47',
+        B: crimsonMode ? '#ff1e4d' : '#d9165f',
+        N: crimsonMode ? '#ff7b54' : '#ff387d',
+        W: '#ffe8f3', P: '#6e3482', L: '#9c59b6',
+        D: '#3d1547', H: '#e8cde8',
+        G: crimsonMode ? '#ff387d' : '#ffe46b',
+        Y: '#fff9d6',
+        O: crimsonMode ? '#8f2622' : '#ff9e2c',
+        R: '#4a3d42'
+    };
+    return [0,1,2,3,4,5,6,7,8,9].map(f => {
+        const by = 4 + [0, -1, -1, -2, -2, -1, 0, 1, 1, 0][f];
+        const sleeveLift = [0, -1, -2, -2, -3, -2, -1, 0, 1, 0][f];
+        const robeSway = [-1, -1, 0, 1, 1, 1, 0, -1, -1, 0][f];
+        const grid = Array.from({ length: 48 }, () => Array(48).fill('.'));
+        const { set, rect } = makeHelper(grid);
+
+        for (let y = -16; y <= 16; y++) for (let x = -17; x <= 17; x++) {
+            const dOut = Math.hypot(x, y), dIn = Math.hypot(x, y + 3);
+            if (dOut <= 16.5 && dIn >= 13.0 && y > -12) {
+                set(24 + x, by + 17 + y, dOut > 15.2 ? 'O' : dIn < 14.0 ? 'Y' : 'G');
+            }
+        }
+        for (let d = 0; d < 6; d++) {
+            const ang = ((Math.PI * 2) / 6) * d + f * 0.21;
+            set(Math.round(24 + Math.cos(ang) * 19), Math.round(by + 19 + Math.sin(ang) * 9), 'R');
+        }
+        rect(23, by + 1, 2, 4, 'C'); rect(20, by + 3, 2, 3, 'C'); rect(26, by + 3, 2, 3, 'C');
+        rect(21, by + 5, 6, 5, 'C'); rect(22, by + 6, 4, 4, 'M');
+        rect(23, by + 6, 2, 2, 'W'); rect(23, by + 8, 2, 5, 'N'); set(24, by + 9, 'W');
+
+        rect(16, by + 9, 16, 4, 'M'); rect(14, by + 11, 20, 5, 'B');
+        rect(15, by + 10, 5, 4, 'B'); rect(28, by + 10, 5, 4, 'B');
+        rect(18, by + 11, 12, 4, 'N'); set(16, by + 12, 'W'); set(31, by + 12, 'W');
+        rect(15, by + 15, 18, 2, 'K');
+
+        for (let s = 0; s < 6; s++) {
+            const lx = 15 - s, rx = 32 + s, sy = by + 16 + Math.floor(s * 0.7) + sleeveLift;
+            rect(lx, sy, 2, 4, s > 3 ? 'D' : 'L'); rect(rx, sy, 2, 4, s > 3 ? 'D' : 'L');
+            set(lx, sy + 2, 'P'); set(rx + 1, sy + 2, 'P');
+        }
+        rect(8, by + 20 + sleeveLift, 2, 2, 'H'); set(7, by + 21 + sleeveLift, 'H');
+        rect(38, by + 20 + sleeveLift, 2, 2, 'H'); set(40, by + 21 + sleeveLift, 'H');
+
+        for (let r = 0; r < 21; r++) {
+            const sway = r > 12 ? robeSway : 0;
+            const hw = Math.min(11, 4 + Math.floor(r * 0.36));
+            for (let x = 24 - hw + sway; x <= 24 + hw + sway; x++) {
+                if (r > 17 && (x + f) % 4 === 0) continue;
+                const isFold = Math.abs(x - (24 + sway)) <= 1 || Math.abs(x - (24 + sway)) === hw - 2;
+                set(x, by + 17 + r, Math.abs(x - (24 + sway)) >= hw - 1 ? 'D' : isFold ? 'L' : 'P');
+            }
+        }
+        return SpriteBaker.bake(grid.map(r => r.join('')), pal, scale, '#080605');
+    });
+}
+
+const PLAYER_SPRITE = SpriteBaker.bake([
+    "....KKKK....",
+    "...KDDDDK...",
+    "..KDBBBBDK..",
+    "..KDKEEKKK..",
+    "..KDBBBBDK..",
+    ".TKDDDDDDKT.",
+    "..KDBBBBDK..",
+    "..KDDDDDDK..",
+    ".KDDDDDDDDK.",
+    ".KK..KK..KK."
+], { K: '#090705', D: '#1c2536', B: '#34496e', T: '#c89d54', E: '#f3d078' }, 3.2);
+
+const bossFramesP1 = buildBossFrames(2.6, false);
+const bossFramesP2 = buildBossFrames(2.6, true);
+const bossFlashFrames = bossFramesP1.map(f => SpriteBaker.bakeFlash(f));
+
+// Ser Totalmente Branco ("A Verdade" / Arquiteto Dimensional) em Pixel Art
+function buildTruthEntityFrames(scale = 2.8) {
+    const pal = {
+        W: '#ffffff', // Branco puro brilhante
+        S: '#e2ecff', // Sombra fria sutil
+        D: '#cbd5e1', // Contorno interno leve
+        G: '#0a070c', // Sorriso / Olho abissal contrastante
+    };
+    return [0, 1, 2, 3].map(f => {
+        const bob = [0, -1, -2, -1][f];
+        const arm = [0, 1, 2, 1][f];
+        const grid = Array.from({ length: 48 }, () => Array(48).fill('.'));
+        const { set, rect } = makeHelper(grid);
+        const by = 6 + bob;
+
+        // Cabeça humanoide lisa totalmente branca + sorriso enigmático
+        rect(21, by + 2, 6, 7, 'W');
+        rect(22, by + 1, 4, 1, 'S');
+        set(20, by + 4, 'S'); set(27, by + 4, 'S');
+        // Sorriso característico estilo "A Verdade"
+        rect(22, by + 6, 4, 1, 'G');
+        set(21, by + 5, 'G'); set(26, by + 5, 'G');
+
+        // Pescoço e tronco humanoide totalmente branco
+        rect(23, by + 9, 2, 2, 'S');
+        rect(19, by + 11, 10, 11, 'W');
+        rect(20, by + 12, 8, 9, 'W');
+        set(19, by + 14, 'S'); set(28, by + 14, 'S');
+
+        // Braços estendidos para recuperar o corpo do Arquimago
+        for (let a = 0; a < 7; a++) {
+            rect(18 - a, by + 12 + Math.floor(a * 0.3) - arm, 2, 2, 'W');
+            rect(29 + a, by + 12 + Math.floor(a * 0.3) - arm, 2, 2, 'W');
+        }
+        set(11, by + 14 - arm, 'S'); set(36, by + 14 - arm, 'S');
+
+        // Pernas humanoides esguias flutuando
+        rect(20, by + 22, 3, 11, 'W');
+        rect(25, by + 22, 3, 11, 'W');
+        rect(20, by + 31, 3, 2, 'S');
+        rect(25, by + 31, 3, 2, 'S');
+
+        return SpriteBaker.bake(grid.map(r => r.join('')), pal, scale, '#b8d0ff');
+    });
+}
+const truthFrames = buildTruthEntityFrames(2.8);
+
+/**
+ * ============================================================================
+ * 2. ÁUDIO SINTÉTICO (WEB AUDIO API)
+ * ============================================================================
+ */
+let audioCtx = null, soundEnabled = false;
+function initAudio() {
+    if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+}
+function playTone(freq, endFreq, dur, type = 'sine', vol = 0.08) {
+    if (!soundEnabled || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + dur);
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(now); osc.stop(now + dur);
+}
+
+/**
+ * ============================================================================
+ * 3. CÂMERA CINEMÁTICA, DIÁLOGOS & ESTADO DA BATALHA
+ * ============================================================================
+ */
+const canvas = document.getElementById('arena');
+const ctx = canvas.getContext('2d');
+const pCtx = document.getElementById('portraitCanvas').getContext('2d');
+
+const ARENA_W = 1600, ARENA_H = 1200;
+const camera = { x: 800, y: 520, zoom: 1.35, targetX: 800, targetY: 520, targetZoom: 1.35, shake: 0 };
+
+const boss = {
+    x: 800, y: 460, hp: 68000, maxHp: 68000,
+    phase: 1, circles: 0, targetCircles: 3,
+    state: 'INTRO', // INTRO | FIGHT | PHASE2_CUTSCENE | DEATH_CUTSCENE | DONE
+    aiState: 'WALK', aiTimer: 1.5, hitFlash: 0,
+    attackCounter: 0
+};
+const truthScene = {
+    active: false,
+    timer: 0,
+    portalOpen: 0,
+    entityX: 800,
+    entityY: 320,
+    entityAlpha: 0,
+    recoveringBody: false,
+    bossAlpha: 1,
+    flashAlpha: 0,
+    speakerIsTruth: false,
+};
+
+const player = {
+    x: 800, y: 740, hp: 100, maxHp: 100, speed: 240,
+    dashCd: 0, dashTimer: 0, dashVx: 0, dashVy: 0,
+    invuln: 0, shootTimer: 0, trail: []
+};
+
+const keys = {};
+const playerShots = [];
+const bossProjectiles = [];
+const runeZones = [];
+const beams = [];
+const shockwaves = [];
+const particles = [];
+const floatingTexts = [];
+let globalTime = 0;
+let hitStopTimer = 0;
+
+// Sistema de Diálogo Typewriter
+let dialogueQueue = [];
+let currentDlg = null;
+let dlgCharIdx = 0;
+let dlgCharTimer = 0;
+let onDialogueFinish = null;
+
+function startDialogue(lines, callback) {
+    dialogueQueue = [...lines];
+    onDialogueFinish = callback;
+    document.body.classList.add('cutscene');
+    document.getElementById('dialogueBox').classList.remove('hidden');
+    advanceDialogueLine();
+}
+
+function advanceDialogueLine() {
+    if (currentDlg && dlgCharIdx < currentDlg.text.length) {
+        dlgCharIdx = currentDlg.text.length;
+        document.getElementById('dlgText').textContent = currentDlg.text;
+        return;
+    }
+    if (dialogueQueue.length === 0) {
+        currentDlg = null;
+        document.getElementById('dialogueBox').classList.add('hidden');
+        document.body.classList.remove('cutscene');
+        if (onDialogueFinish) { const cb = onDialogueFinish; onDialogueFinish = null; cb(); }
+        return;
+    }
+    currentDlg = dialogueQueue.shift();
+    dlgCharIdx = 0;
+    document.getElementById('dlgSpeaker').textContent = currentDlg.speaker;
+    document.getElementById('dlgText').textContent = '';
+}
+
+function showSpellCallout(text) {
+    const el = document.getElementById('spellCallout');
+    el.textContent = text;
+    el.classList.add('show');
+    setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+// Sequências Cinemáticas
+function startIntroCutscene() {
+    boss.state = 'INTRO';
+    boss.hp = boss.maxHp; boss.phase = 1; boss.circles = 0; boss.targetCircles = 3;
+    boss.x = 800; boss.y = 460;
+    truthScene.active = false; truthScene.portalOpen = 0; truthScene.entityAlpha = 0;
+    truthScene.recoveringBody = false; truthScene.bossAlpha = 1; truthScene.flashAlpha = 0;
+    truthScene.speakerIsTruth = false;
+    player.x = 800; player.y = 750; player.hp = 100; player.invuln = 0;
+    bossProjectiles.length = 0; runeZones.length = 0; beams.length = 0; playerShots.length = 0;
+    document.getElementById('outcomeOverlay').classList.add('hidden');
+    document.getElementById('bossHud').classList.remove('visible');
+    camera.x = 800; camera.y = 660; camera.zoom = 1.1;
+    camera.targetX = 800; camera.targetY = 470; camera.targetZoom = 1.55;
+
+    let step = 0;
+    const circleInterval = setInterval(() => {
+        if (boss.state !== 'INTRO') { clearInterval(circleInterval); return; }
+        step++;
+        if (step <= 9) {
+            boss.circles = step;
+            playTone(180 + step * 38, 220 + step * 45, 0.22, 'sine', 0.06);
+        }
+        if (step === 9) {
+            clearInterval(circleInterval);
+            shockwaves.push({ x: boss.x, y: boss.y, r: 20, maxR: 320, color: '#ffe46b', life: 0.7, maxLife: 0.7 });
+            camera.shake = 12;
+            startDialogue([
+                { speaker: 'SOLARIS ECLIPSE', text: 'Mortal... você ousa atravessar o Sétimo Selo e despertar meu altar?' },
+                { speaker: 'SOLARIS ECLIPSE', text: 'Eu sou o Arquimago do 9º Círculo. Sob este eclipse, sua magia não passa de faísca.' }
+            ], () => {
+                boss.state = 'FIGHT';
+                boss.targetCircles = 3;
+                boss.circles = 3;
+                boss.aiState = 'WALK';
+                boss.aiTimer = 1.0;
+                camera.targetZoom = 1.0;
+                document.getElementById('bossHud').classList.add('visible');
+                updateBossHud();
+            });
+        }
+    }, 150);
+}
+
+function triggerPhase2Cutscene() {
+    if (boss.phase === 2) return;
+    boss.phase = 2;
+    boss.state = 'PHASE2_CUTSCENE';
+    bossProjectiles.length = 0; runeZones.length = 0; beams.length = 0;
+    camera.targetX = boss.x; camera.targetY = boss.y; camera.targetZoom = 1.65;
+    camera.shake = 16;
+    playTone(110, 440, 0.6, 'sawtooth', 0.1);
+    shockwaves.push({ x: boss.x, y: boss.y, r: 20, maxR: 420, color: '#ff387d', life: 0.9, maxLife: 0.9 });
+
+    startDialogue([
+        { speaker: 'SOLARIS ECLIPSE — FASE II', text: 'Impressionante... Você me forçou a romper o Selo Carmesim!' },
+        { speaker: 'SOLARIS ECLIPSE — FASE II', text: 'Contemple o verdadeiro terror dos Nove Círculos!' }
+    ], () => {
+        boss.state = 'FIGHT';
+        boss.targetCircles = 5;
+        boss.circles = 5;
+        camera.targetZoom = 0.92;
+        updateBossHud();
+        triggerUltimateAttack();
+    });
+}
+
+function triggerUltimateAttack() {
+    if (boss.state !== 'FIGHT') return;
+    boss.aiState = 'ULTIMATE';
+    boss.aiTimer = 3.8;
+    boss.targetCircles = 9;
+    boss.circles = 9;
+    camera.targetZoom = 0.84;
+    showSpellCallout('✦ NONO CÍRCULO: ECLIPSE ABSOLUTO ✦');
+    playTone(140, 520, 0.5, 'sine', 0.09);
+
+    // Onda 1 (imediata): Pilares Rúnicos ao redor do jogador + Estrela de 8 Pontas
+    for (let k = 0; k < 6; k++) {
+        const a = ((Math.PI * 2) / 6) * k;
+        runeZones.push({
+            x: player.x + Math.cos(a) * 115,
+            y: player.y + Math.sin(a) * 115,
+            radius: 52, charge: 0, maxCharge: 1.05, detonated: false, pillarLife: 0.55,
+            color: k % 2 === 0 ? '#ff387d' : '#ffe46b'
+        });
+    }
+    setTimeout(() => {
+        if (boss.state !== 'FIGHT') return;
+        camera.shake = 14;
+        playTone(260, 75, 0.4, 'sawtooth', 0.1);
+        const aim = Math.atan2(player.y - boss.y, player.x - boss.x);
+        for (let b = 0; b < 5; b++) {
+            const a = aim + (b / 4 - 0.5) * 0.9;
+            bossProjectiles.push({ kind: 'crescent', x: boss.x, y: boss.y, vx: Math.cos(a) * 320, vy: Math.sin(a) * 320, size: 17, color: '#ffe46b', behavior: 'boomerang', age: 0, life: 3.4, trail: [] });
+        }
+        for (let i = 0; i < 18; i++) {
+            const a = ((Math.PI * 2) / 18) * i;
+            bossProjectiles.push({ kind: 'orb', x: boss.x, y: boss.y, vx: Math.cos(a) * 210, vy: Math.sin(a) * 210, size: 7, color: i % 2 === 0 ? '#ff387d' : '#c084fc', behavior: 'spiral', spin: 0.9, age: 0, life: 3.6, trail: [] });
+        }
+    }, 950);
+}
+
+function triggerDeathCutscene() {
+    boss.hp = 0;
+    boss.circles = 0;
+    updateBossHud();
+    boss.state = 'DEATH_CUTSCENE';
+    bossProjectiles.length = 0; runeZones.length = 0; beams.length = 0;
+    document.getElementById('bossHud').classList.remove('visible');
+    camera.targetX = boss.x; camera.targetY = boss.y - 30; camera.targetZoom = 1.55;
+    camera.shake = 18;
+    playTone(220, 40, 0.9, 'triangle', 0.12);
+    shockwaves.push({ x: boss.x, y: boss.y, r: 20, maxR: 460, color: '#ffe46b', life: 1.0, maxLife: 1.0 });
+
+    truthScene.active = true;
+    truthScene.timer = 0;
+    truthScene.portalOpen = 0;
+    truthScene.entityX = boss.x;
+    truthScene.entityY = boss.y - 110;
+    truthScene.entityAlpha = 0;
+    truthScene.recoveringBody = false;
+    truthScene.bossAlpha = 1;
+    truthScene.flashAlpha = 0;
+    truthScene.speakerIsTruth = false;
+
+    startDialogue([
+        { speaker: 'SOLARIS ECLIPSE', text: 'Os Nove Círculos... se partiram... Como um mortal pôde...' }
+    ], () => {
+        // Abre o Portal Branco da Verdade e traz o Ser Branco
+        truthScene.speakerIsTruth = true;
+        truthScene.recoveringBody = true;
+        playTone(320, 680, 0.8, 'sine', 0.08);
+        camera.targetY = boss.y - 45;
+        camera.targetZoom = 1.45;
+        startDialogue([
+            { speaker: 'A VERDADE (SER BRANCO)', text: 'Que pena, Solaris... Sua chama não foi suficiente para conter esta anomalia.' },
+            { speaker: 'A VERDADE (SER BRANCO)', text: 'Ainda preciso do seu corpo de Arquimago para os meus planos nesta dimensão. Vou levá-lo comigo.' },
+            { speaker: 'A VERDADE (SER BRANCO)', text: 'Quanto a você, sobrevivente... guarde bem este momento. Logo, logo... nós dois iremos nos conhecer.' }
+        ], () => {
+            truthScene.flashAlpha = 1.0;
+            playTone(540, 120, 0.7, 'sine', 0.1);
+            setTimeout(() => {
+                boss.state = 'DONE';
+                truthScene.active = false;
+                document.getElementById('outcomeTitle').textContent = 'FIM DO ATO I — O ECLIPSE DESFEITO';
+                document.getElementById('outcomeDesc').textContent = 'A Entidade Branca levou o corpo de Solaris através da Porta da Verdade. O verdadeiro arquiteto aguarda.';
+                document.getElementById('outcomeOverlay').classList.remove('hidden');
+            }, 650);
+        });
+    });
+}
+
+function updateBossHud() {
+    const pct = Math.max(0, (boss.hp / boss.maxHp) * 100);
+    document.getElementById('bossHpFill').style.width = pct + '%';
+    document.getElementById('bossHpTrail').style.width = pct + '%';
+    document.getElementById('bossHpNum').textContent = `${Math.max(0, Math.round(boss.hp))} / ${boss.maxHp}`;
+    document.getElementById('bossSubtitle').textContent = boss.phase === 2 ? 'Soberano Carmesim • Fase II' : 'Soberano da Aniquilação • Fase I';
+    document.getElementById('bossCircleHud').textContent = `CÍRCULOS: ${boss.circles}/9`;
+}
+
+/**
+ * ============================================================================
+ * 4. LOOP PRINCIPAL (FÍSICA, CÂMERA, MAGIAS & RENDER)
+ * ============================================================================
+ */
+let lastTs = 0;
+function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    ctx.imageSmoothingEnabled = false;
+}
+window.addEventListener('resize', resize);
+
+function drawMagicCircle(x, y, radius, rot, color, alpha, detail) {
+    if (radius < 6 || alpha <= 0.02) return;
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate(rot); ctx.globalAlpha = alpha;
+    ctx.strokeStyle = color; ctx.fillStyle = color;
+    ctx.lineWidth = detail >= 3 ? 2.2 : 1.4;
+    ctx.beginPath(); ctx.arc(0, 0, radius, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(0, 0, radius * 0.88, 0, Math.PI * 2); ctx.stroke();
+
+    const ticks = detail >= 3 ? 16 : 8;
+    ctx.beginPath();
+    for (let i = 0; i < ticks; i++) {
+        const a = ((Math.PI * 2) / ticks) * i;
+        ctx.moveTo(Math.cos(a) * radius * 0.88, Math.sin(a) * radius * 0.88);
+        ctx.lineTo(Math.cos(a) * radius * 0.99, Math.sin(a) * radius * 0.99);
+    }
+    ctx.stroke();
+    if (detail >= 2) {
+        const sides = detail >= 3 ? 4 : 3;
+        for (let p = 0; p < 2; p++) {
+            ctx.beginPath();
+            const off = (Math.PI / sides) * p;
+            for (let s = 0; s <= sides; s++) {
+                const a = ((Math.PI * 2) / sides) * s + off;
+                if (s === 0) ctx.moveTo(Math.cos(a) * radius * 0.84, Math.sin(a) * radius * 0.84);
+                else ctx.lineTo(Math.cos(a) * radius * 0.84, Math.sin(a) * radius * 0.84);
+            }
+            ctx.stroke();
+        }
+    }
+    ctx.restore();
+}
+
+function drawCrescent(x, y, ang, size, color) {
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate(ang);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(0, 0, size, -Math.PI * 0.45, Math.PI * 0.45);
+    ctx.arc(-size * 0.35, 0, size * 0.85, Math.PI * 0.42, -Math.PI * 0.42, true);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#fff9d6';
+    ctx.beginPath();
+    ctx.arc(size * 0.08, 0, size * 0.7, -Math.PI * 0.38, Math.PI * 0.38);
+    ctx.arc(-size * 0.18, 0, size * 0.6, Math.PI * 0.35, -Math.PI * 0.35, true);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+}
+
+function update(dt) {
+    globalTime += dt;
+    if (hitStopTimer > 0) { hitStopTimer -= dt; return; }
+
+    // Typewriter
+    if (currentDlg && dlgCharIdx < currentDlg.text.length) {
+        dlgCharTimer += dt;
+        if (dlgCharTimer >= 0.024) {
+            dlgCharTimer = 0;
+            dlgCharIdx++;
+            document.getElementById('dlgText').textContent = currentDlg.text.slice(0, dlgCharIdx);
+            if (dlgCharIdx % 3 === 0) playTone(520, 480, 0.03, 'square', 0.02);
+        }
+    }
+
+    // Câmera suave
+    if (boss.state === 'FIGHT') {
+        camera.targetX = player.x * 0.45 + boss.x * 0.55;
+        camera.targetY = player.y * 0.45 + boss.y * 0.55;
+        if (boss.aiState === 'WALK') camera.targetZoom = boss.phase === 2 ? 0.94 : 1.0;
+    }
+    camera.x += (camera.targetX - camera.x) * Math.min(1, dt * 4.5);
+    camera.y += (camera.targetY - camera.y) * Math.min(1, dt * 4.5);
+    camera.zoom += (camera.targetZoom - camera.zoom) * Math.min(1, dt * 3.5);
+    if (camera.shake > 0) camera.shake = Math.max(0, camera.shake - dt * 28);
+
+    if (boss.hitFlash > 0) boss.hitFlash -= dt;
+
+    if (truthScene.active) {
+        truthScene.timer += dt;
+        if (truthScene.speakerIsTruth) {
+            truthScene.portalOpen = Math.min(1, truthScene.portalOpen + dt * 1.4);
+            truthScene.entityAlpha = Math.min(1, truthScene.entityAlpha + dt * 1.2);
+            // Entidade branca desce suavemente até perto do corpo de Solaris
+            const targetEy = boss.y - 68;
+            truthScene.entityY += (targetEy - truthScene.entityY) * Math.min(1, dt * 2.5);
+            if (truthScene.recoveringBody) {
+                // Ergue o corpo do Arquimago em direção ao portal branco
+                boss.y += ((truthScene.entityY + 28) - boss.y) * Math.min(1, dt * 0.7);
+            }
+        }
+        if (truthScene.flashAlpha > 0) {
+            truthScene.flashAlpha = Math.max(0, truthScene.flashAlpha - dt * 1.2);
+            truthScene.bossAlpha = Math.max(0, truthScene.bossAlpha - dt * 1.8);
+        }
+    }
+
+    // Movimento & Ataque do Jogador durante FIGHT
+    if (boss.state === 'FIGHT') {
+        if (player.dashCd > 0) player.dashCd = Math.max(0, player.dashCd - dt);
+        if (player.invuln > 0) player.invuln -= dt;
+
+        let dx = 0, dy = 0;
+        if (keys['w'] || keys['arrowup']) dy -= 1;
+        if (keys['s'] || keys['arrowdown']) dy += 1;
+        if (keys['a'] || keys['arrowleft']) dx -= 1;
+        if (keys['d'] || keys['arrowright']) dx += 1;
+
+        if (player.dashTimer > 0) {
+            player.dashTimer -= dt;
+            player.x += player.dashVx * dt;
+            player.y += player.dashVy * dt;
+            player.trail.push({ x: player.x, y: player.y, life: 0.25 });
+        } else if (dx !== 0 || dy !== 0) {
+            const len = Math.hypot(dx, dy);
+            player.x += (dx / len) * player.speed * dt;
+            player.y += (dy / len) * player.speed * dt;
+        }
+        player.x = Math.max(120, Math.min(ARENA_W - 120, player.x));
+        player.y = Math.max(120, Math.min(ARENA_H - 120, player.y));
+
+        // Disparo automático do Jogador no Boss
+        player.shootTimer -= dt;
+        if (player.shootTimer <= 0) {
+            player.shootTimer = 0.22;
+            const a = Math.atan2(boss.y - player.y, boss.x - player.x);
+            playerShots.push({ x: player.x, y: player.y, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, life: 1.6 });
+        }
+
+        const dashPct = Math.round(Math.max(0, (1 - player.dashCd / 1.4)) * 100);
+        const dashTxt = player.dashCd <= 0 ? 'PRONTO' : `${player.dashCd.toFixed(1)}s`;
+        if (player._lastDashPct !== dashPct) {
+            player._lastDashPct = dashPct;
+            document.getElementById('playerDashFill').style.width = `${dashPct}%`;
+        }
+        if (player._lastDashTxt !== dashTxt) {
+            player._lastDashTxt = dashTxt;
+            document.getElementById('dashReadyTxt').textContent = dashTxt;
+        }
+
+        // IA do Boss
+        boss.aiTimer -= dt;
+        const dist = Math.hypot(player.x - boss.x, player.y - boss.y);
+        if (boss.aiState === 'WALK') {
+            boss.targetCircles = boss.phase === 2 ? 5 : 3;
+            boss.circles = boss.targetCircles;
+            if (dist > 170) {
+                const a = Math.atan2(player.y - boss.y, player.x - boss.x);
+                boss.x += Math.cos(a) * (boss.phase === 2 ? 95 : 75) * dt;
+                boss.y += Math.sin(a) * (boss.phase === 2 ? 95 : 75) * dt;
+            }
+            if (boss.aiTimer <= 0) {
+                boss.attackCounter++;
+                if (boss.attackCounter % 3 === 0) {
+                    triggerUltimateAttack();
+                } else {
+                    boss.aiState = 'CAST';
+                    boss.aiTimer = 1.8;
+                    boss.circles = 6;
+                    showSpellCallout('✦ 6º CÍRCULO: LÂMINAS DO ECLIPSE ✦');
+                    const aim = Math.atan2(player.y - boss.y, player.x - boss.x);
+                    const count = boss.phase === 2 ? 7 : 5;
+                    for (let i = 0; i < count; i++) {
+                        const a = aim + (i / (count - 1) - 0.5) * 0.85;
+                        bossProjectiles.push({ kind: 'crescent', x: boss.x, y: boss.y, vx: Math.cos(a) * 300, vy: Math.sin(a) * 300, size: 15, color: boss.phase === 2 ? '#ff387d' : '#ffe46b', behavior: 'boomerang', age: 0, life: 3.0, trail: [] });
+                    }
+                    playTone(280, 120, 0.25, 'sawtooth', 0.08);
+                }
+                updateBossHud();
+            }
+        } else if (boss.aiTimer <= 0) {
+            boss.aiState = 'WALK';
+            boss.aiTimer = boss.phase === 2 ? 1.5 : 2.1;
+            boss.circles = boss.phase === 2 ? 5 : 3;
+            updateBossHud();
+        }
+    }
+
+    // Projéteis do Jogador acertando o Boss
+    for (let i = playerShots.length - 1; i >= 0; i--) {
+        const s = playerShots[i];
+        s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
+        if (boss.state === 'FIGHT' && Math.hypot(s.x - boss.x, s.y - boss.y) < 52) {
+            const isCrit = Math.random() < 0.28;
+            const dmg = isCrit ? 1950 : 980;
+            boss.hp = Math.max(0, boss.hp - dmg);
+            boss.hitFlash = 0.09;
+            if (floatingTexts.length > 24) floatingTexts.shift(); floatingTexts.push({ x: boss.x + (Math.random() - 0.5) * 40, y: boss.y - 45, text: isCrit ? `${dmg}!` : `${dmg}`, color: isCrit ? '#f3d078' : '#efe4d2', life: 0.7 });
+            updateBossHud();
+            playerShots.splice(i, 1);
+            if (boss.hp <= boss.maxHp * 0.55 && boss.phase === 1) {
+                triggerPhase2Cutscene();
+            } else if (boss.hp <= 0) {
+                triggerDeathCutscene();
+            }
+            continue;
+        }
+        if (s.life <= 0) playerShots.splice(i, 1);
+    }
+
+    // Projéteis do Boss
+    for (let i = bossProjectiles.length - 1; i >= 0; i--) {
+        const p = bossProjectiles[i];
+        p.age += dt; p.life -= dt;
+        p.trail.push({ x: p.x, y: p.y });
+        if (p.trail.length > 6) p.trail.shift();
+        if (p.behavior === 'boomerang' && p.age > 0.75) {
+            const a = Math.atan2(boss.y - p.y, boss.x - p.x);
+            p.vx += Math.cos(a) * 420 * dt;
+            p.vy += Math.sin(a) * 420 * dt;
+        } else if (p.behavior === 'spiral') {
+            const c = Math.cos(p.spin * dt), s = Math.sin(p.spin * dt);
+            const nvx = p.vx * c - p.vy * s, nvy = p.vx * s + p.vy * c;
+            p.vx = nvx; p.vy = nvy;
+        }
+        p.x += p.vx * dt; p.y += p.vy * dt;
+
+        if (boss.state === 'FIGHT' && player.invuln <= 0 && Math.hypot(p.x - player.x, p.y - player.y) < p.size + 10) {
+            player.hp = Math.max(0, player.hp - 12);
+            player.invuln = 0.55;
+            camera.shake = 10;
+            hitStopTimer = 0.04;
+            playTone(130, 50, 0.2, 'square', 0.1);
+            document.getElementById('playerHpFill').style.width = `${(player.hp / player.maxHp) * 100}%`;
+            document.getElementById('playerHpTxt').textContent = `${player.hp}/${player.maxHp}`;
+            if (player.hp <= 0) {
+                boss.state = 'DONE';
+                document.getElementById('outcomeTitle').textContent = 'CONSUMIDO PELO ECLIPSE';
+                document.getElementById('outcomeDesc').textContent = 'Os Nove Círculos de Solaris foram implacáveis. Tente usar [Espaço] para o Dash!';
+                document.getElementById('outcomeOverlay').classList.remove('hidden');
+            }
+        }
+        if (p.life <= 0) bossProjectiles.splice(i, 1);
+    }
+
+    // Runas & Pilares
+    for (let i = runeZones.length - 1; i >= 0; i--) {
+        const rz = runeZones[i];
+        if (!rz.detonated) {
+            rz.charge += dt;
+            if (rz.charge >= rz.maxCharge) {
+                rz.detonated = true;
+                camera.shake = 8;
+                shockwaves.push({ x: rz.x, y: rz.y, r: 8, maxR: rz.radius * 1.4, color: rz.color, life: 0.35, maxLife: 0.35 });
+                if (boss.state === 'FIGHT' && player.invuln <= 0 && Math.hypot(player.x - rz.x, player.y - rz.y) < rz.radius) {
+                    player.hp = Math.max(0, player.hp - 18);
+                    player.invuln = 0.6;
+                    document.getElementById('playerHpFill').style.width = `${(player.hp / player.maxHp) * 100}%`;
+                    document.getElementById('playerHpTxt').textContent = `${player.hp}/${player.maxHp}`;
+                }
+            }
+        } else {
+            rz.pillarLife -= dt;
+            if (rz.pillarLife <= 0) runeZones.splice(i, 1);
+        }
+    }
+
+    for (let i = shockwaves.length - 1; i >= 0; i--) {
+        const sw = shockwaves[i];
+        sw.life -= dt; sw.r += (sw.maxR - sw.r) * Math.min(1, dt * 6);
+        if (sw.life <= 0) shockwaves.splice(i, 1);
+    }
+    for (let i = player.trail.length - 1; i >= 0; i--) {
+        player.trail[i].life -= dt;
+        if (player.trail[i].life <= 0) player.trail.splice(i, 1);
+    }
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        floatingTexts[i].y -= 35 * dt; floatingTexts[i].life -= dt;
+        if (floatingTexts[i].life <= 0) floatingTexts.splice(i, 1);
+    }
+}
+
+function render() {
+    const w = canvas.width, h = canvas.height;
+    ctx.fillStyle = '#090608';
+    ctx.fillRect(0, 0, w, h);
+
+    // Retrato animado na caixa de diálogo (Solaris ou A Verdade)
+    if (!document.getElementById('dialogueBox').classList.contains('hidden')) {
+        pCtx.clearRect(0, 0, 128, 128);
+        pCtx.imageSmoothingEnabled = false;
+        if (truthScene.active && truthScene.speakerIsTruth) {
+            const spr = truthFrames[Math.floor(globalTime * 5) % 4];
+            pCtx.fillStyle = '#e8f1ff';
+            pCtx.fillRect(0, 0, 128, 128);
+            pCtx.drawImage(spr, 0, 0, spr.width, spr.height, 4, 4, 120, 120);
+        } else {
+            const pf = boss.phase === 2 ? bossFramesP2 : bossFramesP1;
+            const spr = pf[Math.floor(globalTime * 8) % 10];
+            pCtx.drawImage(spr, 0, 0, spr.width, spr.height, 4, 4, 120, 120);
+        }
+    }
+
+    ctx.save();
+    const sx = camera.shake > 0 ? (Math.random() - 0.5) * camera.shake : 0;
+    const sy = camera.shake > 0 ? (Math.random() - 0.5) * camera.shake : 0;
+    ctx.translate(w / 2 + sx, h / 2 + sy);
+    ctx.scale(camera.zoom, camera.zoom);
+    ctx.translate(-camera.x, -camera.y);
+
+    // Chão de lajes da Arena do Sétimo Selo
+    ctx.fillStyle = '#120d11';
+    ctx.fillRect(80, 80, ARENA_W - 160, ARENA_H - 160);
+    ctx.strokeStyle = '#261a24'; ctx.lineWidth = 2;
+    for (let gx = 80; gx <= ARENA_W - 80; gx += 80) {
+        ctx.beginPath(); ctx.moveTo(gx, 80); ctx.lineTo(gx, ARENA_H - 80); ctx.stroke();
+    }
+    for (let gy = 80; gy <= ARENA_H - 80; gy += 80) {
+        ctx.beginPath(); ctx.moveTo(80, gy); ctx.lineTo(ARENA_W - 80, gy); ctx.stroke();
+    }
+    ctx.strokeStyle = boss.phase === 2 ? '#ff387d' : '#c89d54';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(80, 80, ARENA_W - 160, ARENA_H - 160);
+
+    // Os 9 Círculos Mágicos Concêntricos do Boss
+    if (boss.state !== 'DONE') {
+        const baseColor = boss.phase === 2 ? '#ff387d' : '#ffe46b';
+        const secColor = boss.phase === 2 ? '#ffe46b' : '#d9165f';
+        for (let c = 1; c <= boss.circles; c++) {
+            const rad = 42 + c * 22;
+            const rot = globalTime * (0.45 + (10 - c) * 0.08) * (c % 2 === 0 ? 1 : -1);
+            const col = c % 3 === 0 ? '#c084fc' : c % 2 === 0 ? secColor : baseColor;
+            drawMagicCircle(ctx, boss.x, boss.y, rad, rot, col, 0.35 + 0.12 * Math.sin(globalTime * 3 + c), c >= 7 ? 3 : c >= 4 ? 2 : 1);
+        }
+    }
+
+    // Runas & Pilares
+    runeZones.forEach(rz => {
+        if (!rz.detonated) {
+            const prog = rz.charge / rz.maxCharge;
+            drawMagicCircle(ctx, rz.x, rz.y, rz.radius, globalTime * 3, rz.color, 0.5 + prog * 0.4, 2);
+            ctx.fillStyle = rz.color; ctx.globalAlpha = 0.25 * prog;
+            ctx.beginPath(); ctx.arc(rz.x, rz.y, rz.radius * prog, 0, Math.PI * 2); ctx.fill();
+            ctx.globalAlpha = 1;
+        } else {
+            ctx.fillStyle = rz.color; ctx.globalAlpha = rz.pillarLife / 0.55;
+            ctx.fillRect(rz.x - 20, rz.y - 380, 40, 380);
+            ctx.fillStyle = '#fff9d6';
+            ctx.fillRect(rz.x - 8, rz.y - 380, 16, 380);
+            ctx.globalAlpha = 1;
+        }
+    });
+
+    // Ondas de Choque
+    shockwaves.forEach(sw => {
+        ctx.strokeStyle = sw.color; ctx.lineWidth = 6;
+        ctx.globalAlpha = sw.life / sw.maxLife;
+        ctx.beginPath(); ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2); ctx.stroke();
+        ctx.globalAlpha = 1;
+    });
+
+    // Portal Branco da Verdade + Entidade Branca (Lore Hook)
+    if (truthScene.active && truthScene.portalOpen > 0) {
+        const pw = 110 * truthScene.portalOpen;
+        const ph = 185 * truthScene.portalOpen;
+        const px = boss.x, py = boss.y - 75;
+        ctx.save();
+        // Aura branca ofuscante atrás do portal
+        const wg = ctx.createRadialGradient(px, py, 10, px, py, 220 * truthScene.portalOpen);
+        wg.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
+        wg.addColorStop(0.45, 'rgba(215, 232, 255, 0.35)');
+        wg.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = wg;
+        ctx.fillRect(px - 230, py - 230, 460, 460);
+
+        // Porta da Verdade (retângulo branco brilhante com fenda central)
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(Math.round(px - pw / 2), Math.round(py - ph / 2), Math.round(pw), Math.round(ph));
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(Math.round(px - pw / 2), Math.round(py - ph / 2), Math.round(pw), Math.round(ph));
+
+        // Fios de luz branca recuperando o corpo do Arquimago
+        if (truthScene.recoveringBody) {
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 3;
+            for (let t = -2; t <= 2; t++) {
+                ctx.beginPath();
+                ctx.moveTo(truthScene.entityX + t * 14, truthScene.entityY + 12);
+                ctx.lineTo(boss.x + t * 10, boss.y);
+                ctx.stroke();
+            }
+        }
+        ctx.restore();
+    }
+
+    // Sprite do Boss (10 frames)
+    if (boss.state !== 'DONE') {
+        ctx.save();
+        ctx.globalAlpha = truthScene.active ? truthScene.bossAlpha : 1;
+        const fIdx = Math.floor(globalTime * 10) % 10;
+        const frames = boss.phase === 2 ? bossFramesP2 : bossFramesP1;
+        const spr = boss.hitFlash > 0 ? bossFlashFrames[fIdx] : frames[fIdx];
+        ctx.drawImage(spr, Math.round(boss.x - spr.width / 2), Math.round(boss.y - spr.height / 2));
+        ctx.restore();
+    }
+
+    // Sprite da Entidade Branca ("A Verdade")
+    if (truthScene.active && truthScene.entityAlpha > 0) {
+        ctx.save();
+        ctx.globalAlpha = truthScene.entityAlpha;
+        const tSpr = truthFrames[Math.floor(globalTime * 5) % 4];
+        ctx.drawImage(tSpr, Math.round(truthScene.entityX - tSpr.width / 2), Math.round(truthScene.entityY - tSpr.height / 2));
+        ctx.restore();
+    }
+
+    // Rastro & Sprite do Jogador
+    player.trail.forEach(tr => {
+        ctx.globalAlpha = tr.life * 2;
+        ctx.drawImage(PLAYER_SPRITE, Math.round(tr.x - PLAYER_SPRITE.width / 2), Math.round(tr.y - PLAYER_SPRITE.height / 2));
+    });
+    ctx.globalAlpha = player.invuln > 0 && Math.floor(globalTime * 20) % 2 === 0 ? 0.4 : 1;
+    ctx.drawImage(PLAYER_SPRITE, Math.round(player.x - PLAYER_SPRITE.width / 2), Math.round(player.y - PLAYER_SPRITE.height / 2));
+    ctx.globalAlpha = 1;
+
+    // Tiros do Jogador
+    playerShots.forEach(s => {
+        ctx.fillStyle = '#f3d078';
+        ctx.fillRect(Math.round(s.x - 4), Math.round(s.y - 4), 8, 8);
+    });
+
+    // Projéteis do Boss
+    bossProjectiles.forEach(p => {
+        p.trail.forEach((tr, idx) => {
+            ctx.globalAlpha = ((idx + 1) / p.trail.length) * 0.35;
+            ctx.fillStyle = p.color;
+            ctx.beginPath(); ctx.arc(tr.x, tr.y, p.size * 0.45, 0, Math.PI * 2); ctx.fill();
+        });
+        ctx.globalAlpha = 1;
+        if (p.kind === 'crescent') {
+            drawCrescent(ctx, p.x, p.y, Math.atan2(p.vy, p.vx), p.size, p.color);
+        } else {
+            ctx.fillStyle = p.color;
+            ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#fff9d6';
+            ctx.beginPath(); ctx.arc(p.x, p.y, p.size * 0.45, 0, Math.PI * 2); ctx.fill();
+        }
+    });
+
+    // Números de Dano
+    floatingTexts.forEach(ft => {
+        ctx.globalAlpha = Math.min(1, ft.life * 1.5);
+        ctx.font = '12px "Press Start 2P", monospace'; ctx.textAlign = 'center';
+        ctx.fillStyle = '#090705'; ctx.fillText(ft.text, Math.round(ft.x + 2), Math.round(ft.y + 2));
+        ctx.fillStyle = ft.color; ctx.fillText(ft.text, Math.round(ft.x), Math.round(ft.y));
+    });
+    ctx.globalAlpha = 1;
+    ctx.restore();
+    if (truthScene.active && truthScene.flashAlpha > 0) {
+        ctx.fillStyle = `rgba(255, 255, 255, ${truthScene.flashAlpha})`;
+        ctx.fillRect(0, 0, w, h);
+    }
+}
+
+
+/**
+ * ============================================================================
+ * 5. THREE.JS 3D CUTSCENE ENGINE ("A MÃO DE GOD" & PORTA DA VERDADE)
+ * ============================================================================
+ */
+let threeCtrl = null;
+function initThreeCutscene() {
+    if (typeof THREE === 'undefined') return null;
+    const c3d = document.getElementById('cutscene3d');
+    let renderer;
+    try {
+        renderer = new THREE.WebGLRenderer({ canvas: c3d, alpha: true, antialias: true });
+    } catch (e) {
+        return null;
+    }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x09050d, 0.032);
+
+    const cam3d = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 200);
+    cam3d.position.set(0, -4.5, 19);
+    cam3d.lookAt(0, 1.5, 0);
+
+    // Iluminação estilo Blender (Key Light lunar fria + Rim Light Magenta + Fill)
+    const amb = new THREE.AmbientLight(0x6b5b7b, 0.7);
+    scene.add(amb);
+    const moonLight = new THREE.DirectionalLight(0xffffff, 2.2);
+    moonLight.position.set(0, 18, 8);
+    scene.add(moonLight);
+    const rimLight = new THREE.PointLight(0xff387d, 3.0, 45);
+    rimLight.position.set(-8, -2, 6);
+    scene.add(rimLight);
+    const goldRim = new THREE.PointLight(0xffe46b, 2.4, 40);
+    goldRim.position.set(8, 3, 5);
+    scene.add(goldRim);
+
+    // Esfera Cósmica / Lua Texturizada ao Fundo (estilo image_abc345)
+    const moonGeo = new THREE.SphereGeometry(14, 32, 32);
+    const moonMat = new THREE.MeshStandardMaterial({
+        color: 0x2a1f2d,
+        roughness: 0.9,
+        metalness: 0.15,
+        wireframe: false
+    });
+    const moonMesh = new THREE.Mesh(moonGeo, moonMat);
+    moonMesh.position.set(0, 6, -24);
+    scene.add(moonMesh);
+
+    // Núcleo Branco Ofuscante ("A Verdade") no centro da Lua
+    const coreGeo = new THREE.SphereGeometry(2.1, 24, 24);
+    const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+    coreMesh.position.set(0, 6, -11);
+    scene.add(coreMesh);
+
+    // Anéis de Nuvens / Tempestade se abrindo no céu
+    const cloudRings = [];
+    for (let i = 0; i < 4; i++) {
+        const ringGeo = new THREE.TorusGeometry(4.5 + i * 2.4, 0.75 + i * 0.18, 12, 36);
+        const ringMat = new THREE.MeshStandardMaterial({
+            color: i % 2 === 0 ? 0xd8dce8 : 0x45354a,
+            roughness: 0.85,
+            transparent: true,
+            opacity: 0.78 - i * 0.12
+        });
+        const ring = new THREE.Mesh(ringGeo, ringMat);
+        ring.rotation.x = Math.PI / 2.2;
+        ring.position.set(0, 7.5 + i * 1.1, -2);
+        scene.add(ring);
+        cloudRings.push(ring);
+    }
+
+    // MÃO COLOSSAL 3D ARTICULADA ("Mão de God") descendo dos céus
+    const handGroup = new THREE.Group();
+    const handMat = new THREE.MeshStandardMaterial({
+        color: 0xf4f7ff,
+        emissive: 0x3b2c4a,
+        emissiveIntensity: 0.45,
+        roughness: 0.45,
+        metalness: 0.15
+    });
+
+    // Antebraço colossal emergindo das nuvens
+    const armMesh = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.7, 14, 16), handMat);
+    armMesh.position.set(0, 8.5, 0);
+    handGroup.add(armMesh);
+
+    // Palma esculpida
+    const palmMesh = new THREE.Mesh(new THREE.BoxGeometry(4.6, 3.6, 1.8), handMat);
+    palmMesh.position.set(0, 0.8, 0);
+    handGroup.add(palmMesh);
+
+    // 5 Dedos Articulados (Polegar + 4 dedos) que se fecham sobre o corpo de Solaris
+    const fingers = [];
+    const fingerSpecs = [
+        { x: -2.6, y: 0.2, z: 0.7, len: 2.3, rx: 0.3, rz: 0.6 }, // Polegar
+        { x: -1.65, y: -1.4, z: 0.1, len: 2.8, rx: 0.25, rz: 0.1 },
+        { x: -0.55, y: -1.6, z: 0.15, len: 3.1, rx: 0.25, rz: 0.03 },
+        { x: 0.55, y: -1.5, z: 0.15, len: 2.9, rx: 0.25, rz: -0.04 },
+        { x: 1.65, y: -1.3, z: 0.1, len: 2.4, rx: 0.25, rz: -0.12 },
+    ];
+    fingerSpecs.forEach(sp => {
+        const pivot = new THREE.Group();
+        pivot.position.set(sp.x, sp.y, sp.z);
+        pivot.rotation.z = sp.rz;
+        const seg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.36, sp.len * 0.55, 10), handMat);
+        seg1.position.y = -sp.len * 0.27;
+        pivot.add(seg1);
+        const seg2Pivot = new THREE.Group();
+        seg2Pivot.position.y = -sp.len * 0.55;
+        const seg2 = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.24, sp.len * 0.5, 10), handMat);
+        seg2.position.y = -sp.len * 0.25;
+        seg2Pivot.add(seg2);
+        pivot.add(seg2Pivot);
+        handGroup.add(pivot);
+        fingers.push({ pivot, seg2Pivot, baseRx: sp.rx });
+    });
+
+    handGroup.position.set(0, 18, 0);
+    handGroup.rotation.x = 0.22;
+    scene.add(handGroup);
+
+    // Solaris Eclipse (Prisma/Núcleo Luminoso Magenta-Dourado capturado na palma)
+    const solarisOrb = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.85, 0),
+        new THREE.MeshBasicMaterial({ color: 0xff387d, wireframe: false })
+    );
+    solarisOrb.position.set(0, -3.2, 0.6);
+    scene.add(solarisOrb);
+
+    // Relâmpagos 3D ramificados
+    const bolts = [];
+    const boltMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
+    for (let b = 0; b < 6; b++) {
+        const pts = [];
+        const bx = (b - 2.5) * 3.4;
+        for (let s = 0; s <= 8; s++) {
+            pts.push(new THREE.Vector3(bx + (Math.random() - 0.5) * 1.4, 12 - s * 2.5, (Math.random() - 0.5) * 2));
+        }
+        const geo = new THREE.BufferGeometry().setFromPoints(pts);
+        const line = new THREE.Line(geo, boltMat);
+        scene.add(line);
+        bolts.push(line);
+    }
+
+    window.addEventListener('resize', () => {
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        cam3d.aspect = window.innerWidth / window.innerHeight;
+        cam3d.updateProjectionMatrix();
+    });
+
+    return {
+        render(t, active, recovering) {
+            c3d.classList.toggle('active', active);
+            if (!active) return;
+
+            // Nuvens girando e abrindo
+            cloudRings.forEach((r, idx) => {
+                r.rotation.z = t * (0.25 + idx * 0.08) * (idx % 2 === 0 ? 1 : -1);
+                const sc = 1 + Math.sin(t * 1.2 + idx) * 0.05;
+                r.scale.set(sc, sc, 1);
+            });
+
+            // Mão colossal desce do céu com peso e câmera faz tilt épico
+            const targetY = recovering ? 2.6 : 15;
+            handGroup.position.y += (targetY - handGroup.position.y) * 0.035;
+            cam3d.position.y += ((-2.2) - cam3d.position.y) * 0.03;
+            cam3d.lookAt(0, 1.8, 0);
+
+            // Dedos fecham lentamente sobre Solaris
+            const grip = recovering ? Math.min(1, Math.max(0, (t - 1.5) * 0.35)) : 0;
+            fingers.forEach((f, idx) => {
+                f.pivot.rotation.x = f.baseRx + grip * (idx === 0 ? 0.65 : 0.95);
+                f.seg2Pivot.rotation.x = grip * 1.05;
+            });
+
+            // Solaris é erguido para dentro da palma
+            const targetOrbY = recovering ? 0.6 : -3.2;
+            solarisOrb.position.y += (targetOrbY - solarisOrb.position.y) * 0.03;
+            solarisOrb.rotation.y = t * 2.5;
+            solarisOrb.rotation.x = t * 1.4;
+
+            // Relâmpagos piscam
+            bolts.forEach((b, idx) => {
+                b.visible = Math.sin(t * 24 + idx * 3.1) > 0.35;
+            });
+
+            renderer.render(scene, cam3d);
+        }
+    };
+}
+
+function loop(ts) {
+    const dt = Math.min(0.05, (ts - lastTs) / 1000 || 0.016);
+    lastTs = ts;
+    update(dt);
+    render();
+    if (threeCtrl) {
+        threeCtrl.render(truthScene.timer, Boolean(truthScene.active && truthScene.speakerIsTruth), truthScene.recoveringBody);
+    }
+    requestAnimationFrame(loop);
+}
+
+// Eventos
+document.getElementById('dialogueBox').addEventListener('click', () => { initAudio(); advanceDialogueLine(); });
+document.getElementById('btnReplayIntro').addEventListener('click', () => { initAudio(); startIntroCutscene(); });
+document.getElementById('btnReplayFromWin').addEventListener('click', () => { initAudio(); startIntroCutscene(); });
+document.getElementById('btnRestartBattle').addEventListener('click', () => { initAudio(); startIntroCutscene(); });
+document.getElementById('btnForceP2').addEventListener('click', () => { initAudio(); boss.hp = Math.round(boss.maxHp * 0.5); triggerPhase2Cutscene(); });
+document.getElementById('btnForceUlt').addEventListener('click', () => { initAudio(); triggerUltimateAttack(); });
+document.getElementById('btnForceDeath').addEventListener('click', () => { initAudio(); triggerDeathCutscene(); });
+document.getElementById('btnSound').addEventListener('click', () => {
+    initAudio(); soundEnabled = !soundEnabled;
+    const b = document.getElementById('btnSound');
+    b.textContent = soundEnabled ? '♫ SOM: ON' : '♫ SOM: OFF';
+    b.classList.toggle('active', soundEnabled);
+});
+
+window.addEventListener('blur', () => {
+    for (const k in keys) keys[k] = false;
+});
+window.addEventListener('keydown', e => {
+    const kl = e.key.toLowerCase();
+    if (kl.startsWith('arrow')) e.preventDefault();
+    keys[kl] = true;
+    if (e.key === 'Enter' && !document.getElementById('dialogueBox').classList.contains('hidden')) {
+        advanceDialogueLine();
+    }
+    if (e.key === ' ' && boss.state === 'FIGHT' && player.dashCd <= 0) {
+        e.preventDefault();
+        let dx = 0, dy = 0;
+        if (keys['w'] || keys['arrowup']) dy -= 1;
+        if (keys['s'] || keys['arrowdown']) dy += 1;
+        if (keys['a'] || keys['arrowleft']) dx -= 1;
+        if (keys['d'] || keys['arrowright']) dx += 1;
+        if (dx === 0 && dy === 0) dy = -1;
+        const len = Math.hypot(dx, dy);
+        player.dashVx = (dx / len) * 680;
+        player.dashVy = (dy / len) * 680;
+        player.dashTimer = 0.16;
+        player.dashCd = 1.4;
+        player.invuln = 0.25;
+        playTone(420, 180, 0.14, 'sine', 0.08);
+    }
+});
+window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+window.onload = () => {
+    resize();
+    threeCtrl = initThreeCutscene();
+    startIntroCutscene();
+    requestAnimationFrame(loop);
+};
+</script>
+</body>
+</html>

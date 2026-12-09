@@ -17,7 +17,6 @@ import {
   Enemy,
   EnemyArchetype,
   EnemyProjectile,
-  EnemyRace,
   EnemyTier,
   FloatingText,
   GameState,
@@ -27,7 +26,6 @@ import {
   OrbType,
   Particle,
   PlayerStats,
-  PowerClass,
   RunSummary,
   SpellId,
   SpellInfusionType,
@@ -81,13 +79,13 @@ import {
   ELITE_MODIFIER_META,
   getScheduledDeathEventForWave,
   getWaveDifficultyProfile,
+  resolveBossSpawnStats,
+  resolveEnemySpawnStats,
   rollEliteModifiers,
   selectBossEncounterForWave,
   WAVE_DURATION_SECONDS,
 } from './waves';
 import {
-  ARCHETYPE_DEFAULT_RACE,
-  getDefaultPowerClassForEnemy,
   getRaceSpellDamageMultiplier,
   POWER_CLASSES,
   RACE_DEFINITIONS,
@@ -100,6 +98,7 @@ import { SpatialHash } from './spatial';
 import { ProceduralWorldManager } from './world';
 import { EnemyScaleManager } from './scale';
 import { PlayerSpriteManager } from './playerSprite';
+import { resolveFacingDirection, SkinDirection } from './playerSkins';
 import { SpriteBaker } from './spriteBaker';
 import { SpellPixelRenderer } from './spellRenderer';
 
@@ -197,6 +196,11 @@ export class GameEngine {
   private animFrameId: number | null = null;
   private lastTime: number = 0;
   private cameraShake: number = 0;
+  private bossCameraPulseTimer: number = 0;
+  private bossCameraPulsePeakZoom: number = 1.44;
+  private eclipseIntroShown: boolean = false;
+  private eclipsePhase2Shown: boolean = false;
+  private eclipseDefeatedTriggered: boolean = false;
 
   // Character Configuration
   public selectedSubject: SubjectId = 'human';
@@ -320,6 +324,7 @@ export class GameEngine {
   private lastCritSoundTime: number = 0;
   private playerAnimFrame: number = 0;
   private playerAnimTimer: number = 0;
+  private playerFacingDir: SkinDirection = 'd';
   private killHealProgress: number = 0;
   private abyssalPactTimer: number = 0;
   private satelliteHitCooldowns: Map<number, number> = new Map();
@@ -398,6 +403,11 @@ export class GameEngine {
   public onOpenMarketTrigger?: () => void;
   public onOpenSpiritContractsTrigger?: () => void;
   public onPauseTrigger?: () => void;
+  private onBossDialogueTrigger?: (
+    lines: { speaker: string; text: string }[],
+    onComplete?: () => void
+  ) => void;
+  private onEclipseCutsceneTrigger?: (onComplete: () => void) => void;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -483,6 +493,11 @@ export class GameEngine {
     onOpenMarketTrigger?: () => void;
     onOpenSpiritContractsTrigger?: () => void;
     onPauseTrigger?: () => void;
+    onBossDialogueTrigger?: (
+      lines: { speaker: string; text: string }[],
+      onComplete?: () => void
+    ) => void;
+    onEclipseCutsceneTrigger?: (onComplete: () => void) => void;
   }) {
     this.onHudUpdate = callbacks.onHudUpdate;
     this.onLevelUpTrigger = callbacks.onLevelUpTrigger;
@@ -493,6 +508,8 @@ export class GameEngine {
     this.onOpenMarketTrigger = callbacks.onOpenMarketTrigger;
     this.onOpenSpiritContractsTrigger = callbacks.onOpenSpiritContractsTrigger;
     this.onPauseTrigger = callbacks.onPauseTrigger;
+    this.onBossDialogueTrigger = callbacks.onBossDialogueTrigger;
+    this.onEclipseCutsceneTrigger = callbacks.onEclipseCutsceneTrigger;
   }
 
   private emitAchievementMetric(
@@ -803,7 +820,16 @@ export class GameEngine {
     this.spatialHash.clear();
     this.bossTelegraphs = [];
     this.recentBossHistory = [];
+    this.bossCameraPulseTimer = 0;
+    this.bossCameraPulsePeakZoom = 1.44;
+    this.cameraZoom = 1.3;
+    this.eclipseIntroShown = false;
+    this.eclipsePhase2Shown = false;
+    this.eclipseDefeatedTriggered = false;
     this.playerSlowTimer = 0;
+    this.playerAnimFrame = 0;
+    this.playerAnimTimer = 0;
+    this.playerFacingDir = 'd';
     this.ambientOrbTimer = 0;
     this.enemies = [];
     this.enemyProjectiles = [];
@@ -2223,6 +2249,9 @@ export class GameEngine {
 
     for (const item of drawList) {
       if (item.isPlayer) {
+        const demoVx = -Math.sin(this.demoTime * 0.45) * 40 * 0.45;
+        const demoVy = Math.cos(this.demoTime * 0.45) * 28 * 0.45;
+        const demoDir = resolveFacingDirection(demoVx, demoVy, 'd', 0.1);
         this.playerSpriteManager.drawPlayer(
           ctx,
           px,
@@ -2231,7 +2260,10 @@ export class GameEngine {
           this.selectedClass,
           false,
           this.playerAnimFrame,
-          Math.sin(this.demoTime * 0.45) > 0
+          false,
+          false,
+          true,
+          demoDir
         );
       } else if (item.enemy) {
         const e = item.enemy;
@@ -2402,6 +2434,12 @@ export class GameEngine {
     const currentSpeed = this.stats.moveSpeed * speedMult;
     this.player.vx = mx * currentSpeed;
     this.player.vy = my * currentSpeed;
+    this.playerFacingDir = resolveFacingDirection(
+      this.player.vx,
+      this.player.vy,
+      this.playerFacingDir,
+      5
+    );
     this.player.x += this.player.vx * dt;
     this.player.y += this.player.vy * dt;
 
@@ -2483,6 +2521,16 @@ export class GameEngine {
     if (this.cameraShake > 0) {
       this.cameraShake = Math.max(0, this.cameraShake - dt * 25);
     }
+    if (this.bossCameraPulseTimer > 0) {
+      this.bossCameraPulseTimer = Math.max(0, this.bossCameraPulseTimer - dt);
+      const targetZoom =
+        this.bossCameraPulseTimer > 0 ? this.bossCameraPulsePeakZoom : 1.3;
+      this.cameraZoom += (targetZoom - this.cameraZoom) * (1 - Math.exp(-7 * dt));
+    } else if (Math.abs(this.cameraZoom - 1.3) > 0.002) {
+      this.cameraZoom += (1.3 - this.cameraZoom) * (1 - Math.exp(-5 * dt));
+    } else {
+      this.cameraZoom = 1.3;
+    }
 
     this.uiUpdateTimer += dt;
     if (this.uiUpdateTimer >= 0.1) {
@@ -2545,7 +2593,7 @@ export class GameEngine {
           maxLife: 4.5,
           warmupTimer: 1.1,
           tickTimer: 0.4,
-          damage: 16 + this.currentWave * 2,
+          damage: Math.round(12 + Math.min(28, this.currentWave * 1.2)),
         });
       }
 
@@ -2804,15 +2852,19 @@ export class GameEngine {
 
       spell.cooldownTimer -= dt;
 
-      if (spell.id === 'satellite' || spell.id === 'solar_core') {
-        spell.orbitAngle = (spell.orbitAngle || 0) + dt * 2.8 * this.getSpellSpeedMult(spell);
+      if (spell.id === 'satellite' || spell.id === 'solar_core' || spell.id === 'astral_orbit') {
+        const isAstral = spell.id === 'astral_orbit';
+        const isSolar = spell.id === 'solar_core';
+        spell.orbitAngle = (spell.orbitAngle || 0) + dt * (isAstral ? 3.2 : 2.8) * this.getSpellSpeedMult(spell);
         const count =
-          (spell.id === 'solar_core'
+          (isAstral
+            ? 6
+            : isSolar
             ? 5
             : Math.min(6, 2 + Math.floor(spell.level / 2) + (this.selectedClass === 'astronomer' ? 1 : 0))) +
           this.getSpellCountBonus(spell);
-        const orbitRadius = 65 * this.getSpellSizeMult(spell);
-        const orbRadius = (spell.id === 'solar_core' ? 18 : 10) * this.getSpellSizeMult(spell);
+        const orbitRadius = (isAstral ? 76 : 65) * this.getSpellSizeMult(spell);
+        const orbRadius = (isSolar ? 18 : isAstral ? 15 : 10) * this.getSpellSizeMult(spell);
 
         for (let i = 0; i < count; i++) {
           const a = (spell.orbitAngle || 0) + (i / count) * Math.PI * 2;
@@ -2829,7 +2881,7 @@ export class GameEngine {
             const { damage, isCrit } = this.rollPreCritDamage(preCrit);
             this.damageEnemy(enemy, damage, isCrit, ox, oy, 80, spell.id);
 
-            if (spell.id === 'solar_core') {
+            if (isSolar) {
               this.createExplosion(
                 ox,
                 oy,
@@ -2843,6 +2895,28 @@ export class GameEngine {
               );
               this.applyBurn(enemy, 3.0, preCrit * 0.3);
               sound.playFireball();
+            } else if (isAstral) {
+              const wispTarget = this.getClosestEnemy(ox, oy, 420);
+              const wispAngle = wispTarget ? Math.atan2(wispTarget.y - oy, wispTarget.x - ox) : a;
+              const wispSpeed = 480 * this.getSpellSpeedMult(spell);
+              const summonMult = Math.max(1, this.stats.summonDamageMult) * (this.summonSurgeTimer > 0 ? 1.25 : 1);
+              this.playerProjectiles.push({
+                x: ox,
+                y: oy,
+                vx: Math.cos(wispAngle) * wispSpeed,
+                vy: Math.sin(wispAngle) * wispSpeed,
+                radius: 10 * this.getSpellSizeMult(spell),
+                damage: Math.round(damage * 0.72 * summonMult),
+                isCrit,
+                pierce: 2,
+                life: 1.8,
+                maxLife: 1.8,
+                spellId: 'astral_orbit',
+                color: '#c084fc',
+                glowColor: '#f3d078',
+                isHoming: true,
+                targetEnemyId: wispTarget?.id,
+              });
             }
           });
         }
@@ -3449,6 +3523,462 @@ export class GameEngine {
         sound.playFreeze();
         break;
       }
+
+      // --- 15 NEW MAGIC FUSIONS ---
+      case 'supernova': {
+        const count = (def.baseCount || 2) + extraCount;
+        const preCritDmg = calculatePreCritSpellDamage(def.baseDamage, this.stats, spell.level);
+        for (let i = 0; i < count; i++) {
+          const cluster = this.getDensestCluster(this.player.x, this.player.y, 520);
+          const tx = cluster.x + (i === 0 ? 0 : (Math.random() - 0.5) * 180);
+          const ty = cluster.y + (i === 0 ? 0 : (Math.random() - 0.5) * 180);
+          this.activeZones.push({
+            spellId: 'supernova',
+            x: tx,
+            y: ty,
+            radius: def.baseSize * sizeMult,
+            damage: preCritDmg * 0.42,
+            life: (def.baseDuration || 2.0) * this.stats.durationMultiplier,
+            maxLife: (def.baseDuration || 2.0) * this.stats.durationMultiplier,
+            color: def.color,
+            glowColor: def.glowColor,
+            tickTimer: 0.24,
+            pullStrength: 210,
+            implodeOnEnd: true,
+          });
+          this.createExplosion(tx, ty, def.baseSize * 0.68 * sizeMult, preCritDmg * 0.55, '#ff6b35', '#c084fc', 'supernova');
+        }
+        sound.playFireball();
+        this.triggerCameraShake(8);
+        break;
+      }
+
+      case 'railgun': {
+        const count = (def.baseCount || 2) + extraCount;
+        const targets = this.getClosestEnemies(this.player.x, this.player.y, 620, count);
+        const { damage, isCrit } = calculateDamage(def.baseDamage, this.stats, spell.level);
+        for (let i = 0; i < count; i++) {
+          const t = targets[i] || targets[0];
+          const angle = t
+            ? Math.atan2(t.y - this.player.y, t.x - this.player.x) + (i - (count - 1) / 2) * 0.14
+            : this.player.facingAngle + (i - (count - 1) / 2) * 0.14;
+          const x2 = this.player.x + Math.cos(angle) * 680;
+          const y2 = this.player.y + Math.sin(angle) * 680;
+          this.createLightningStrike(this.player.x, this.player.y, x2, y2, '#38bdf8');
+          const speed = 900 * speedMult;
+          this.playerProjectiles.push({
+            x: this.player.x,
+            y: this.player.y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            radius: 18 * sizeMult,
+            damage,
+            isCrit,
+            pierce: 18,
+            life: 0.85,
+            maxLife: 0.85,
+            spellId: 'railgun',
+            color: def.color,
+            glowColor: def.glowColor,
+          });
+          for (const enemy of this.enemies) {
+            if (enemy.hp <= 0) continue;
+            const d = this.distPointToSegment(enemy.x, enemy.y, this.player.x, this.player.y, x2, y2);
+            if (d < enemy.radius + def.baseSize * sizeMult) {
+              this.damageEnemy(enemy, Math.round(damage * 0.55), isCrit, this.player.x, this.player.y, 85, 'railgun');
+              this.applyShock(enemy, 1.2, damage * 0.25);
+            }
+          }
+        }
+        sound.playLaser();
+        this.triggerCameraShake(5);
+        break;
+      }
+
+      case 'meissner_field': {
+        const radius = def.baseSize * sizeMult;
+        const { damage, isCrit } = calculateDamage(def.baseDamage, this.stats, spell.level);
+        let shockedCount = 0;
+        this.spatialHash.queryRadius(this.player.x, this.player.y, radius, (enemy) => {
+          if (enemy.hp <= 0) return;
+          this.damageEnemy(enemy, damage, isCrit, this.player.x, this.player.y, 45, 'meissner_field');
+          this.applyShock(enemy, 1.0, damage * 0.2);
+          enemy.slowTimer = Math.max(enemy.slowTimer, 1.4);
+          if (Math.random() < 0.25) this.applyFreeze(enemy, 1.1);
+          if (shockedCount < 3 && Math.random() < 0.35) {
+            shockedCount++;
+            this.createLightningStrike(this.player.x, this.player.y, enemy.x, enemy.y, '#67e8f9');
+          }
+        });
+        break;
+      }
+
+      case 'heavenly_wrath': {
+        const count = (def.baseCount || 5) + extraCount;
+        const targets = this.getClosestEnemies(this.player.x, this.player.y, 560, count);
+        const preCritDmg = calculatePreCritSpellDamage(def.baseDamage, this.stats, spell.level);
+        for (let i = 0; i < count; i++) {
+          const target = targets[i];
+          const tx = target ? target.x : this.player.x + (Math.random() * 440 - 220);
+          const ty = target ? target.y : this.player.y + (Math.random() * 440 - 220);
+          this.createLightningStrike(tx, ty - 500, tx, ty, '#fde047');
+          this.createExplosion(tx, ty, def.baseSize * sizeMult, preCritDmg, '#fde047', '#fff5e4', 'heavenly_wrath');
+          if (target) this.applyShock(target, 1.4, preCritDmg * 0.3);
+        }
+        this.stats.maxShield = Math.max(this.stats.maxShield, 45);
+        this.stats.shield = Math.min(this.stats.maxShield, this.stats.shield + 6 + spell.level * 2);
+        sound.playLightning();
+        this.triggerCameraShake(7);
+        break;
+      }
+
+      case 'abyssal_tide': {
+        const cluster = this.getDensestCluster(this.player.x, this.player.y, 560);
+        const angle = Math.atan2(cluster.y - this.player.y, cluster.x - this.player.x);
+        const { damage, isCrit } = calculateDamage(def.baseDamage, this.stats, spell.level);
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          const edist = Math.hypot(e.x - this.player.x, e.y - this.player.y);
+          if (edist <= 470) {
+            const eAngle = Math.atan2(e.y - this.player.y, e.x - this.player.x);
+            let diff = Math.abs(angle - eAngle);
+            if (diff > Math.PI) diff = Math.PI * 2 - diff;
+            if (diff < Math.PI / 2.8) {
+              this.damageEnemy(e, damage, isCrit, this.player.x, this.player.y, 160, 'abyssal_tide');
+              e.slowTimer = Math.max(e.slowTimer, 2.0);
+            }
+          }
+        }
+        const preCritZone = calculatePreCritSpellDamage(def.baseDamage * 0.42, this.stats, spell.level);
+        this.activeZones.push({
+          spellId: 'abyssal_tide',
+          x: cluster.x,
+          y: cluster.y,
+          radius: def.baseSize * sizeMult,
+          damage: preCritZone,
+          life: (def.baseDuration || 3.4) * this.stats.durationMultiplier,
+          maxLife: (def.baseDuration || 3.4) * this.stats.durationMultiplier,
+          color: def.color,
+          glowColor: def.glowColor,
+          tickTimer: 0.26,
+          pullStrength: 165,
+          implodeOnEnd: true,
+        });
+        this.triggerCameraShake(8);
+        sound.playNoiseWithSynth(0.42, 85, 'triangle');
+        break;
+      }
+
+      case 'chrono_overload': {
+        const circleR = def.baseSize * sizeMult;
+        const preCritZone = calculatePreCritSpellDamage(def.baseDamage * 0.45, this.stats, spell.level);
+        this.activeZones.push({
+          spellId: 'chrono_overload',
+          x: this.player.x,
+          y: this.player.y,
+          radius: circleR,
+          damage: preCritZone,
+          life: (def.baseDuration || 4.0) * this.stats.durationMultiplier,
+          maxLife: (def.baseDuration || 4.0) * this.stats.durationMultiplier,
+          color: def.color,
+          glowColor: def.glowColor,
+          tickTimer: 0.4,
+          isMagicCircle: true,
+        });
+        const count = (def.baseCount || 4) + extraCount;
+        const targets = this.getClosestEnemies(this.player.x, this.player.y, 500, count);
+        const preCritBomb = calculatePreCritSpellDamage(def.baseDamage, this.stats, spell.level);
+        for (let i = 0; i < count; i++) {
+          const t = targets[i];
+          const tx = t ? t.x : this.player.x + Math.cos((i / count) * Math.PI * 2) * 180;
+          const ty = t ? t.y : this.player.y + Math.sin((i / count) * Math.PI * 2) * 180;
+          if (t) this.applyFreeze(t, 1.3);
+          this.delayedDetonations.push({
+            x: tx,
+            y: ty,
+            radius: 75 * sizeMult,
+            damage: preCritBomb,
+            timer: 0.55,
+            color: '#67e8f9',
+            spellId: 'chrono_overload',
+          });
+        }
+        sound.playFreeze();
+        break;
+      }
+
+      case 'judgment_blades': {
+        const count = (def.baseCount || 6) + extraCount;
+        const nearest = this.getClosestEnemy(this.player.x, this.player.y, 460);
+        const baseAngle = nearest ? Math.atan2(nearest.y - this.player.y, nearest.x - this.player.x) : this.player.facingAngle;
+        const { damage, isCrit } = calculateDamage(def.baseDamage, this.stats, spell.level);
+        for (let i = 0; i < count; i++) {
+          const angle = baseAngle + (i - (count - 1) / 2) * 0.24;
+          const speed = 560 * speedMult;
+          this.playerProjectiles.push({
+            x: this.player.x,
+            y: this.player.y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            radius: 20 * sizeMult,
+            damage,
+            isCrit,
+            pierce: 6,
+            life: 1.15,
+            maxLife: 1.15,
+            spellId: 'judgment_blades',
+            color: def.color,
+            glowColor: def.glowColor,
+          });
+        }
+        this.stats.maxShield = Math.max(this.stats.maxShield, 40);
+        this.stats.shield = Math.min(this.stats.maxShield, this.stats.shield + 5);
+        sound.playFlashShock();
+        break;
+      }
+
+      case 'plasma_inferno': {
+        const nearest = this.getClosestEnemy(this.player.x, this.player.y, 520);
+        const angle = nearest ? Math.atan2(nearest.y - this.player.y, nearest.x - this.player.x) : this.player.facingAngle;
+        this.activeZones.push({
+          spellId: 'plasma_inferno',
+          x: this.player.x,
+          y: this.player.y,
+          radius: (def.baseSize || 48) * 3.1 * sizeMult,
+          damage: calculatePreCritSpellDamage(def.baseDamage, this.stats, spell.level),
+          life: (def.baseDuration || 2.2) * this.stats.durationMultiplier,
+          maxLife: (def.baseDuration || 2.2) * this.stats.durationMultiplier,
+          color: def.color,
+          glowColor: def.glowColor,
+          tickTimer: 0.18,
+          angle,
+          coneAngle: Math.PI / 2.6,
+        });
+        sound.playFireball();
+        break;
+      }
+
+      case 'astral_orbit': {
+        // Primary 6 orbiting moons are handled in updateSpells; cast releases bonus homing astral wisps
+        const count = 2 + extraCount;
+        const targets = this.getClosestEnemies(this.player.x, this.player.y, 550, count);
+        const { damage, isCrit } = calculateDamage(def.baseDamage, this.stats, spell.level);
+        const summonMult = Math.max(1, this.stats.summonDamageMult) * (this.summonSurgeTimer > 0 ? 1.25 : 1);
+        for (let i = 0; i < count; i++) {
+          const target = targets[i] || targets[0];
+          const angle = target ? Math.atan2(target.y - this.player.y, target.x - this.player.x) : (i / count) * Math.PI * 2;
+          const speed = 500 * speedMult;
+          this.playerProjectiles.push({
+            x: this.player.x,
+            y: this.player.y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            radius: 12 * sizeMult,
+            damage: Math.round(damage * summonMult),
+            isCrit,
+            pierce: 3,
+            life: 2.0,
+            maxLife: 2.0,
+            spellId: 'astral_orbit',
+            color: def.color,
+            glowColor: def.glowColor,
+            isHoming: true,
+            targetEnemyId: target?.id,
+          });
+        }
+        sound.playLaser();
+        break;
+      }
+
+      case 'crimson_scythe': {
+        const count = (def.baseCount || 5) + extraCount;
+        const targets = this.getClosestEnemies(this.player.x, this.player.y, 580, count);
+        const { damage, isCrit } = calculateDamage(def.baseDamage, this.stats, spell.level);
+        const summonMult = Math.max(1, this.stats.summonDamageMult) * (this.summonSurgeTimer > 0 ? 1.25 : 1);
+        for (let i = 0; i < count; i++) {
+          const t = targets[i] || targets[0];
+          const angle = t ? Math.atan2(t.y - this.player.y, t.x - this.player.x) : (i / count) * Math.PI * 2;
+          const speed = 540 * speedMult;
+          this.playerProjectiles.push({
+            x: this.player.x,
+            y: this.player.y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            radius: 19 * sizeMult,
+            damage: Math.round(damage * summonMult),
+            isCrit,
+            pierce: 7,
+            life: 2.0,
+            maxLife: 2.0,
+            spellId: 'crimson_scythe',
+            color: def.color,
+            glowColor: def.glowColor,
+            isHoming: true,
+            targetEnemyId: t?.id,
+          });
+        }
+        sound.playFlashShock();
+        break;
+      }
+
+      case 'zero_singularity': {
+        const cluster = this.getDensestCluster(this.player.x, this.player.y, 480);
+        const preCritDmg = calculatePreCritSpellDamage(def.baseDamage, this.stats, spell.level);
+        this.activeZones.push({
+          spellId: 'zero_singularity',
+          x: cluster.x,
+          y: cluster.y,
+          radius: def.baseSize * sizeMult,
+          damage: preCritDmg,
+          life: (def.baseDuration || 3.6) * this.stats.durationMultiplier,
+          maxLife: (def.baseDuration || 3.6) * this.stats.durationMultiplier,
+          color: def.color,
+          glowColor: def.glowColor,
+          tickTimer: 0.24,
+          pullStrength: 185,
+          applyFreeze: true,
+          implodeOnEnd: true,
+        });
+        this.spatialHash.queryRadius(cluster.x, cluster.y, def.baseSize * sizeMult, (e) => {
+          if (e.hp > 0) this.applyFreeze(e, 2.2);
+        });
+        sound.playFreeze();
+        break;
+      }
+
+      case 'tempest_lance': {
+        const count = (def.baseCount || 3) + extraCount;
+        const targets = this.getClosestEnemies(this.player.x, this.player.y, 580, count);
+        const { damage, isCrit } = calculateDamage(def.baseDamage, this.stats, spell.level);
+        for (let i = 0; i < count; i++) {
+          const t = targets[i] || targets[0];
+          const angle = t
+            ? Math.atan2(t.y - this.player.y, t.x - this.player.x) + (i - (count - 1) / 2) * 0.2
+            : this.player.facingAngle + (i - (count - 1) / 2) * 0.25;
+          const x2 = this.player.x + Math.cos(angle) * 650;
+          const y2 = this.player.y + Math.sin(angle) * 650;
+          this.createLightningStrike(this.player.x, this.player.y, x2, y2, '#fef08a');
+          const speed = 780 * speedMult;
+          this.playerProjectiles.push({
+            x: this.player.x,
+            y: this.player.y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            radius: 18 * sizeMult,
+            damage,
+            isCrit,
+            pierce: 10,
+            life: 0.9,
+            maxLife: 0.9,
+            spellId: 'tempest_lance',
+            color: def.color,
+            glowColor: def.glowColor,
+          });
+          for (const enemy of this.enemies) {
+            if (enemy.hp <= 0) continue;
+            const d = this.distPointToSegment(enemy.x, enemy.y, this.player.x, this.player.y, x2, y2);
+            if (d < enemy.radius + def.baseSize * sizeMult) {
+              this.damageEnemy(enemy, Math.round(damage * 0.6), isCrit, this.player.x, this.player.y, 95, 'tempest_lance');
+              this.applyShock(enemy, 1.4, damage * 0.3);
+            }
+          }
+        }
+        sound.playLightning();
+        this.triggerCameraShake(7);
+        break;
+      }
+
+      case 'eternal_glacier': {
+        const count = (def.baseCount || 3) + extraCount;
+        const targets = this.getClosestEnemies(this.player.x, this.player.y, 500, count);
+        const preCritDmg = calculatePreCritSpellDamage(def.baseDamage, this.stats, spell.level);
+        for (let i = 0; i < count; i++) {
+          const t = targets[i];
+          const tx = t ? t.x : this.player.x + (Math.random() * 440 - 220);
+          const ty = t ? t.y : this.player.y + (Math.random() * 440 - 220);
+          this.activeZones.push({
+            spellId: 'eternal_glacier',
+            x: tx,
+            y: ty,
+            radius: def.baseSize * sizeMult,
+            damage: preCritDmg * 0.45,
+            life: (def.baseDuration || 4.5) * this.stats.durationMultiplier,
+            maxLife: (def.baseDuration || 4.5) * this.stats.durationMultiplier,
+            color: def.color,
+            glowColor: def.glowColor,
+            tickTimer: 0.3,
+            applyFreeze: true,
+            implodeOnEnd: true,
+          });
+          this.createExplosion(tx, ty, def.baseSize * 0.65 * sizeMult, preCritDmg * 0.75, '#bae6fd', '#0284c7', 'eternal_glacier');
+        }
+        sound.playFreeze();
+        break;
+      }
+
+      case 'paradox_echo': {
+        const count = (def.baseCount || 4) + extraCount;
+        const targets = this.getClosestEnemies(this.player.x, this.player.y, 560, count);
+        const preCrit = calculatePreCritSpellDamage(def.baseDamage, this.stats, spell.level);
+        const { damage, isCrit } = this.rollPreCritDamage(preCrit);
+        for (let i = 0; i < count; i++) {
+          const t = targets[i] || targets[0];
+          const angle = t
+            ? Math.atan2(t.y - this.player.y, t.x - this.player.x) + (Math.random() - 0.5) * 0.14
+            : this.player.facingAngle + (i - (count - 1) / 2) * 0.22;
+          const speed = 590 * speedMult;
+          this.playerProjectiles.push({
+            x: this.player.x,
+            y: this.player.y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            radius: 13 * sizeMult,
+            damage,
+            preCritDamage: preCrit,
+            isCrit,
+            pierce: 2,
+            life: 1.5,
+            maxLife: 1.5,
+            spellId: 'paradox_echo',
+            color: def.color,
+            glowColor: def.glowColor,
+            explosionRadius: def.baseSize * sizeMult,
+            isHoming: true,
+            targetEnemyId: t?.id,
+          });
+        }
+        sound.playLaser();
+        break;
+      }
+
+      case 'seraphic_halo': {
+        const radius = def.baseSize * sizeMult;
+        const preCritDmg = calculatePreCritSpellDamage(def.baseDamage, this.stats, spell.level);
+        this.activeZones.push({
+          spellId: 'seraphic_halo',
+          x: this.player.x,
+          y: this.player.y,
+          radius,
+          damage: preCritDmg * 0.55,
+          life: (def.baseDuration || 4.0) * this.stats.durationMultiplier,
+          maxLife: (def.baseDuration || 4.0) * this.stats.durationMultiplier,
+          color: def.color,
+          glowColor: def.glowColor,
+          tickTimer: 0.35,
+          isMagicCircle: true,
+        });
+        const { damage, isCrit } = calculateDamage(def.baseDamage, this.stats, spell.level);
+        this.spatialHash.queryRadius(this.player.x, this.player.y, radius, (enemy) => {
+          if (enemy.hp <= 0) return;
+          this.damageEnemy(enemy, damage, isCrit, this.player.x, this.player.y, 110, 'seraphic_halo');
+        });
+        this.stats.maxShield = Math.max(this.stats.maxShield, 50);
+        this.stats.shield = Math.min(this.stats.maxShield, this.stats.shield + 8);
+        const healAmt = Math.max(3, Math.round(this.stats.maxHp * 0.02));
+        this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + healAmt);
+        sound.playHealthPickup();
+        break;
+      }
     }
   }
 
@@ -3794,7 +4324,20 @@ export class GameEngine {
             enemy.id
           );
           this.applyBurn(enemy, 3.0, expBase * 0.3);
-          sound.playFireball();
+          if (p.spellId === 'paradox_echo') {
+            enemy.slowTimer = Math.max(enemy.slowTimer, 1.2);
+            this.delayedDetonations.push({
+              x: p.x,
+              y: p.y,
+              radius: p.explosionRadius * 1.15,
+              damage: expBase * 0.9,
+              timer: 0.45,
+              color: '#67e8f9',
+              spellId: 'paradox_echo',
+            });
+          } else {
+            sound.playFireball();
+          }
         }
 
         p.pierce -= 1;
@@ -3828,10 +4371,20 @@ export class GameEngine {
       zone.life -= dt;
       zone.tickTimer -= dt;
 
-      if (zone.isMagicCircle || zone.spellId === 'incineration' || zone.spellId === 'flame_strike') {
+      if (
+        zone.isMagicCircle ||
+        zone.spellId === 'incineration' ||
+        zone.spellId === 'flame_strike' ||
+        zone.spellId === 'plasma_inferno'
+      ) {
         zone.x = this.player.x;
         zone.y = this.player.y;
-      } else if (zone.spellId === 'cyclone' || zone.spellId === 'void' || zone.spellId === 'frost_storm') {
+      } else if (
+        zone.spellId === 'cyclone' ||
+        zone.spellId === 'void' ||
+        zone.spellId === 'frost_storm' ||
+        zone.spellId === 'winter_storm'
+      ) {
         zone.x += Math.cos(this.runTime + i) * 35 * dt;
         zone.y += Math.sin(this.runTime * 0.8 + i) * 35 * dt;
       }
@@ -3850,7 +4403,8 @@ export class GameEngine {
       }
 
       if (zone.tickTimer <= 0) {
-        zone.tickTimer = zone.spellId === 'void' ? 0.18 : 0.28;
+        zone.tickTimer = zone.spellId === 'void' || zone.spellId === 'plasma_inferno' ? 0.18 : 0.28;
+        let plasmaArcs = 0;
         this.spatialHash.queryRadius(zone.x, zone.y, zone.radius, (enemy) => {
           if (enemy.hp <= 0) return;
 
@@ -3862,6 +4416,13 @@ export class GameEngine {
               const { damage: dmg, isCrit } = this.rollPreCritDamage(zone.damage);
               this.damageEnemy(enemy, dmg, isCrit, zone.x, zone.y, 25, zone.spellId);
               this.applyBurn(enemy, 3.0, zone.damage * 0.3);
+              if (zone.spellId === 'plasma_inferno') {
+                this.applyShock(enemy, 1.0, zone.damage * 0.25);
+                if (plasmaArcs < 2 && Math.random() < 0.35) {
+                  plasmaArcs++;
+                  this.createLightningStrike(zone.x, zone.y, enemy.x, enemy.y, '#38bdf8');
+                }
+              }
             }
           } else {
             const { damage: dmg, isCrit } = this.rollPreCritDamage(zone.damage);
@@ -4868,8 +5429,8 @@ export class GameEngine {
     const def = boss.bossArchetype ? BOSS_DEFINITIONS[boss.bossArchetype] : null;
     if (!def) return;
 
-    const phaseMult = (boss.bossPhase || 1) === 2 ? 0.78 : 1.0;
-    const telegraphDur = Math.max(0.55, (1.0 - Math.min(0.35, this.currentWave * 0.015)) * phaseMult);
+    const phaseMult = (boss.bossPhase || 1) === 2 ? 0.80 : 1.0;
+    const telegraphDur = Math.max(0.62, (1.0 - Math.min(0.30, this.currentWave * 0.012)) * phaseMult);
 
     boss.bossAttacksSinceSpecial = (boss.bossAttacksSinceSpecial || 0) + 1;
     const specialThreshold = this.currentWave >= 12 || (boss.bossPhase || 1) === 2 ? 2 : 3;
@@ -5564,6 +6125,10 @@ export class GameEngine {
         }
       }
       boss.bossVulnerableTimer = 0.75;
+      if (kind === 'SPECIAL') {
+        this.bossCameraPulseTimer = 0.85;
+        this.bossCameraPulsePeakZoom = isPhase2 ? 1.18 : 1.22;
+      }
     }
   }
 
@@ -5594,6 +6159,34 @@ export class GameEngine {
         vy: -35,
         life: 1.8,
       });
+
+      if (boss.bossArchetype === 'eclipse_sovereign' && !this.eclipsePhase2Shown) {
+        this.eclipsePhase2Shown = true;
+        this.bossCameraPulseTimer = 1.1;
+        this.bossCameraPulsePeakZoom = 1.48;
+        this.enemyProjectiles = [];
+        this.bossTelegraphs = this.bossTelegraphs.filter((t) => t.sourceBossId !== boss.id);
+        if (this.onBossDialogueTrigger) {
+          this.pauseGame();
+          this.onBossDialogueTrigger(
+            [
+              {
+                speaker: 'SOLARIS ECLIPSE — FASE II',
+                text: 'Impressionante... Você me forçou a romper o Selo Carmesim!',
+              },
+              {
+                speaker: 'SOLARIS ECLIPSE — FASE II',
+                text: 'Contemple o verdadeiro terror dos Nove Círculos!',
+              },
+            ],
+            () => {
+              this.resumeGame();
+              this.startMirrorBossTelegraph(boss, dt);
+            }
+          );
+          return;
+        }
+      }
     }
 
     if (boss.bossVulnerableTimer && boss.bossVulnerableTimer > 0) {
@@ -5961,7 +6554,7 @@ export class GameEngine {
     spellId?: SpellId,
     impactElementOverride?: SpellImpactElement
   ) {
-    if (enemy.hp <= 0) return;
+    if (enemy.hp <= 0 || enemy.isDying) return;
 
     let finalDamage = Math.round(damage * this.getEffectiveDamageMultiplier());
 
@@ -6011,17 +6604,21 @@ export class GameEngine {
     }
 
     // Elite temp_shield absorption
+    let absorbedShield = 0;
     if (enemy.shieldHp && enemy.shieldHp > 0) {
-      const absorbed = Math.min(enemy.shieldHp, finalDamage);
-      enemy.shieldHp -= absorbed;
-      finalDamage -= absorbed;
+      absorbedShield = Math.min(enemy.shieldHp, finalDamage);
+      enemy.shieldHp -= absorbedShield;
+      finalDamage -= absorbedShield;
     }
 
-    enemy.hp -= finalDamage;
+    const hpBefore = Math.max(0, enemy.hp);
+    const actualHpDamage = Math.max(0, Math.min(finalDamage, hpBefore));
+    const recordedDamage = actualHpDamage + absorbedShield;
+    enemy.hp = hpBefore - actualHpDamage;
     enemy.hitFlashTimer = 0.08;
-    this.totalDamageDealt += finalDamage;
-    if (finalDamage > this.highestSingleHit) {
-      this.highestSingleHit = finalDamage;
+    this.totalDamageDealt += recordedDamage;
+    if (recordedDamage > this.highestSingleHit) {
+      this.highestSingleHit = recordedDamage;
     }
 
     if (spellId || impactElementOverride) {
@@ -6047,10 +6644,10 @@ export class GameEngine {
     if (spellId) {
       const spell = this.activeSpells.find((s) => s.id === spellId);
       if (spell) {
-        spell.totalDamageDealt = (spell.totalDamageDealt || 0) + finalDamage;
-        if (spell.infusions?.includes('elemental_fire')) this.applyBurn(enemy, 3.5, finalDamage * 0.35);
+        spell.totalDamageDealt = (spell.totalDamageDealt || 0) + recordedDamage;
+        if (spell.infusions?.includes('elemental_fire')) this.applyBurn(enemy, 3.5, Math.max(1, recordedDamage) * 0.35);
         if (spell.infusions?.includes('elemental_frost')) this.applyFreeze(enemy, 2.0);
-        if (spell.infusions?.includes('elemental_shock')) this.applyShock(enemy, 1.5, finalDamage * 0.3);
+        if (spell.infusions?.includes('elemental_shock')) this.applyShock(enemy, 1.5, Math.max(1, recordedDamage) * 0.3);
       }
     }
 
@@ -6065,12 +6662,12 @@ export class GameEngine {
       this.floatingTexts.splice(0, this.floatingTexts.length - 24);
     }
 
-    if (isCrit) {
+    if (isCrit && recordedDamage > 0) {
       this.floatingTexts.push({
         id: this.nextTextId++,
         x: enemy.x + (Math.random() * 8 - 4),
         y: enemy.y - 18,
-        text: `${finalDamage}!`,
+        text: `${recordedDamage}!`,
         type: 'crit',
         color: '#facc15',
         alpha: 1.0,
@@ -6083,12 +6680,12 @@ export class GameEngine {
         this.lastCritSoundTime = this.runTime;
       }
       this.triggerCameraShake(1.8);
-    } else if (finalDamage > 0) {
+    } else if (recordedDamage > 0) {
       this.floatingTexts.push({
         id: this.nextTextId++,
         x: enemy.x + (Math.random() * 10 - 5),
         y: enemy.y - 10,
-        text: `${finalDamage}`,
+        text: `${recordedDamage}`,
         type: 'damage',
         color: '#e2e8f0',
         alpha: 1.0,
@@ -6145,9 +6742,9 @@ export class GameEngine {
           radius: enemy.type === 'blight_hound' ? 34 : 44,
           life: enemy.type === 'blight_hound' ? 3.5 : 4.5,
           maxLife: enemy.type === 'blight_hound' ? 3.5 : 4.5,
-          warmupTimer: 0.4,
-          tickTimer: 0.5,
-          damage: 12 + this.currentWave,
+          warmupTimer: 0.45,
+          tickTimer: 0.55,
+          damage: Math.round(10 + Math.min(22, this.currentWave * 0.75)),
         });
       }
       if (enemy.type === 'slag_titan') {
@@ -6160,8 +6757,8 @@ export class GameEngine {
           life: 4.0,
           maxLife: 4.0,
           warmupTimer: 0.45,
-          tickTimer: 0.5,
-          damage: 14 + this.currentWave,
+          tickTimer: 0.55,
+          damage: Math.round(12 + Math.min(24, this.currentWave * 0.85)),
         });
       }
       if (enemy.type === 'brood_weaver' && Math.random() < 0.45) {
@@ -6231,6 +6828,18 @@ export class GameEngine {
           vy: -55,
           life: 2.0,
         });
+
+        if (enemy.bossArchetype === 'eclipse_sovereign' && !this.eclipseDefeatedTriggered) {
+          this.eclipseDefeatedTriggered = true;
+          this.enemyProjectiles = [];
+          this.bossTelegraphs = [];
+          if (this.onEclipseCutsceneTrigger) {
+            this.pauseGame();
+            this.onEclipseCutsceneTrigger(() => {
+              this.resumeGame();
+            });
+          }
+        }
       } else if (enemy.tier === 'elite') {
         this.spawnOrb(enemy.x, enemy.y, 'mana_large', enemy.xpValue || 12);
         this.spawnShard(enemy.x + 12, enemy.y, 6);
@@ -6291,7 +6900,7 @@ export class GameEngine {
   private damagePlayer(amount: number) {
     if (this.adminInvulnerable && this.isAdminAuthorizedForGod) return;
     if (this.playerInvulnTimer > 0) return;
-    this.playerInvulnTimer = 0.35; // Normal 350ms post-hit i-frames
+    this.playerInvulnTimer = 0.42; // Balanced post-hit i-frames preventing stacked overlap bursts
 
     if (Math.random() < this.stats.evasionRate) {
       this.floatingTexts.push({
@@ -6469,8 +7078,8 @@ export class GameEngine {
   }
 
   private spawnSurroundWave(profile: ReturnType<typeof getWaveDifficultyProfile>) {
-    if (this.enemies.length >= profile.maxConcurrentEnemies + 12) return;
-    const count = Math.min(20, 10 + Math.floor(this.currentWave * 0.8));
+    if (this.enemies.length >= profile.maxConcurrentEnemies + 10) return;
+    const count = Math.min(16, 8 + Math.floor(this.currentWave * 0.45));
     const dist = Math.max(this.canvas.width, this.canvas.height) * 0.58;
     const ringType: EnemyArchetype = this.currentWave >= 5 && Math.random() < 0.35 ? 'leaper' : 'crawler';
     for (let i = 0; i < count; i++) {
@@ -6489,223 +7098,27 @@ export class GameEngine {
     isSummonedMinion: boolean = false,
     forcedTier?: EnemyTier
   ) {
+    if (this.enemies.length >= 210) return;
+
     const profile = getWaveDifficultyProfile(this.currentWave, BOSS_WAVE_INTERVAL);
     const aggMult = this.activeDeathEvent?.aggressionMult || 1.0;
-
-    let baseHp = 38;
-    let speed = 96;
-    let damage = 11;
-    let color = '#0f172a';
-    let glowColor = '#334155';
-    let armorRatio = 0;
-
-    switch (type) {
-      case 'crawler':
-        baseHp = 34;
-        speed = 102 + Math.random() * 20;
-        damage = 10;
-        break;
-      case 'stalker':
-        baseHp = 58;
-        speed = 128;
-        damage = 15;
-        color = '#1e1b4b';
-        glowColor = '#818cf8';
-        break;
-      case 'spitter':
-        baseHp = 44;
-        speed = 76;
-        damage = 17;
-        color = '#3b0764';
-        glowColor = '#d946ef';
-        break;
-      case 'bulwark':
-        baseHp = 135;
-        speed = 62;
-        damage = 24;
-        armorRatio = 0.42;
-        color = '#3f3f46';
-        glowColor = '#c89d54';
-        break;
-      case 'artillery':
-        baseHp = 54;
-        speed = 68;
-        damage = 20;
-        color = '#7c2d12';
-        glowColor = '#f97316';
-        break;
-      case 'plague_carrier':
-        baseHp = 68;
-        speed = 84;
-        damage = 16;
-        color = '#365314';
-        glowColor = '#84cc16';
-        break;
-      case 'rift_hunter':
-        baseHp = 62;
-        speed = 116;
-        damage = 21;
-        color = '#4c1d95';
-        glowColor = '#c084fc';
-        break;
-      case 'summoner':
-        baseHp = 82;
-        speed = 64;
-        damage = 15;
-        color = '#312e81';
-        glowColor = '#a855f7';
-        break;
-      case 'leaper':
-        baseHp = 50;
-        speed = 112;
-        damage = 18;
-        color = '#7f1d1d';
-        glowColor = '#ef4444';
-        break;
-      case 'soul_drainer':
-        baseHp = 74;
-        speed = 88;
-        damage = 22;
-        color = '#064e3b';
-        glowColor = '#34d399';
-        break;
-      case 'blood_thrall':
-        baseHp = 46;
-        speed = 124;
-        damage = 15;
-        color = '#7c1d2e';
-        glowColor = '#ff5c6c';
-        break;
-      case 'brood_weaver':
-        baseHp = 58;
-        speed = 88;
-        damage = 16;
-        color = '#1e3528';
-        glowColor = '#6ce856';
-        break;
-      case 'frost_sentinel':
-        baseHp = 88;
-        speed = 72;
-        damage = 19;
-        color = '#1b3b5c';
-        glowColor = '#90e0ef';
-        break;
-      case 'fallen_acolyte':
-        baseHp = 70;
-        speed = 76;
-        damage = 20;
-        color = '#5c4218';
-        glowColor = '#f3d078';
-        break;
-      case 'chrono_gear':
-        baseHp = 104;
-        speed = 70;
-        damage = 21;
-        armorRatio = 0.22;
-        color = '#524028';
-        glowColor = '#d9a74a';
-        break;
-      case 'star_wraith':
-        baseHp = 76;
-        speed = 96;
-        damage = 22;
-        color = '#2b1b47';
-        glowColor = '#d957c8';
-        break;
-      case 'blight_hound':
-        baseHp = 46;
-        speed = 132;
-        damage = 15;
-        color = '#3f6212';
-        glowColor = '#a3e635';
-        break;
-      case 'thorn_stalker':
-        baseHp = 66;
-        speed = 86;
-        damage = 17;
-        color = '#15803d';
-        glowColor = '#22c55e';
-        break;
-      case 'umbral_reaver':
-        baseHp = 72;
-        speed = 122;
-        damage = 22;
-        color = '#312e81';
-        glowColor = '#6366f1';
-        break;
-      case 'slag_titan':
-        baseHp = 155;
-        speed = 64;
-        damage = 25;
-        armorRatio = 0.28;
-        color = '#7c2d12';
-        glowColor = '#fb923c';
-        break;
-      case 'void_eye':
-        baseHp = 78;
-        speed = 90;
-        damage = 23;
-        color = '#3b0764';
-        glowColor = '#ec4899';
-        break;
-      case 'dread_sentinel':
-        baseHp = 120;
-        speed = 72;
-        damage = 22;
-        armorRatio = 0.25;
-        color = '#1e293b';
-        glowColor = '#34d399';
-        break;
-      case 'goliath':
-        baseHp = 320;
-        speed = 54;
-        damage = 34;
-        color = '#1c1917';
-        glowColor = '#dc2626';
-        break;
-      case 'elite':
-        baseHp = 420;
-        speed = 74;
-        damage = 34;
-        color = '#713f12';
-        glowColor = '#eab308';
-        break;
-    }
-
-    if (this.enemies.length >= 250) return;
-
     const arena = INFINITE_ARENAS[this.selectedArenaId] || INFINITE_ARENAS.basalt_ruins;
     const chaosMult = this.selectedArenaId === 'chaos' ? this.chaosEnemyHpMultiplier : 1.0;
     const tier: EnemyTier = forcedTier || (type === 'goliath' ? 'miniboss' : type === 'elite' ? 'elite' : 'normal');
-    const race: EnemyRace = ARCHETYPE_DEFAULT_RACE[type] || 'aberration';
-    const powerClass: PowerClass = getDefaultPowerClassForEnemy(tier, this.currentWave);
-    const raceDef = RACE_DEFINITIONS[race];
-    const powerDef = POWER_CLASSES[powerClass];
-    const combinedArmor = Math.min(0.68, armorRatio + (raceDef?.bonusArmorRatio || 0) + profile.enemyArmorBonus);
+    const eliteModifiers = tier === 'elite' ? rollEliteModifiers(profile.maxEliteModifiers) : undefined;
 
-    const hp = Math.round(
-      baseHp *
-        profile.hpMultiplier *
-        arena.enemyHpMult *
-        chaosMult *
-        (tier === 'elite' ? 2.4 : 1.0) *
-        Math.min(1.35, 0.92 + powerDef.hpFactor * 0.08)
-    );
-    const finalDmg = Math.round(damage * profile.damageMultiplier * arena.enemyDamageMult * aggMult);
-    let finalSpeed = speed * profile.speedMultiplier * arena.enemySpeedMult * aggMult;
-
-    let eliteModifiers: EliteModifier[] | undefined;
-    let shieldHp =
-      race === 'frostkin'
-        ? Math.round(hp * 0.25)
-        : type === 'dread_sentinel'
-        ? Math.round(hp * 0.18)
-        : 0;
-    if (tier === 'elite') {
-      eliteModifiers = rollEliteModifiers(profile.maxEliteModifiers);
-      if (eliteModifiers.includes('haste')) finalSpeed *= 1.32;
-      if (eliteModifiers.includes('temp_shield')) shieldHp = Math.max(shieldHp, Math.round(hp * 0.35));
-    }
+    const resolved = resolveEnemySpawnStats({
+      type,
+      tier,
+      wave: this.currentWave,
+      enemyHpMult: arena.enemyHpMult,
+      enemyDamageMult: arena.enemyDamageMult,
+      enemySpeedMult: arena.enemySpeedMult,
+      chaosEnemyHpMult: chaosMult,
+      deathEventAggressionMult: aggMult,
+      eliteModifiers,
+      speedJitterRoll: Math.random(),
+    });
 
     const collisionRadius = EnemyScaleManager.getCollisionRadius(type, tier);
     const xpValue = isSummonedMinion
@@ -6717,22 +7130,22 @@ export class GameEngine {
       x,
       y,
       radius: collisionRadius,
-      hp,
-      maxHp: hp,
-      shieldHp,
-      armorRatio: combinedArmor,
-      speed: finalSpeed,
-      damage: finalDmg,
+      hp: resolved.hp,
+      maxHp: resolved.hp,
+      shieldHp: resolved.shieldHp,
+      armorRatio: resolved.armorRatio,
+      speed: resolved.speed,
+      damage: resolved.damage,
       type,
       tier,
-      race,
-      powerClass,
+      race: resolved.race,
+      powerClass: resolved.powerClass,
       eliteModifiers,
       isSummonedMinion,
       noLoot,
       xpValue,
-      color,
-      glowColor,
+      color: resolved.color,
+      glowColor: resolved.glowColor,
       hitFlashTimer: 0,
       knockbackX: 0,
       knockbackY: 0,
@@ -6757,7 +7170,6 @@ export class GameEngine {
 
   private spawnWaveBoss(archetype: BossArchetype, angleOffset?: number) {
     const def = BOSS_DEFINITIONS[archetype];
-    const profile = getWaveDifficultyProfile(this.currentWave, BOSS_WAVE_INTERVAL);
     const angle = angleOffset !== undefined ? angleOffset : Math.random() * Math.PI * 2;
     const dist = Math.max(this.canvas.width, this.canvas.height) * 0.54;
     const x = this.player.x + Math.cos(angle) * dist;
@@ -6765,15 +7177,14 @@ export class GameEngine {
 
     const arena = INFINITE_ARENAS[this.selectedArenaId] || INFINITE_ARENAS.basalt_ruins;
     const chaosMult = this.selectedArenaId === 'chaos' ? this.chaosEnemyHpMultiplier : 1.0;
-    const powerDef = POWER_CLASSES[def.powerClass];
-    const raceDef = RACE_DEFINITIONS[def.race];
-    const hp = Math.round(
-      def.baseHp *
-        profile.bossHpScale *
-        arena.bossHpMult *
-        chaosMult *
-        (0.90 + powerDef.hpFactor * 0.14)
-    );
+    const resolved = resolveBossSpawnStats({
+      archetype,
+      wave: this.currentWave,
+      bossHpMult: arena.bossHpMult,
+      bossDamageMult: arena.bossDamageMult,
+      enemySpeedMult: arena.enemySpeedMult,
+      chaosEnemyHpMult: chaosMult,
+    });
     const collisionRadius = EnemyScaleManager.getCollisionRadius('goliath', 'boss');
 
     this.enemies.push({
@@ -6781,16 +7192,11 @@ export class GameEngine {
       x,
       y,
       radius: collisionRadius,
-      hp,
-      maxHp: hp,
-      armorRatio: Math.min(0.45, (raceDef?.bonusArmorRatio || 0) + (def.ultraHard ? 0.18 : 0.05)),
-      speed: def.speed * profile.speedMultiplier * arena.enemySpeedMult,
-      damage: Math.round(
-        def.damage *
-          profile.damageMultiplier *
-          arena.bossDamageMult *
-          (def.ultraHard ? 1.18 : 1.0)
-      ),
+      hp: resolved.hp,
+      maxHp: resolved.hp,
+      armorRatio: resolved.armorRatio,
+      speed: resolved.speed,
+      damage: resolved.damage,
       type: 'goliath',
       tier: 'boss',
       race: def.race,
@@ -6830,6 +7236,30 @@ export class GameEngine {
       vy: -38,
       life: 2.6,
     });
+
+    if (archetype === 'eclipse_sovereign' && !this.eclipseIntroShown) {
+      this.eclipseIntroShown = true;
+      this.bossCameraPulseTimer = 1.0;
+      this.bossCameraPulsePeakZoom = 1.44;
+      if (this.onBossDialogueTrigger) {
+        this.pauseGame();
+        this.onBossDialogueTrigger(
+          [
+            {
+              speaker: 'SOLARIS ECLIPSE',
+              text: 'Mortal... você ousa atravessar o Sétimo Selo e despertar meu altar?',
+            },
+            {
+              speaker: 'SOLARIS ECLIPSE',
+              text: 'Eu sou o Arquimago do 9º Círculo. Sob este eclipse, sua magia não passa de faísca.',
+            },
+          ],
+          () => {
+            this.resumeGame();
+          }
+        );
+      }
+    }
   }
 
   public getActiveBoss(): ActiveBossHudInfo | null {
@@ -7268,21 +7698,47 @@ export class GameEngine {
     for (const zone of this.activeZones) {
       if (zone.x < minX || zone.x > maxX || zone.y < minY || zone.y > maxY) continue;
       if (zone.isMagicCircle) {
-        this.spellRenderer.drawMagicCircle(ctx, zone.x, zone.y, zone.radius, this.runTime);
-      } else if (zone.spellId === 'void' || zone.spellId === 'gravity_well') {
-        this.spellRenderer.drawVoidZone(ctx, zone.x, zone.y, zone.radius, this.runTime);
-      } else if (zone.spellId === 'incineration' || zone.spellId === 'flame_strike') {
+        this.spellRenderer.drawMagicCircle(ctx, zone.x, zone.y, zone.radius, this.runTime, zone.color, zone.glowColor, zone.spellId);
+      } else if (
+        zone.spellId === 'void' ||
+        zone.spellId === 'gravity_well' ||
+        zone.spellId === 'supernova' ||
+        zone.spellId === 'zero_singularity' ||
+        zone.spellId === 'abyssal_tide'
+      ) {
+        this.spellRenderer.drawVoidZone(ctx, zone.x, zone.y, zone.radius, this.runTime, zone.color, zone.glowColor, zone.spellId);
+      } else if (zone.spellId === 'incineration' || zone.spellId === 'flame_strike' || zone.spellId === 'plasma_inferno') {
         if (zone.angle !== undefined && zone.coneAngle !== undefined) {
-          this.spellRenderer.drawFlameCone(ctx, zone.x, zone.y, zone.radius, zone.angle, zone.coneAngle, this.runTime);
+          this.spellRenderer.drawFlameCone(
+            ctx,
+            zone.x,
+            zone.y,
+            zone.radius,
+            zone.angle,
+            zone.coneAngle,
+            this.runTime,
+            zone.spellId === 'plasma_inferno'
+          );
         }
-      } else if (zone.spellId === 'cyclone' || zone.spellId === 'frost_storm' || zone.spellId === 'permafrost_field') {
+      } else if (
+        zone.spellId === 'cyclone' ||
+        zone.spellId === 'frost_storm' ||
+        zone.spellId === 'winter_storm' ||
+        zone.spellId === 'permafrost_field' ||
+        zone.spellId === 'eternal_glacier'
+      ) {
         this.spellRenderer.drawCyclone(
           ctx,
           zone.x,
           zone.y,
           zone.radius,
-          zone.spellId === 'frost_storm' || zone.spellId === 'permafrost_field',
-          this.runTime
+          zone.spellId === 'frost_storm' ||
+            zone.spellId === 'winter_storm' ||
+            zone.spellId === 'permafrost_field' ||
+            zone.spellId === 'eternal_glacier',
+          this.runTime,
+          zone.color,
+          zone.glowColor
         );
       }
     }
@@ -7406,7 +7862,8 @@ export class GameEngine {
       isFrozen,
       isBurning,
       enemy.tier,
-      enemy.bossArchetype
+      enemy.bossArchetype,
+      enemy.bossPhase
     );
 
     if (isEclipseSovereign && enemy.bossState === 'CASTING') {
@@ -7626,28 +8083,43 @@ export class GameEngine {
     const px = Math.round(this.player.x);
     const py = Math.round(this.player.y);
 
-    const electricZone = this.activeSpells.find((s) => s.id === 'electric_zone' || s.id === 'current_overload');
+    const electricZone = this.activeSpells.find(
+      (s) => s.id === 'electric_zone' || s.id === 'current_overload' || s.id === 'meissner_field' || s.id === 'seraphic_halo'
+    );
     if (electricZone) {
       const def = BASE_SPELLS[electricZone.id];
       const radius = def.baseSize * this.stats.sizeMultiplier;
-      const steps = 24;
-      ctx.fillStyle = electricZone.id === 'current_overload' ? '#c89d54' : '#9c6ba6';
+      const steps = electricZone.id === 'meissner_field' || electricZone.id === 'seraphic_halo' ? 32 : 24;
+      ctx.fillStyle =
+        electricZone.id === 'meissner_field'
+          ? '#67e8f9'
+          : electricZone.id === 'seraphic_halo'
+          ? '#fff5e4'
+          : electricZone.id === 'current_overload'
+          ? '#c89d54'
+          : '#9c6ba6';
       for (let i = 0; i < steps; i++) {
         const a = this.runTime * 1.5 + (i / steps) * Math.PI * 2;
         const rx = Math.round(px + Math.cos(a) * radius);
         const ry = Math.round(py + Math.sin(a) * radius);
         ctx.fillRect(rx - 2, ry - 2, 4, 4);
+        if ((electricZone.id === 'meissner_field' || electricZone.id === 'seraphic_halo') && i % 2 === 0) {
+          const irx = Math.round(px + Math.cos(-a * 1.3) * radius * 0.72);
+          const iry = Math.round(py + Math.sin(-a * 1.3) * radius * 0.72);
+          ctx.fillStyle = electricZone.id === 'meissner_field' ? '#a855f7' : '#f59e0b';
+          ctx.fillRect(irx - 2, iry - 2, 4, 4);
+          ctx.fillStyle = electricZone.id === 'meissner_field' ? '#67e8f9' : '#fff5e4';
+        }
       }
     }
 
-    // Shield Barrier Pixel Outline when shield > 0
+    // Shield Barrier Pixel Outline when shield > 0 (framed cleanly around 52x52 sprite)
     if (this.stats.shield > 0) {
       ctx.strokeStyle = '#7dd3fc';
       ctx.lineWidth = 2;
-      ctx.strokeRect(px - 20, py - 22, 40, 44);
+      ctx.strokeRect(px - 26, py - 26, 52, 52);
     }
 
-    const flipX = this.player.vx < -5;
     const isHitFlash = this.playerInvulnTimer > 0.25 && this.playerInvulnTimer < 0.36;
     this.playerSpriteManager.drawPlayer(
       ctx,
@@ -7657,16 +8129,17 @@ export class GameEngine {
       this.selectedClass,
       this.berserkerState.activeTimer > 0,
       this.playerAnimFrame,
-      flipX,
+      false,
       isHitFlash,
-      true
+      true,
+      this.playerFacingDir
     );
 
     const barW = 36;
     const barH = 4;
     const hpPct = Math.max(0, Math.min(1, this.stats.hp / this.stats.maxHp));
     const bx = px - Math.round(barW / 2);
-    const by = py + 24;
+    const by = py + 29;
     ctx.fillStyle = '#090705';
     ctx.fillRect(bx - 2, by - 2, barW + 4, barH + 4);
     ctx.fillStyle = hpPct > 0.3 ? '#4e9a67' : '#c43c35';
@@ -7690,23 +8163,30 @@ export class GameEngine {
 
     for (const p of this.playerProjectiles) {
       if (p.x < minX || p.x > maxX || p.y < minY || p.y > maxY) continue;
-      this.spellRenderer.drawProjectile(ctx, p.spellId, p.x, p.y, p.vx, p.vy, p.radius, p.color);
+      this.spellRenderer.drawProjectile(ctx, p.spellId, p.x, p.y, p.vx, p.vy, p.radius, p.color, p.glowColor, this.runTime);
     }
 
-    const satelliteSpell = this.activeSpells.find((s) => s.id === 'satellite' || s.id === 'solar_core');
+    const satelliteSpell = this.activeSpells.find(
+      (s) => s.id === 'satellite' || s.id === 'solar_core' || s.id === 'astral_orbit'
+    );
     if (satelliteSpell) {
       const isSolar = satelliteSpell.id === 'solar_core';
+      const isAstral = satelliteSpell.id === 'astral_orbit';
       const count =
-        (isSolar ? 5 : Math.min(6, 2 + Math.floor(satelliteSpell.level / 2) + (this.selectedClass === 'astronomer' ? 1 : 0))) +
+        (isAstral
+          ? 6
+          : isSolar
+          ? 5
+          : Math.min(6, 2 + Math.floor(satelliteSpell.level / 2) + (this.selectedClass === 'astronomer' ? 1 : 0))) +
         this.getSpellCountBonus(satelliteSpell);
-      const orbitRadius = 65 * this.getSpellSizeMult(satelliteSpell);
-      const orbRadius = (isSolar ? 14 : 9) * this.getSpellSizeMult(satelliteSpell);
+      const orbitRadius = (isAstral ? 76 : 65) * this.getSpellSizeMult(satelliteSpell);
+      const orbRadius = (isSolar ? 14 : isAstral ? 13 : 9) * this.getSpellSizeMult(satelliteSpell);
 
       for (let i = 0; i < count; i++) {
         const a = (satelliteSpell.orbitAngle || 0) + (i / count) * Math.PI * 2;
         const ox = this.player.x + Math.cos(a) * orbitRadius;
         const oy = this.player.y + Math.sin(a) * orbitRadius;
-        this.spellRenderer.drawSatellite(ctx, isSolar, ox, oy, orbRadius);
+        this.spellRenderer.drawSatellite(ctx, isSolar, ox, oy, orbRadius, this.runTime, satelliteSpell.id);
       }
     }
   }

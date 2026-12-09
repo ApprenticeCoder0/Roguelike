@@ -35,14 +35,15 @@ export const PixelCharacterPortrait: React.FC<PixelCharacterPortraitProps> = ({
       sharedSpriteManager.drawPlayer(
         ctx,
         Math.round(canvas.width / 2),
-        Math.round(canvas.height / 2) + 1,
+        Math.round(canvas.height / 2),
         subject,
         charClass,
         false,
         f,
         false,
         false,
-        false
+        false,
+        'd'
       );
     };
 
@@ -62,8 +63,8 @@ export const PixelCharacterPortrait: React.FC<PixelCharacterPortraitProps> = ({
   return (
     <canvas
       ref={canvasRef}
-      width={48}
-      height={48}
+      width={52}
+      height={52}
       style={{
         width: `${size}px`,
         height: `${size}px`,

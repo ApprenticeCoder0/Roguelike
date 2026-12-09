@@ -165,7 +165,23 @@ export type SpellId =
   | 'winter_storm'       // Blizzard + Cyclone
   | 'spirit_blade'       // Spirit + Flash Shock
   | 'flame_strike'       // Incineration + Fireball
-  | 'great_rift';        // Tsunami + Frost Nova
+  | 'great_rift'         // Tsunami + Frost Nova
+  // 15 New Magic Fusions (28 Total)
+  | 'supernova'          // Meteor + Gravity Well
+  | 'railgun'            // Chain Arc + Arcane Ray
+  | 'meissner_field'     // Electric Zone + Permafrost Field
+  | 'heavenly_wrath'     // Thunderstorm + Aegis Ward
+  | 'abyssal_tide'       // Tsunami + Gravity Well
+  | 'chrono_overload'    // Chronos Rift + Magic Circle
+  | 'judgment_blades'    // Phantom Blades + Aegis Ward
+  | 'plasma_inferno'     // Incineration + Chain Arc
+  | 'astral_orbit'       // Satellite + Spirit
+  | 'crimson_scythe'     // Phantom Blades + Spirit
+  | 'zero_singularity'   // Frost Nova + Gravity Well
+  | 'tempest_lance'      // Flash Shock + Chain Arc
+  | 'eternal_glacier'    // Blizzard + Permafrost Field
+  | 'paradox_echo'       // Chronos Rift + Energy Bolt
+  | 'seraphic_halo';     // Aegis Ward + Magic Circle
 
 export interface SpellDefinition {
   id: SpellId;

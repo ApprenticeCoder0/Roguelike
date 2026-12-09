@@ -594,7 +594,10 @@ function buildChronosFrames(): HTMLCanvasElement[] {
   });
 }
 
-export function buildMirrorBossFrames(key: MirrorBossKey): HTMLCanvasElement[] {
+export function buildMirrorBossFrames(
+  key: MirrorBossKey,
+  crimsonMode: boolean = false
+): HTMLCanvasElement[] {
   switch (key) {
     case 'wraith':
       return buildWraithFrames();
@@ -627,7 +630,7 @@ export function buildMirrorBossFrames(key: MirrorBossKey): HTMLCanvasElement[] {
     case 'entropy_weaver':
       return buildEntropyWeaverFrames();
     case 'eclipse_sovereign':
-      return buildEclipseSovereignFrames();
+      return buildEclipseSovereignFrames(crimsonMode);
   }
 }
 
@@ -872,21 +875,21 @@ function buildEntropyWeaverFrames(): HTMLCanvasElement[] {
 }
 
 // UH6: SOLARIUS (ARQUIMAGO DO 9º CÍRCULO — APEX SUPREMO)
-function buildEclipseSovereignFrames(): HTMLCanvasElement[] {
+function buildEclipseSovereignFrames(crimsonMode: boolean = false): HTMLCanvasElement[] {
   const pal = {
     K: '#210924',
     C: '#59163d',
-    M: '#9e0e47',
-    B: '#d9165f',
-    N: '#ff387d',
+    M: crimsonMode ? '#b80f2e' : '#9e0e47',
+    B: crimsonMode ? '#ff1e4d' : '#d9165f',
+    N: crimsonMode ? '#ff7b54' : '#ff387d',
     W: '#ffe8f3',
     P: '#6e3482',
     L: '#9c59b6',
     D: '#3d1547',
     H: '#e8cde8',
-    G: '#ffe46b',
+    G: crimsonMode ? '#ff387d' : '#ffe46b',
     Y: '#fff9d6',
-    O: '#ff9e2c',
+    O: crimsonMode ? '#8f2622' : '#ff9e2c',
     R: '#4a3d42',
   };
   return [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((f) => {

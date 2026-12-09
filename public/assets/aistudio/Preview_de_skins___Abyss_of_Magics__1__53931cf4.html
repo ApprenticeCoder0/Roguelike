@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<title>Preview de skins – Abyss of Magics</title>
+<meta name="claude:search" content="Prévia comparativa das skins de classes e raças do jogo Magic Survival: Abyss of Magics. Mostra o sprite atual 12x12 ao lado de propostas 24x24 e 48x48 com ciclo de caminhada animado nas quatro direções e passeio em 8 direções, seletor de raça e classe e grade com todas as combinações.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);--bg:#f4efe8;--fg:#201a14;--mut:#6b5f52;--card:#fff;--ln:#d9cfc2}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15110d;--fg:#efe6d8;--mut:#a89a88;--card:#1f1913;--ln:#3a3026}}
+:root[data-theme="dark"]{--bg:#15110d;--fg:#efe6d8;--mut:#a89a88;--card:#1f1913;--ln:#3a3026}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif;padding:14px}
+h1{font-size:19px;margin:0 0 4px}h2{font-size:15px;margin:18px 0 6px}
+p,li{color:var(--mut);margin:4px 0}ul{padding-left:18px;margin:4px 0}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:12px}
+.sel{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+select,button{font:inherit;padding:7px 8px;border-radius:8px;border:1px solid var(--ln);background:var(--card);color:var(--fg);flex:1;min-width:120px}
+.cols{display:flex;gap:6px;justify-content:space-between}
+.col{flex:1;text-align:center;font-size:12px;color:var(--mut)}
+.col b{display:block;color:var(--fg);font-size:13px}
+.stage{background:#14100c;border-radius:8px;padding:6px 0;margin-bottom:4px;display:flex;justify-content:center;align-items:center;min-height:112px}
+canvas{image-rendering:pixelated}
+.strip{display:flex;gap:6px;overflow-x:auto;padding:6px;background:#14100c;border-radius:8px}
+.strip div{flex:none;text-align:center;font-size:10px;color:#a89a88;width:64px}
+.strip canvas{display:block;margin:0 auto 2px}
+.real{display:flex;align-items:flex-end;gap:14px;justify-content:center;background:#14100c;border-radius:8px;padding:10px;color:#a89a88;font-size:11px;text-align:center}
+.en{width:30px;height:30px;background:#57534e;border-radius:4px}
+</style></head><body>
+<h1>Skins – Abyss of Magics</h1>
+<p>Atual (12×12, escala 3) contra a proposta desenhada em 24×24 e em 48×48. O mesmo desenho foi gerado nas duas resoluções para comparar.</p>
+
+<div class="card" style="margin-top:10px">
+<div class="sel"><select id="race"></select><select id="cls"></select><button id="mv">Andando</button><button id="cs">Cosméticos: ligado</button><select id="dir"><option value="d">Direção: frente</option><option value="u">Direção: costas</option><option value="l">Direção: esquerda</option><option value="r">Direção: direita</option></select></div>
+<div class="cols">
+<div class="col"><div class="stage"><canvas id="c0"></canvas></div><b>Atual 12×12</b>escala 3</div>
+<div class="col"><div class="stage"><canvas id="c1"></canvas></div><b>Novo 24×24</b>escala 2</div>
+<div class="col"><div class="stage"><canvas id="c2"></canvas></div><b>Novo 48×48</b>escala 1</div>
+</div>
+<h2>Tamanho real no jogo</h2>
+<div class="real"><div><canvas id="r0"></canvas><br>12×12</div><div><canvas id="r1"></canvas><br>24×24</div><div><canvas id="r2"></canvas><br>48×48</div><div><div class="en"></div>inimigo normal</div></div>
+</div>
+
+<h2>Passeio (deslocamento em 8 direções)</h2><div class="card"><canvas id="wk" width="320" height="170" style="width:100%;max-width:640px;border-radius:8px"></canvas><p id="wkt"></p></div>
+<h2>Todas as raças (classe selecionada)</h2><div class="strip" id="sr"></div>
+<h2>Todas as classes (raça selecionada)</h2><div class="strip" id="sc"></div>
+
+<h2>Diagnóstico</h2>
+<ul>
+<li>O sprite atual tem só 12×12 pixels (não 16×16): cabeça de 4 linhas e corpo de 8, robe em bloco reto.</li>
+<li>Os 4 frames só trocam pixels de pés e mãos. Falta o corpo subir e descer, a barra do robe balançar e o cajado acompanhar.</li>
+<li>As 29 classes mudam só a cor; o formato é igual.</li>
+</ul>
+<h2>Proposta</h2>
+<ul>
+<li>24×24 na escala 2 (≈52 px): mesmo tamanho na tela, o dobro de detalhe e a mesma densidade de pixel dos bosses.</li>
+<li>Caminhada de 4 frames com balanço do corpo, pés alternados, braços opostos e barra do robe oscilando.</li>
+<li>Raça muda cabeça e rosto; classe muda cores, ponta do cajado, cosméticos exagerados em algumas (coroa, halo, raios, órbitas), ombreiras, capa ou asas, barra do robe, emblema no peito e item na cintura.</li>
+<li>Proporção esguia: tronco de 6–8 px, braços de 2 px e pernas finas, para tirar o aspecto “gordinho”.</li>
+<li>Dragão: chifres curvos, barbatanas, crista, focinho com presas, placa na garganta e cauda que balança na caminhada.</li>
+<li>Quatro direções: frente, costas, esquerda e direita (a direita é o espelho da esquerda). Nas diagonais o personagem usa frente ou costas.</li>
+</ul>
+
+<script>
+const CL=`wizard:orb:1c2536 2f3e59 c89d54 6b9ac4 8fb9de
+pyromancer:flame:3d130e 6b221a e69d45 d96b27 f3a847
+electromancer:bolt:26231c 423c2f f3d078 e5b94c fff5e4
+shaman:leaf:17291d 284733 b89f6d 5ca372 8ec79d
+lich:skull:131d21 21353b 8ce3c3 34d399 c9f7e5
+sorcerer:crystal:261729 422847 d4af6a 9c6ba6 c793d1
+astronomer:star:191c2b 2d3452 f3d078 d9a441 ffe399
+bishop:cross:2e261a 4a3d29 fff5e4 e6c26e f3d078
+summoner:orb:1f1629 38284a a3d9b5 8c6999 c8a6d6
+magma_mage:flame:290e09 4d1b12 c95b1e c43c35 f3d078
+elementalist:crystal:36180c 632c15 f3d078 f97316 ffd285
+chronomancer:gear:102430 1e4259 67e8f9 38bdf8 e0f2fe
+angel:wing:383226 61563f fff5e4 fef08a ffffff
+demigod:star:3b0e14 6e1925 f3d078 f43f5e fde68a
+artificer:gear:292218 4a3d28 fbbf24 d97706 fde68a
+riftwalker:crystal:211133 3c1e5c c084fc a855f7 f3e8ff
+sky:wing:132a3b 224b69 e0f2fe 7dd3fc ffffff
+dulahan:orb:1c1017 451424 94a3b8 e11d48 fda4af
+hydromancer:orb:0b2533 164e63 67e8f9 06b6d4 cffafe
+frostweaver:crystal:112236 1e3a5f e0f2fe 67e8f9 ffffff
+tempest_caller:bolt:142038 233a66 fde047 38bdf8 bae6fd
+inquisitor:cross:2e1d0f 593617 fef08a f59e0b fffbeb
+plague_doctor:skull:162411 29421d bef264 84cc16 d9f99d
+blood_mage:skull:2e0811 5c1022 fda4af e11d48 ffe4e6
+spellblade:blade:14223b 264170 cbd5e1 60a5fa e2e8f0
+gravity_lord:orb:1d1030 3a1f61 e879f9 a855f7 f5d0fe
+astral_herald:star:2b122b 521f52 fde68a f472b6 fdf2f8
+void_emperor:crystal:120821 29114a f3d078 c084fc ffffff
+god_of_guardians:wing:3d2d10 73551c fff8eb f3d078 ffffff`.split('\n').map(l=>{const[a,t,p]=l.split(':');const c=p.split(' ').map(x=>'#'+x);return[a,{t,D:c[0],B:c[1],T:c[2],A:c[3],S:c[4]}]});
+const CLS=Object.fromEntries(CL);
+const RC={
+human:['f3d078','h',''],
+demon:['e0534c','h','5,2,2,3,H;4,1,1,1,H;17,2,2,3,H;19,1,1,1,H'],
+spirit:['d9b8e6','h','8,1,1,2,G;11,0,2,3,G;15,1,1,2,G;8,2,8,1,G'],
+elf:['a3d9b5','h','4,6,4,2,H;3,5,1,1,H;16,6,4,2,H;20,5,1,1,H;8,2,8,1,V'],
+scholar:['e8dcc8','h','5,5,14,2,G;8,1,8,5,G;10,0,4,1,G;8,4,8,1,T'],
+shadow_elf:['c084fc','h','3,6,5,1,P;3,5,1,1,P;16,6,5,1,P;20,5,1,1,P;8,2,8,1,P'],
+seraph_vessel:['fff5e4','h','8,0,8,1,W;7,1,1,1,W;16,1,1,1,W;8,2,8,1,W'],
+frost_revenant:['7dd3fc','h','8,1,1,3,I;11,0,2,4,I;15,1,1,3,I;8,3,8,1,I'],
+eclipse_fiend:['ff5c6c','h','7,2,10,1,G;6,3,1,6,G;17,3,1,6,G;7,9,10,1,G'],
+plague_bearer:['bef264','h','11,7,2,4,H;11,10,2,1,F;8,6,2,3,V;14,6,2,3,V'],
+necrolord:['6ee7b7','h','8,1,1,3,V;11,0,2,4,V;15,1,1,3,V;8,3,8,1,V;9,10,6,1,H;10,10,1,1,K;12,10,1,1,K;14,10,1,1,K'],
+vampire:['d62839','h','5,9,2,3,K;6,9,1,3,X;17,9,2,3,K;17,9,1,3,X;10,9,1,1,W;13,9,1,1,W'],
+golem:['f59e0b','r:8a847c:57534e:a8a29a','7,6,10,1,b;8,7,3,2,K;13,7,3,2,K;12,9,1,2,K;11,4,2,1,G;8,4,2,1,V;15,8,1,1,V'],
+jack_o_lantern:['f3d078','r:f08a24:b4530f:ffc15a','11,1,2,2,V;10,5,1,5,b;14,5,1,5,b;10,6,1,1,E;9,7,3,1,E;13,6,1,1,E;12,7,3,1,E;9,9,6,1,E;10,10,1,1,E;13,10,1,1,E'],
+void_wraith:['c084fc','r:7e22ce:4c1d95:c084fc','6,2,2,3,a;16,2,2,3,a;11,4,2,1,c;8,6,3,3,K;13,6,3,3,K;9,7,2,2,E;13,7,2,2,E'],
+clockwork_automaton:['fde047','r:c89d54:8a6a32:f3d078','10,1,4,3,a;11,2,2,1,K;8,4,1,1,c;15,4,1,1,c;8,6,8,3,K;9,7,2,1,E;13,7,2,1,E'],
+draconian:['fde047','r:3d6fa3:234469:7fb0d9','7,4,1,1,H;6,4,1,1,H;6,3,1,1,H;7,3,1,1,H;5,2,1,1,H;6,2,1,1,H;5,1,1,1,H;6,0,1,1,W;16,4,1,1,H;17,4,1,1,H;17,3,1,1,H;16,3,1,1,H;18,2,1,1,H;17,2,1,1,H;18,1,1,1,H;17,0,1,1,W;11,2,2,1,b;11,1,1,1,c;12,0,1,2,b;7,9,2,1,.;8,10,1,1,.;15,9,2,1,.;15,10,1,1,.;7,8,1,1,b;6,9,1,1,b;16,8,1,1,b;17,9,1,1,b;8,5,3,1,b;10,5,1,1,K;13,5,3,1,b;13,5,1,1,K;8,6,3,2,E;9,6,1,2,K;13,6,3,2,E;14,6,1,2,K;10,8,4,2,c;10,8,1,1,K;13,8,1,1,K;10,10,4,1,K;9,10,1,2,W;14,10,1,2,W;10,11,4,1,b;11,12,2,1,c;9,4,1,1,c;14,4,1,1,c'],
+abyssal_oni:['fef08a','r:c92a2a:8b1a1a:ef6a5a','6,1,2,3,H;16,1,2,3,H;8,5,3,1,K;13,5,3,1,K;9,6,2,2,E;13,6,2,2,E;9,9,6,1,K;9,8,1,2,W;14,8,1,2,W'],
+starborn:['ffffff','r:5b21b6:3b0764:a78bfa','7,1,1,1,W;16,1,1,1,W;11,0,2,2,W;9,5,1,1,W;14,5,1,1,W;11,9,1,1,W;9,7,2,2,E;13,7,2,2,E'],
+iron_valkyrie:['38bdf8','r:9ca3af:6b7280:e5e7eb','3,3,4,2,W;2,2,2,2,W;17,3,4,2,W;20,2,2,2,W;7,5,10,1,G;8,6,8,2,K;9,6,2,1,E;13,6,2,1,E;11,5,2,5,c'],
+storm_titan:['38bdf8','r:64748b:334155:94a3b8','8,0,1,3,I;15,0,1,3,I;11,1,2,2,G;11,4,2,1,I;8,6,8,3,K;9,7,2,1,E;13,7,2,1,E;8,10,8,1,G'],
+flesh_weaver:['fff1f2','r:b91c1c:7f1d1d:ef4444','8,6,8,2,K;9,6,2,1,E;13,6,2,1,E;9,9,1,2,K;11,9,1,2,K;13,9,1,2,K;8,11,8,2,a']};
+const TOP={orb:'18,2,3,3,S;19,3,1,1,A',flame:'19,0,1,1,A;18,1,3,3,A;19,2,1,2,S',bolt:'19,0,2,1,S;18,1,2,2,S;19,3,2,1,S;18,4,1,2,S',leaf:'18,1,3,3,A;19,0,1,1,A;19,2,1,1,S',skull:'18,1,3,3,W;18,2,1,1,K;20,2,1,1,K;19,4,1,1,W',crystal:'19,0,1,1,S;18,1,3,3,S;19,4,1,1,S;19,2,1,1,A',star:'19,0,1,5,S;17,2,5,1,S;19,2,1,1,A',cross:'19,0,1,6,S;18,2,3,1,S;19,2,1,1,A',gear:'18,1,3,3,S;19,2,1,1,K;19,0,1,1,S;19,4,1,1,S;17,2,1,1,S;21,2,1,1,S',wing:'17,1,2,2,S;21,1,2,2,S;19,1,1,4,S;16,3,2,1,A;21,3,2,1,A',blade:'19,0,1,6,S;18,6,3,1,T'};
+const FIX={F:'#a89a88',K:'#090705',H:'#d6cbb8',G:'#c89d54',O:'#c95b1e',V:'#4a7a44',W:'#fff5e4',I:'#7dd3fc',R:'#78716c',P:'#7e22ce',X:'#b91c1c',N:'#7a5a38'};
+const BK={cape:'6,12,12,9,B;6,12,1,9,D;17,12,1,9,D;6,20,12,1,T',wingW:'0,10,6,2,W;1,12,5,3,W;2,15,4,2,W;18,10,6,2,W;18,12,5,3,W;18,15,4,2,W',wingA:'0,9,6,2,A;1,11,5,3,A;3,14,3,2,A;18,9,6,2,A;18,11,5,3,A;18,14,3,2,A'};
+const SH={pad:'6,12,3,1,T;15,12,3,1,T',spike:'5,10,1,3,T;6,12,3,1,T;18,10,1,3,T;15,12,3,1,T',fur:'6,12,3,2,F;15,12,3,2,F;7,14,1,1,W',plate:'6,12,3,2,R;15,12,3,2,R;6,12,3,1,T;15,12,3,1,T',mantle:'7,12,10,2,T;8,14,8,1,A',gem:'6,11,2,2,A;16,11,2,2,A;6,11,1,1,S'};
+const HM={flame:'8,21,1,1,A;11,21,2,1,A;15,21,1,1,A;12,22,1,1,S;8,20,8,1,A',ragged:'9,20,1,1,.;12,20,1,1,.;14,20,1,1,.;8,21,1,1,D;13,21,1,1,D',frost:'8,21,1,1,I;11,21,1,2,I;14,21,1,1,I',drips:'9,21,1,2,X;12,21,1,1,X;15,21,1,2,X;8,20,8,1,X'};
+const CH={star:'11,13,1,3,A;10,14,3,1,A',rune:'10,13,4,1,A;11,14,2,1,A',flame:'11,13,1,1,A;10,14,3,2,A;11,14,1,1,S',cross:'11,13,1,4,T;10,14,3,1,T',skullc:'11,13,2,2,W;11,14,1,1,K;12,14,1,1,K',bolt:'12,13,1,1,A;11,14,2,1,A;11,15,1,1,A',eye:'10,14,4,1,K;11,14,2,1,A',gear:'10,13,3,3,T;11,14,1,1,K',heart:'10,13,2,1,A;12,13,2,1,A;10,14,4,1,A;11,15,2,1,A',vortex:'10,13,4,1,A;10,14,1,1,A;13,14,1,1,A;11,15,2,1,A',leaf:'11,13,2,2,A;12,15,1,1,A'};
+const HP={book:'3,17,3,4,A;3,17,3,1,T;3,20,3,1,T;4,18,1,2,S',potion:'4,17,2,1,F;4,18,2,3,A',hourglass:'3,17,3,1,T;4,18,1,1,S;3,19,3,1,T',scroll:'3,17,2,3,W;3,17,2,1,T;3,19,2,1,T',orb:'2,11,2,2,S;2,11,1,1,A',gearh:'3,17,3,3,T;4,18,1,1,K'};
+const KIT={wizard:'-,pad,-,star,scroll',pyromancer:'-,spike,flame,flame,-',electromancer:'-,pad,-,bolt,orb',shaman:'-,fur,ragged,leaf,potion',lich:'cape,spike,ragged,skullc,-',sorcerer:'-,gem,-,eye,orb',astronomer:'cape,mantle,-,star,orb',bishop:'-,mantle,-,cross,book',summoner:'-,gem,ragged,rune,book',magma_mage:'-,plate,flame,flame,-',elementalist:'-,gem,-,rune,orb',chronomancer:'-,pad,-,gear,hourglass',angel:'wingW,pad,-,cross,-',demigod:'cape,plate,-,star,-',artificer:'-,gem,-,gear,gearh',riftwalker:'cape,gem,ragged,vortex,orb',sky:'wingW,pad,-,rune,-',dulahan:'cape,plate,ragged,-,-',hydromancer:'-,pad,frost,rune,potion',frostweaver:'cape,fur,frost,rune,orb',tempest_caller:'cape,spike,-,bolt,orb',inquisitor:'cape,plate,-,cross,book',plague_doctor:'cape,pad,ragged,rune,potion',blood_mage:'cape,spike,drips,heart,potion',spellblade:'-,plate,-,rune,-',gravity_lord:'cape,gem,-,vortex,orb',astral_herald:'wingA,pad,-,star,orb',void_emperor:'wingA,spike,ragged,vortex,-',god_of_guardians:'wingW,plate,-,cross,-'};
+let COSON=true,DIR='d';
+const COS={pyromancer:'fire:A',electromancer:'bolts:S',lich:'orbit:A:3 crown:G',astronomer:'ring:T',chronomancer:'clock:T',angel:'halo:S',demigod:'rays:T crown:G',artificer:'gear:T',spellblade:'swords:S',sky:'cloud:W',gravity_lord:'ring:A orbit:R:2',void_emperor:'halo:A orbit:P:3 crown:G',god_of_guardians:'rays:S halo:T crown:G',blood_mage:'orbit:X:3',plague_doctor:'orbit:V:4',summoner:'orbit:A:3',frostweaver:'orbit:I:4',magma_mage:'fire:A',riftwalker:'halo:A'};
+const CR='8,2,8,1,G;8,1,1,1,G;10,0,1,2,G;12,0,1,2,G;14,0,1,2,G;15,1,1,1,G;12,1,1,1,A';
+const SW='12,0,1,2,S;6,5,1,1,S;5,6,1,1,S;4,7,1,1,S;3,8,1,1,S;2,9,1,1,S;2,10,2,1,T;18,5,1,1,S;19,6,1,1,S;20,7,1,1,S;21,8,1,1,S;22,9,1,1,S;21,10,2,1,T';
+const FIRE=['10,1,1,2,A;12,0,1,3,A;14,1,1,2,A;11,2,3,1,A;12,1,1,1,S','11,0,1,3,A;13,1,1,2,A;9,1,1,2,A;10,2,5,1,A;12,2,1,1,S'];
+const BOLT=['2,8,1,2,S;3,10,1,1,S;2,11,1,2,S;21,6,1,2,S;20,8,1,1,S;21,9,1,2,S','4,5,1,1,S;3,6,1,2,S;4,8,1,1,S;21,12,1,2,S;20,14,1,1,S;21,15,1,2,S','2,13,1,2,S;3,15,1,1,S;2,16,1,2,S;22,8,1,1,S;21,9,1,2,S;22,11,1,1,S','4,10,1,2,S;3,12,1,1,S;4,13,1,2,S;20,4,1,2,S;21,6,1,1,S;20,7,1,2,S'];
+/* sprite atual (12x12) copiado do jogo */
+const OH={human:'....KKKK....|...KDDDDK...|..KDBBBBDK..|..KDKEEKKK..',demon:'..H......H..|.HHKDDDDKHH.|..KDBBBBDK..|..KDKEEKKK..',spirit:'...G.GG.G...|...KDDDDK...|..KDBBBBDK..|..KDKEEKKK..',elf:'...VVVVVV...|.KKKDDDDKKK.|..KDBBBBDK..|..KDKEEKKK..',jack_o_lantern:'.....VV.....|...OOOOOO...|..OOOOOOOO..|..OOEOOEOO..',scholar:'....GGGG....|..GGGGGGGG..|.GGGGGGGGGG.|..KDKEEKKK..',vampire:'..K.KKKK.K..|..KDDDDDDK..|..KDKEEKKK..|..KWHKKHWK..',golem:'..KRRRRRRK..|.KRRGGGGRRK.|.KRKEEEEKRK.|..KRRRRRRK..',seraph_vessel:'..WWWWWWWW..|.W..DDDD..W.|..KDBBBBDK..|..KDKEEKKK..',void_wraith:'.P..KKKK..P.|..KPPPPPPK..|..KPKEEKPK..|...KPPPPK...',frost_revenant:'..I.IIII.I..|..IKIIIIKI..|..KIDDDDIK..|..KDKEEKKK..',clockwork_automaton:'.G..GGGG..G.|.GKDDDDDDKG.|..GKEEEEKG..|..KGGGGGGK..',draconian:'.O........O.|OOKOOOOOOKOO|..KOBBBBOK..|..KOKEEKKK..',shadow_elf:'...PPPPPP...|PKKKDDDDKKKP|..KDBBBBDK..|..KDKEEKKK..',abyssal_oni:'.H..RRRR..H.|.HKRRRRRRKH.|..KRKEEKPK..|..KHHKKHHK..',starborn:'..W.W..W.W..|..KPPPPPPK..|..KPKEEKPK..|..KDBBBBDK..',plague_bearer:'....KKKK....|...KVVVVKK..|..KVKEEKHH..|...KVKKHH...',iron_valkyrie:'.W........W.|WWKRRRRRRKWW|..KRKEEEKR..|..KRRRRRRK..',necrolord:'..V.V..V.V..|..KVDDDDVK..|..KDKEEKDK..|..KHHKKHHK..',storm_titan:'..I.GGGG.I..|.IGRRRRRRGI.|..KRKEEEKR..|..KGGGGGGK..',flesh_weaver:'....OOOO....|..KOOOOOOK..|..KOKEEKOK..|..KDDDDDDK..',eclipse_fiend:'..GGGGGGGG..|.G.KKKKKK.G.|..KKKEEKPK..|...KGGGGK...'};
+const OB=['..KDBBBBDK..|.TKDDDDDDKT.|T.KDBBBBDK.S|..KDTGGTDK..|..KDBBBBDK..|.KDDDDDDDDK.|.KDBBKKBBDK.|.KK..KK..KK.','..KDBBBBDK..|.TKDDDDDDKT.|..KDBBBBDK.S|.TKDTGGTDKT.|..KDBBBBDK..|.KDDDDDDDDK.|KK.DBBBBD.KK|...KK..KK...','..KDBBBBDK..|.TKDDDDDDKT.|S.KDBBBBDK.T|..KDTGGTDK..|..KDBBBBDK..|.KDDDDDDDDK.|.KDBBKKBBDK.|..KK....KK..','..KDBBBBDK..|.TKDDDDDDKT.|..KDBBBBDK..|.TKDTGGTDKTS|..KDBBBBDK..|.KDDDDDDDDK.|KK.DBBBBD.KK|.KK......KK.'];
+function palOf(r,c){const m=RC[r][1].split(':'),q=m[0]==='r'?{a:'#'+m[1],b:'#'+m[2],c:'#'+m[3]}:{};return{...FIX,...CLS[c],...q,E:'#'+RC[r][0]}}
+function gridOld(r,c,f){return[...OH[r].split('|'),...OB[f%4].split('|')].map(s=>s.split(''))}
+function gridNew(S,r,c,f,dir){
+ const bk=dir==='u',sd=dir==='l'||dir==='r',u=S/24,g=Array.from({length:S},()=>Array(S).fill('.')),cl=CLS[c];
+ const R=(x,y,w,h,k)=>{const x0=Math.round(x*u),y0=Math.round(y*u),x1=Math.max(x0+1,Math.round((x+w)*u)),y1=Math.max(y0+1,Math.round((y+h)*u));for(let j=y0;j<y1;j++)for(let i=x0;i<x1;i++)if(g[j]&&i>=0&&i<S)g[j][i]=k};
+ const ops=(s,dy)=>s&&s.split(';').forEach(o=>{const[a,b,w,h,k]=o.split(',');R(+a,+b+dy,+w,+h,k)});
+ /* ciclo: 0 contato, 1 passagem, 2 contato, 3 passagem */
+ const F4=f%4,b=[0,-1,0,-1][F4],la=[1,0,-1,0][F4],ra=[-1,0,1,0][F4],lf=F4===3?1:0,rf=F4===1?1:0,sp=F4%2===0?1:0,hw2=sp?.7:0;
+ const K=(KIT[c]||'-,-,-,-,-').split(',');
+ const E=(COSON&&COS[c]||'').split(' ').filter(Boolean);
+ const PT=(cx,cy,rx,ry,n,ph=0)=>Array.from({length:n},(_,i)=>{const a=(i/n+ph)*6.2832;return[Math.round(cx+rx*Math.cos(a)),Math.round(cy+ry*Math.sin(a)),Math.sin(a)]});
+ const dot=(a,k)=>R(a[0],a[1],1,1,k);
+ const opsx=(s,dy,cx,f)=>s.split(';').forEach(o=>{const[a,y,w,h,k]=o.split(',');R(cx+Math.round((a-12)*f),+y+dy,Math.max(1,Math.round(w*f)),+h,k)}),
+ PO=(cx,cy,rx,ry,n,ph=0)=>Array.from({length:n},(_,i)=>{const a=(i/n+ph)*6.2832,q=Math.sin(a),w=Math.cos(a);
+  return sd?[Math.round(cx+rx*.75*q),Math.round(cy+ry*w),w]:bk?[Math.round(cx+rx*w),Math.round(cy-ry*q),-q]:[Math.round(cx+rx*w),Math.round(cy+ry*q),q]});
+ /* camadas: L=0 atrás do corpo, L=1 na frente. Discos e espadas ficam presos às costas: atrás de frente/lados, na frente quando de costas. Anéis e órbitas usam a profundidade de cada ponto. */
+ const fx=L=>E.forEach(t=>{const[n,k,m]=t.split(':'),dsc=L===(bk?1:0),cx=sd?9:12,fh=sd?.3:1,rr=v=>Math.max(1,Math.round(v*fh));
+  if(dsc){
+   if(n==='halo')PT(cx,7+b,rr(7),6,64).forEach(a=>dot(a,k));
+   if(n==='rays')for(let i=0;i<8;i++){const a=i/8*6.2832+F4*.2;for(let d=8;d<=11;d++)R(Math.round(cx+d*Math.cos(a)*(sd?.35:1)),Math.round(8+b+d*.9*Math.sin(a)),1,1,k)}
+   if(n==='clock'){PT(cx,8+b,rr(7),7,64).forEach(a=>dot(a,k));const h=[[0,-4],[4,0],[0,4],[-4,0]][F4];for(let i=1;i<=4;i++)R(cx+(sd?0:h[0]*i/4),8+b+h[1]*i/4,1,1,'A')}
+   if(n==='gear'){PT(cx,8+b,rr(6),6,64).forEach(a=>dot(a,k));PT(cx,8+b,rr(8),8,12,F4%2?.0625:0).forEach(a=>dot(a,k))}
+   if(n==='swords')opsx(SW,0,cx,sd?.3:1)}
+  if(L===0&&n==='cloud'){R(4,21,16,2,k);R(3,22,18,1,k);R(6,20,3,1,k);R(13,20,4,1,k)}
+  if(n==='ring'){PO(12,16+b,10,3,48).filter(a=>(a[2]>=0)===(L===1)).forEach(a=>dot(a,k));const q=PO(12,16+b,10,3,4,F4/4)[0];if((q[2]>=0)===(L===1))R(q[0],q[1]-1,2,2,'S')}
+  if(n==='orbit')PO(12,15+b,10,4,+m,F4/4).filter(a=>(a[2]>=0)===(L===1)).forEach(a=>R(a[0]-1,a[1]-1,2,2,k));
+  if(L===1){if(n==='fire')opsx(FIRE[F4%2],0,12,sd?.6:1);if(n==='bolts')opsx(BOLT[F4],0,12,sd?.8:1);if(n==='crown')opsx(CR,b,12,sd?.5:1)}});
+ const fxBack=()=>fx(0),fxFront=()=>fx(1);
+ const side=()=>{const sq=(s,dy,half)=>s&&s.split(';').forEach(o=>{let[a,y,w,h,k]=o.split(',');a=+a;w=+w;if(half&&a>=12)return;R(12+Math.round((a-12)*.5),+y+dy,Math.max(1,Math.round(w*.5)),+h,k)}),
+  mv=(s,dx)=>s.split(';').map(o=>{const p=o.split(',');p[0]=+p[0]+dx;return p.join(',')}).join(';'),
+  m=RC[r][1],hm=m==='h',hc=hm?'D':'a',h=b,sw=[3,0,-3,0][F4],ft=(fx,lf)=>{for(let y=19;y<=21;y++)R(12+Math.round((fx-12)*(y-18)/4),y-(y>=21?lf:0),2,1,'D');R(fx-1,21-lf,3,2,'D');R(fx+1,22-lf,2,1,'T')};
+  sq(BK[K[0]],b,1);
+  if(r==='draconian')for(let i=0;i<6;i++){const y=19+Math.round(Math.sin(F4*1.57+i*.9)*1.3);R(8-i,y,1,i<3?2:1,'a');if(i===5)R(2,y-1,1,2,'b')}
+  ft(12-sw,F4===3?1:0);ft(12+sw,F4===1?1:0);
+  for(let y=11;y<=18;y++){const hw=[2.6,2.9,2.7,2.3,2.2,2.5,2.9,3.4][y-11],k=Math.max(0,y-14)*.25;R(12-hw-k,y+b,hw*2+k,1,y==18?'T':'B');R(12-hw-k,y+b,1,1,y==18?'T':'D')}
+  R(10,14+b,4,1,'T');sq(SH[K[1]],b);if(['golem','clockwork_automaton','iron_valkyrie','storm_titan'].includes(r)){R(10,11+b,4,2,'a');R(10,11+b,4,1,'c')}
+  R(10+la,12+b,2,4,'D');R(10+la,16+b,2,1,'H');
+  R(12,12+b,2,2,'D');R(13,13+b+ra,3,2,'D');R(15,14+b+ra,2,1,'H');
+  R(16,5+b+ra,1,17,'N');ops(mv(TOP[cl.t],-3),b+ra);
+  ops(HM[K[2]],b);
+  R(10,3+h,5,1,hc);R(9,4+h,7,1,hc);R(8,5+h,8,4,hc);R(9,9+h,6,1,hc);R(9,4+h,3,1,hm?'B':'c');R(10,10+h,4,1,hm?'T':'b');
+  if(hm){R(7,6+h,1,3,'D');R(13,6+h,3,3,'K');R(13,9+h,1,1,'K')}R(14,7+h,1,2,'E');
+  if(r==='draconian'){R(15,8+h,2,2,'c');R(16,8+h,1,1,'K');R(16,10+h,1,1,'W')}
+  sq((RC[r][2]||'').split(';').filter(o=>{const q=o.split(',');return +q[1]<=6&&!'EK.'.includes(q[4])}).join(';'),h);
+  fxFront()};
+ fxBack();
+ if(sd){side();return dir==='l'?g.map(w=>w.reverse()):g}
+ if(!bk)ops(BK[K[0]],b);R(19,5+b+ra,1,17,'N');ops(TOP[cl.t],b+ra);
+ R(9+(1-sp),21-lf,2,2,'D');R(13-(1-sp),21-rf,2,2,'D');
+ for(let y=11;y<=20;y++){const hw=[3.1,3.7,3.3,2.8,2.6,2.7,3,3.5,4,4.4][y-11]+(y>=18?hw2*.8:0);R(12-hw,y+b,hw*2,1,y==20?'T':'D');if(y<=15)R(10.5,y+b,3,1,'B');else if(y<20){R(12-hw*.5,y+b,1,1,'B');R(12+hw*.5-1,y+b,1,1,'B')}}
+ if(bk)ops(BK[K[0]],b);ops(HM[K[2]],b);if(!bk){R(10,14+b,4,1,'T');R(11,14+b,2,1,'A');ops(CH[K[3]],b)}else R(9,14+b,6,1,'T');
+ R(7,12+b,2,4+la,'D');R(7,15+b+la,2,1,'T');R(7,16+b+la,2,1,'H');
+ R(15,12+b,2,3,'D');R(17,12+b+ra,2,2,'D');R(17,13+b+ra,2,1,'T');R(18,14+b+ra,3,1,'H');R(18,15+b+ra,3,1,'F');
+ ops(SH[K[1]],b);ops(HP[K[4]],K[4]==='orb'?-b:b);if(['golem','clockwork_automaton','iron_valkyrie','storm_titan'].includes(r)){R(6,11+b,3,2,'a');R(6,11+b,3,1,'c');R(15,11+b,3,2,'a');R(15,11+b,3,1,'c')}if(c==='dulahan'){R(10,3+b,4,1,'A');R(11,2+b,2,3,'A');R(11,4+b,2,2,'E');R(9,10+b,6,1,'T');R(4,15+b+la,3,3,'A');R(5,16+b+la,1,1,'E')}
+ else{const h=b,m=RC[r][1],fo=o=>bk?o.split(';').filter(p=>{const q=p.split(',');return +q[1]<=5||+q[0]<=6||+q[0]>=17}).join(';'):o;
+  if(m==='h'){R(8,3+h,8,2,'D');R(7,5+h,10,5,'D');R(9,3+h,3,1,'B');R(8,4+h,1,2,'B');R(8,6+h,8,4,bk?'D':'K');R(9,10+h,6,1,'T');R(7,9+h,1,1,'.');R(16,9+h,1,1,'.');if(bk)R(11,6+h,1,4,'B');ops(fo(RC[r][2]),h);if(!bk){R(9,7+h,2,2,'E');R(13,7+h,2,2,'E')}}
+  else{R(9,3+h,6,1,'a');R(8,4+h,8,1,'a');R(7,5+h,10,5,'a');R(8,10+h,8,1,'b');R(16,5+h,1,5,'b');R(9,3+h,3,1,'c');R(8,4+h,1,2,'c');R(9,11+h,6,1,'T');R(7,9+h,1,1,'.');R(16,9+h,1,1,'.');R(8,10+h,1,1,'.');R(15,10+h,1,1,'.');ops(fo(RC[r][2]),h)}}
+ if(r==='draconian'){for(let i=0;i<6;i++){const y=20+Math.round(Math.sin(F4*1.57+i*.9)*1.3);R(7-i,y,1,i<3?2:1,'a');if(i===5)R(1,y-1,1,2,'b')}R(7,19,1,1,'b')}
+ fxFront();return bk?g.map(w=>w.reverse()):g}
+function draw(cv,g,pal,p){const n=g.length,m=g[0].length,x=cv.getContext('2d');cv.width=(m+2)*p;cv.height=(n+2)*p;x.imageSmoothingEnabled=false;
+ x.fillStyle=pal.K;for(let j=0;j<n;j++)for(let i=0;i<m;i++)if(g[j][i]!=='.'&&pal[g[j][i]])for(const[a,b]of[[-1,0],[1,0],[0,-1],[0,1]])x.fillRect((i+1+a)*p,(j+1+b)*p,p,p);
+ for(let j=0;j<n;j++)for(let i=0;i<m;i++){const k=g[j][i];if(k!=='.'&&pal[k]){x.fillStyle=pal[k];x.fillRect((i+1)*p,(j+1)*p,p,p)}}}
+function show(id,v,r,c,f,z){const cv=document.getElementById(id),pal=palOf(r,c);
+ if(v===12)draw(cv,gridOld(r,c,f),pal,3*z);else draw(cv,gridNew(v,r,c,f,DIR),pal,(v===24?2:1)*z);
+ cv.style.width=cv.width/(z>1?1:1)+'px'}
+const $=i=>document.getElementById(i),RS=Object.keys(RC),CS=CL.map(x=>x[0]);
+const nice=s=>s.replace(/_/g,' ');
+RS.forEach(r=>$('race').add(new Option('Raça: '+nice(r),r)));CS.forEach(c=>$('cls').add(new Option('Classe: '+nice(c),c)));
+const mk=(host,items,fn)=>items.forEach(k=>{const d=document.createElement('div'),cv=document.createElement('canvas');d.append(cv,nice(k));host.append(d);fn.push(f=>{const[r,c]=fn.pair(k);draw(cv,gridNew(24,r,c,f,DIR),palOf(r,c),2)})});
+const A1=[],A2=[];A1.pair=k=>[k,$('cls').value];A2.pair=k=>[$('race').value,k];
+mk($('sr'),RS,A1);mk($('sc'),CS,A2);
+let f=0,walk=true;
+function frame(){const r=$('race').value,c=$('cls').value,ff=walk?f:0;
+ show('c0',12,r,c,ff,2);show('c1',24,r,c,ff,2);show('c2',48,r,c,ff,2);
+ show('r0',12,r,c,ff,1);show('r1',24,r,c,ff,1);show('r2',48,r,c,ff,1);
+ A1.forEach(fn=>fn(ff));A2.forEach(fn=>fn(ff))}
+$('mv').onclick=()=>{walk=!walk;$('mv').textContent=walk?'Andando':'Parado';frame()};
+$('cs').onclick=()=>{COSON=!COSON;$('cs').textContent='Cosméticos: '+(COSON?'ligado':'desligado');frame()};
+$('race').onchange=$('cls').onchange=frame;$('dir').onchange=()=>{DIR=$('dir').value;frame()};
+$('cls').value='pyromancer';$('race').value='demon';
+frame();setInterval(()=>{f=(f+1)%4;frame()},180);
+const WK=$('wk'),wx=WK.getContext('2d'),OC=document.createElement('canvas'),VS=[[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]],NM=['direita','frente-direita','frente','frente-esquerda','esquerda','costas-esquerda','costas','costas-direita'],SN={d:'frente',u:'costas',l:'lado esquerdo',r:'lado direito'};
+let px=0,py=0,wt=0,wf=0,wi=0;
+setInterval(()=>{wt++;if(wt%40===0)wi=(wi+1)%8;if(wt%2===0)wf=(wf+1)%4;
+ const[vx,vy]=VS[wi],n=vx&&vy?.7071:1;px+=vx*n*2;py+=vy*n*2;
+ const dr=Math.abs(vx)>Math.abs(vy)?(vx>0?'r':'l'):(vy>0?'d':'u'),ox=((px%32)+32)%32,oy=((py%32)+32)%32,gx=Math.floor(px/32),gy=Math.floor(py/32);
+ wx.fillStyle='#241c14';wx.fillRect(0,0,320,170);
+ for(let j=-1;j<7;j++)for(let i=-1;i<11;i++){const X=gx+i,Y=gy+j,hh=((X*73856093)^(Y*19349663))>>>0;
+  if((X+Y)&1){wx.fillStyle='#2e241a';wx.fillRect(i*32-ox,j*32-oy,32,32)}
+  if(hh%5===0){wx.fillStyle='#4a3d2e';wx.fillRect(i*32-ox+10,j*32-oy+12,10,6)}}
+ const r=$('race').value,c=$('cls').value;draw(OC,gridNew(24,r,c,wf,dr),palOf(r,c),2);
+ wx.drawImage(OC,160-OC.width/2,90-OC.height/2);
+ $('wkt').textContent='Andando para '+NM[wi]+' · sprite de '+SN[dr]},60);
+</script></body></html>

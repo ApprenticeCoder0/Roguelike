@@ -191,7 +191,7 @@ service cloud.firestore {
 
     function isValidLeaderboardEntry(data, userId) {
       return data.keys().hasAll(['uid', 'tag', 'displayName', 'monstersSlain', 'totalDamageDealt', 'bestWave', 'matchesCount', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'tag', 'displayName', 'monstersSlain', 'totalDamageDealt', 'bestWave', 'matchesCount', 'hasMatchDetails', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'tag', 'displayName', 'monstersSlain', 'totalDamageDealt', 'bestWave', 'matchesCount', 'hasMatchDetails', 'processedRunIds', 'updatedAt'])
         && data.uid is string
         && data.uid.size() > 0
         && data.uid.size() <= 128
@@ -217,7 +217,24 @@ service cloud.firestore {
         && data.matchesCount >= 1
         && data.matchesCount <= 1000000
         && (!('hasMatchDetails' in data) || data.hasMatchDetails is bool)
+        && (!('processedRunIds' in data) || (
+          data.processedRunIds is list
+          && data.processedRunIds.size() <= 50
+          && (data.processedRunIds.size() == 0 || data.processedRunIds[0] is string)
+        ))
         && data.updatedAt == request.time;
+    }
+
+    function isValidProcessedRunSentinel(data, userId, runId) {
+      return isValidId(runId)
+        && data.keys().hasAll(['uid', 'runId', 'recordedAt'])
+        && data.keys().hasOnly(['uid', 'runId', 'recordedAt'])
+        && data.uid is string
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.runId is string
+        && data.runId == runId
+        && data.recordedAt == request.time;
     }
 
     function isValidFeaturedRunKey(runKey) {
@@ -597,9 +614,23 @@ service cloud.firestore {
           'bestWave',
           'matchesCount',
           'hasMatchDetails',
+          'processedRunIds',
           'updatedAt'
         ]);
       allow delete: if false;
+
+      // Owner-only atomic runId deduplication sentinels
+      match /processedRuns/{runId} {
+        allow get: if isValidId(userId) && isValidId(runId) && isOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(userId)
+          && isValidId(runId)
+          && isRegisteredVerifiedUser()
+          && isOwner(userId)
+          && isValidProcessedRunSentinel(incoming(), userId, runId)
+          && existsAfter(/databases/$(database)/documents/leaderboard/$(userId));
+        allow update, delete: if false;
+      }
 
       // Featured match build snapshots under registered leaderboard entry (Master Gate enforces parent existence)
       match /runs/{runKey} {
