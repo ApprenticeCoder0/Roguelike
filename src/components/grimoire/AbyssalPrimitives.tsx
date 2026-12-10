@@ -116,11 +116,13 @@ interface GrimoireFolioProps {
   subtitle?: React.ReactNode;
   icon?: React.ReactNode;
   headerRight?: React.ReactNode;
+  footer?: React.ReactNode;
   onClose?: () => void;
   closeLabel?: string;
   maxWidthClass?: string;
   variant?: 'gold' | 'crimson';
   zIndexClass?: string;
+  testId?: string;
   children: React.ReactNode;
 }
 
@@ -129,32 +131,35 @@ export const GrimoireFolio: React.FC<GrimoireFolioProps> = ({
   subtitle,
   icon,
   headerRight,
+  footer,
   onClose,
   closeLabel = 'Fechar',
   maxWidthClass = 'max-w-4xl',
   variant = 'gold',
   zIndexClass = 'z-50',
+  testId,
   children,
 }) => {
   const isCrimson = variant === 'crimson';
   return (
     <div
-      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center p-1 sm:p-5 bg-[#070504]/90 select-none overflow-hidden`}
+      data-testid={testId}
+      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center safe-modal-backdrop sm:p-4 bg-[#070504]/90 select-none overflow-hidden`}
     >
       <div
         role="dialog"
         aria-modal="true"
         className={`relative w-full max-w-full ${maxWidthClass} ${
           isCrimson ? 'grimoire-folio-crimson' : 'grimoire-folio'
-        } p-2.5 sm:p-6 flex flex-col max-h-[96dvh] sm:max-h-[94dvh] min-h-0 overflow-x-hidden overflow-y-hidden`}
+        } p-2.5 sm:p-5 flex flex-col max-h-full min-h-0 overflow-x-hidden overflow-y-hidden`}
       >
         <PixelCornerBrackets tone={variant} />
 
-        {/* Engraved Folio Spine Header */}
-        <div className="flex flex-wrap items-start justify-between gap-2 sm:gap-3 pb-2 sm:pb-3 mb-2 sm:mb-3.5 shrink-0 border-b-2 border-[#33271e]">
-          <div className="flex items-start gap-2 sm:gap-3 min-w-0 flex-1 basis-[190px]">
+        {/* Engraved Folio Spine Header (Fixed Top Zone) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2 sm:pb-2.5 sm:mb-3 shrink-0 border-b-2 border-[#33271e]">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 basis-[180px]">
             {icon && (
-              <div className="w-8 h-8 sm:w-11 sm:h-11 bg-[#0b0806] border-2 border-[#8c6626] flex items-center justify-center shrink-0 mt-0.5 grimoire-chamfer-sm">
+              <div className="w-8 h-8 sm:w-10 sm:h-10 bg-[#0b0806] border-2 border-[#8c6626] flex items-center justify-center shrink-0 grimoire-chamfer-sm">
                 {icon}
               </div>
             )}
@@ -166,7 +171,7 @@ export const GrimoireFolio: React.FC<GrimoireFolioProps> = ({
                 {title}
               </h2>
               {subtitle && (
-                <div className="font-pixel text-sm sm:text-xl text-[#c7b8a0] leading-tight mt-0.5 sm:mt-1 break-words">
+                <div className="font-pixel text-sm sm:text-lg text-[#c7b8a0] leading-tight mt-0.5 break-words landscape-compact-hide">
                   {subtitle}
                 </div>
               )}
@@ -177,12 +182,13 @@ export const GrimoireFolio: React.FC<GrimoireFolioProps> = ({
             {headerRight}
             {onClose && (
               <button
+                type="button"
                 onClick={() => {
                   triggerUiTick('cancel');
                   onClose();
                 }}
                 aria-label={closeLabel}
-                className="w-9 h-9 bg-[#4f1412] border-2 border-[#c89d54] text-[#fff8eb] hover:bg-[#82221e] hover:border-[#f3d078] font-pixel-ui text-sm font-bold flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                className="min-w-[40px] min-h-[40px] sm:w-9 sm:h-9 sm:min-w-0 sm:min-h-0 bg-[#4f1412] border-2 border-[#c89d54] text-[#fff8eb] hover:bg-[#82221e] hover:border-[#f3d078] font-pixel-ui text-sm font-bold flex items-center justify-center cursor-pointer transition-colors shrink-0"
                 style={{ boxShadow: 'inset 0 2px 0 #82221e, 0 3px 0 #050403' }}
               >
                 X
@@ -191,7 +197,13 @@ export const GrimoireFolio: React.FC<GrimoireFolioProps> = ({
           </div>
         </div>
 
+        {/* Scrollable Middle Zone supplied by modal */}
         {children}
+
+        {/* Optional Fixed Footer Zone */}
+        {footer && (
+          <div className="shrink-0 pt-2.5 mt-2 border-t-2 border-[#33271e]">{footer}</div>
+        )}
       </div>
     </div>
   );
@@ -225,12 +237,13 @@ export function GrimoireTabNav<T extends string>({
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className={`flex flex-wrap items-end gap-1 sm:gap-2 border-b-2 border-[#6b502a] pb-0 mb-3 sm:mb-4 shrink-0 max-w-full ${className}`}
+      className={`flex flex-wrap items-end gap-1 sm:gap-2 border-b-2 border-[#6b502a] pb-0 mb-2 sm:mb-3 shrink-0 max-w-full ${className}`}
     >
       {items.map((item) => {
         const active = item.id === activeId;
         return (
           <button
+            type="button"
             key={item.id}
             role="tab"
             aria-selected={active}
@@ -238,9 +251,9 @@ export function GrimoireTabNav<T extends string>({
               if (!active) triggerUiTick('tab');
               onSelect(item.id);
             }}
-            className={`relative max-w-full min-w-0 px-2.5 sm:px-3 py-1.5 sm:py-2 border-t-2 border-x-2 font-pixel-ui text-[10px] sm:text-xs flex items-center gap-1.5 cursor-pointer transition-colors ${
+            className={`relative max-w-full min-w-0 min-h-[36px] px-2.5 sm:px-3 py-1.5 border-t-2 border-x-2 font-pixel-ui text-[10px] sm:text-xs flex items-center gap-1.5 cursor-pointer transition-colors ${
               active
-                ? 'bg-[#2a1711] border-[#c89d54] text-[#f3d078] -mb-[2px] pb-2 sm:pb-2.5'
+                ? 'bg-[#2a1711] border-[#c89d54] text-[#f3d078] -mb-[2px] pb-2'
                 : 'bg-[#120d0a] border-[#3d2e24] text-[#9e8f7a] hover:text-[#e8dcc8] hover:border-[#8c6626]'
             }`}
             style={

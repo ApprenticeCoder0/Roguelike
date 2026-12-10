@@ -36,12 +36,14 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({ state, onC
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
         e.stopPropagation();
+        e.stopImmediatePropagation();
         onClose();
       }
     };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
+    window.addEventListener('keydown', handleKey, true);
+    return () => window.removeEventListener('keydown', handleKey, true);
   }, [onClose]);
 
   const list = ACHIEVEMENTS.filter((a) => category === 'all' || a.category === category);
@@ -94,7 +96,7 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({ state, onC
       />
 
       {/* Deed Basalt Monoliths Grid */}
-      <div className="flex-1 min-h-0 overflow-y-auto pr-1 grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div className="flex-1 min-h-0 overflow-y-auto touch-scroll-y pr-1 grid grid-cols-1 sm:grid-cols-2 gap-3">
         {list.map((ach) => {
           const isUnlocked = unlockedSet.has(ach.id);
           const currentVal = state.metrics[ach.metric] || 0;

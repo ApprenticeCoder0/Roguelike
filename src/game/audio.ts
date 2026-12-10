@@ -13,7 +13,14 @@ import {
   writeStoredAudioSettings,
 } from './audioSettings';
 
+import {
+  BackgroundMusicPlayer,
+  type MusicPlaybackSnapshot,
+} from './musicPlayer';
+import type { MusicTrackDefinition } from './musicPlaylist';
+
 export type { AudioBiome, AudioChannel, AudioSettingsState, FootstepSurface };
+export type { MusicPlaybackSnapshot, MusicTrackDefinition };
 
 export type UiTickKind =
   | 'select'
@@ -24,10 +31,13 @@ export type UiTickKind =
   | 'coin'
   | 'slider';
 
-class SoundEngine {
+export class SoundEngine {
   private ctx: AudioContext | null = null;
   private settings: AudioSettingsState = readStoredAudioSettings();
   private listeners = new Set<(settings: AudioSettingsState) => void>();
+  private musicPlayer: BackgroundMusicPlayer;
+  private gestureUnlockAttached = false;
+  private previewPauseTimer: ReturnType<typeof setTimeout> | null = null;
 
   // Master & category gain buses
   private masterGain: GainNode | null = null;
@@ -41,15 +51,9 @@ class SoundEngine {
   private whiteNoiseBuffer: AudioBuffer | null = null;
   private brownNoiseBuffer: AudioBuffer | null = null;
 
-  // Continuous ambient & natural wind bed nodes
+  // Continuous natural wind bed nodes (nature channel)
   private currentBiome: AudioBiome = 'basalt_ruins';
-  private ambientRunning = false;
-  private ambientOscPrimary: OscillatorNode | null = null;
-  private ambientOscSub: OscillatorNode | null = null;
-  private ambientFilter: BiquadFilterNode | null = null;
-  private ambientLfo: OscillatorNode | null = null;
-  private ambientLfoGain: GainNode | null = null;
-  private ambientBedGain: GainNode | null = null;
+  private natureRunning = false;
 
   private windSource: AudioBufferSourceNode | null = null;
   private windFilter: BiquadFilterNode | null = null;
@@ -64,6 +68,11 @@ class SoundEngine {
   private lastSliderTickAt = 0;
   private lastShieldHitAt = 0;
   private footstepAlternate = false;
+
+  constructor(musicPlayer?: BackgroundMusicPlayer) {
+    this.musicPlayer = musicPlayer ?? new BackgroundMusicPlayer();
+    this.musicPlayer.setChannelGain(computeChannelGain(this.settings, 'ambient'));
+  }
 
   private init() {
     if (typeof window === 'undefined') return;
@@ -139,6 +148,8 @@ class SoundEngine {
   }
 
   private syncGainBuses(immediate = false) {
+    this.musicPlayer.setChannelGain(computeChannelGain(this.settings, 'ambient'));
+
     if (!this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
     const masterTarget = this.settings.isMuted
@@ -254,9 +265,6 @@ class SoundEngine {
 
   public setAmbientEnabled(enabled: boolean): boolean {
     this.updateSettings({ ambientEnabled: Boolean(enabled) });
-    if (this.settings.ambientEnabled && this.ambientRunning) {
-      this.applyBiomeToContinuousNodes(this.currentBiome);
-    }
     return this.settings.ambientEnabled;
   }
 
@@ -334,14 +342,129 @@ class SoundEngine {
     return this.settings.isMuted;
   }
 
-  // ==================== AMBIENT & NATURAL SOUNDSCAPE ====================
+  // ==================== BACKGROUND MUSIC & NATURAL SOUNDSCAPE ====================
+
+  private clearPreviewTimer(): void {
+    if (this.previewPauseTimer !== null) {
+      clearTimeout(this.previewPauseTimer);
+      this.previewPauseTimer = null;
+    }
+  }
+
+  private ensureGestureUnlockHooks(): void {
+    if (typeof window === 'undefined' || this.gestureUnlockAttached) return;
+    this.gestureUnlockAttached = true;
+
+    const handleGesture = () => {
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      this.musicPlayer.unlockFromUserGesture();
+      if (this.musicPlayer.getSnapshot().status !== 'awaiting_unlock') {
+        detach();
+      }
+    };
+
+    const detach = () => {
+      window.removeEventListener('pointerdown', handleGesture, true);
+      window.removeEventListener('keydown', handleGesture, true);
+      window.removeEventListener('touchstart', handleGesture, true);
+      this.gestureUnlockAttached = false;
+    };
+
+    window.addEventListener('pointerdown', handleGesture, { capture: true, passive: true });
+    window.addEventListener('keydown', handleGesture, { capture: true, passive: true });
+    window.addEventListener('touchstart', handleGesture, { capture: true, passive: true });
+  }
+
+  public startMusic(): void {
+    this.clearPreviewTimer();
+    this.ensureGestureUnlockHooks();
+    this.musicPlayer.setChannelGain(computeChannelGain(this.settings, 'ambient'));
+    this.musicPlayer.start();
+  }
+
+  public pauseMusic(): void {
+    this.clearPreviewTimer();
+    this.musicPlayer.pause();
+  }
+
+  public resumeMusic(): void {
+    this.clearPreviewTimer();
+    this.ensureGestureUnlockHooks();
+    this.musicPlayer.setChannelGain(computeChannelGain(this.settings, 'ambient'));
+    this.musicPlayer.resume();
+  }
+
+  public stopMusic(fadeOutMs?: number): void {
+    this.clearPreviewTimer();
+    this.musicPlayer.stop(fadeOutMs);
+  }
+
+  public skipMusicTrack(): boolean {
+    this.clearPreviewTimer();
+    this.ensureGestureUnlockHooks();
+    this.musicPlayer.setChannelGain(computeChannelGain(this.settings, 'ambient'));
+    return this.musicPlayer.skipToNextTrack();
+  }
+
+  public previousMusicTrack(): boolean {
+    this.clearPreviewTimer();
+    this.ensureGestureUnlockHooks();
+    this.musicPlayer.setChannelGain(computeChannelGain(this.settings, 'ambient'));
+    return this.musicPlayer.skipToPreviousTrack();
+  }
+
+  public selectMusicTrack(trackId: string): boolean {
+    this.clearPreviewTimer();
+    this.ensureGestureUnlockHooks();
+    this.musicPlayer.setChannelGain(computeChannelGain(this.settings, 'ambient'));
+    return this.musicPlayer.playTrackById(trackId);
+  }
+
+  public getMusicPlaylistTracks(): readonly MusicTrackDefinition[] {
+    return this.musicPlayer.getPlaylist().getAllTracks();
+  }
+
+  public getMusicState(): MusicPlaybackSnapshot {
+    return this.musicPlayer.getSnapshot();
+  }
+
+  public subscribeMusicState(listener: (state: MusicPlaybackSnapshot) => void): () => void {
+    return this.musicPlayer.subscribe(listener);
+  }
+
+  public setMusicFadeConfig(fadeInMs: number, fadeOutMs: number): void {
+    this.musicPlayer.setFadeConfig(fadeInMs, fadeOutMs);
+  }
 
   public startAmbient(biome: AudioBiome = this.currentBiome) {
+    this.currentBiome = biome;
+    this.startMusic();
+    this.startNatureLayer(biome);
+  }
+
+  public pauseAmbient() {
+    this.pauseMusic();
+    this.stopNatureLayer();
+  }
+
+  public resumeAmbient(biome: AudioBiome = this.currentBiome) {
+    this.currentBiome = biome;
+    this.resumeMusic();
+    this.startNatureLayer(biome);
+  }
+
+  public stopNatureOnly() {
+    this.stopNatureLayer();
+  }
+
+  private startNatureLayer(biome: AudioBiome) {
     this.currentBiome = biome;
     this.init();
     if (!this.ctx) return;
 
-    if (this.ambientRunning) {
+    if (this.natureRunning) {
       this.applyBiomeToContinuousNodes(biome);
       return;
     }
@@ -349,51 +472,10 @@ class SoundEngine {
     try {
       const profile = resolveBiomeSoundProfile(biome);
       const now = this.ctx.currentTime;
-      const ambDest = this.getChannelDestination('ambient');
       const natDest = this.getChannelDestination('nature');
-      if (!ambDest || !natDest) return;
+      if (!natDest) return;
 
-      // 1. Dark Abyssal Drone Layer (dual oscillators + LFO swept lowpass)
-      this.ambientOscPrimary = this.ctx.createOscillator();
-      this.ambientOscSub = this.ctx.createOscillator();
-      this.ambientFilter = this.ctx.createBiquadFilter();
-      this.ambientLfo = this.ctx.createOscillator();
-      this.ambientLfoGain = this.ctx.createGain();
-      this.ambientBedGain = this.ctx.createGain();
-
-      this.ambientOscPrimary.type = 'sawtooth';
-      this.ambientOscPrimary.frequency.setValueAtTime(profile.droneBaseHz, now);
-
-      this.ambientOscSub.type = 'triangle';
-      this.ambientOscSub.frequency.setValueAtTime(
-        profile.droneBaseHz * 1.5 + profile.droneDetuneHz,
-        now
-      );
-
-      this.ambientFilter.type = 'lowpass';
-      this.ambientFilter.frequency.setValueAtTime(profile.droneFilterHz, now);
-      this.ambientFilter.Q.setValueAtTime(1.4, now);
-
-      this.ambientLfo.type = 'sine';
-      this.ambientLfo.frequency.setValueAtTime(profile.droneLfoHz, now);
-      this.ambientLfoGain.gain.setValueAtTime(38, now);
-
-      this.ambientBedGain.gain.setValueAtTime(0.0001, now);
-      this.ambientBedGain.gain.exponentialRampToValueAtTime(profile.droneLevel, now + 0.8);
-
-      this.ambientLfo.connect(this.ambientLfoGain);
-      this.ambientLfoGain.connect(this.ambientFilter.frequency);
-
-      this.ambientOscPrimary.connect(this.ambientFilter);
-      this.ambientOscSub.connect(this.ambientFilter);
-      this.ambientFilter.connect(this.ambientBedGain);
-      this.ambientBedGain.connect(ambDest);
-
-      this.ambientOscPrimary.start(now);
-      this.ambientOscSub.start(now);
-      this.ambientLfo.start(now);
-
-      // 2. Natural Wind / Atmosphere Bed (looping brown noise + slow sweeping bandpass)
+      // Natural Wind / Atmosphere Bed (looping brown noise + slow sweeping bandpass)
       if (this.brownNoiseBuffer) {
         this.windSource = this.ctx.createBufferSource();
         this.windSource.buffer = this.brownNoiseBuffer;
@@ -426,35 +508,25 @@ class SoundEngine {
         this.windLfo.start(now);
       }
 
-      this.ambientRunning = true;
+      this.natureRunning = true;
       this.scheduleNextNatureEvent();
     } catch {
-      // Ignore audio startup error
+      // Ignore nature audio startup error
     }
   }
 
   public setAmbientBiome(biome: AudioBiome) {
     this.currentBiome = biome;
-    if (this.ambientRunning) {
+    if (this.natureRunning) {
       this.applyBiomeToContinuousNodes(biome);
     }
   }
 
   private applyBiomeToContinuousNodes(biome: AudioBiome) {
-    if (!this.ctx || !this.ambientRunning) return;
+    if (!this.ctx || !this.natureRunning) return;
     try {
       const profile = resolveBiomeSoundProfile(biome);
       const now = this.ctx.currentTime;
-      this.ambientOscPrimary?.frequency.setTargetAtTime(profile.droneBaseHz, now, 0.3);
-      this.ambientOscSub?.frequency.setTargetAtTime(
-        profile.droneBaseHz * 1.5 + profile.droneDetuneHz,
-        now,
-        0.3
-      );
-      this.ambientFilter?.frequency.setTargetAtTime(profile.droneFilterHz, now, 0.3);
-      this.ambientLfo?.frequency.setTargetAtTime(profile.droneLfoHz, now, 0.3);
-      this.ambientBedGain?.gain.setTargetAtTime(profile.droneLevel, now, 0.3);
-
       this.windFilter?.frequency.setTargetAtTime(profile.windCenterHz, now, 0.35);
       this.windFilter?.Q.setTargetAtTime(profile.windQ, now, 0.35);
       this.windLfo?.frequency.setTargetAtTime(profile.windLfoHz, now, 0.35);
@@ -468,7 +540,7 @@ class SoundEngine {
       window.clearTimeout(this.natureEventTimer);
       this.natureEventTimer = null;
     }
-    if (!this.ambientRunning) return;
+    if (!this.natureRunning) return;
 
     const profile = resolveBiomeSoundProfile(this.currentBiome);
     const delay =
@@ -477,7 +549,7 @@ class SoundEngine {
 
     this.natureEventTimer = window.setTimeout(() => {
       this.natureEventTimer = null;
-      if (!this.ambientRunning) return;
+      if (!this.natureRunning) return;
       if (this.canPlayChannel('nature') && this.ctx && this.ctx.state === 'running') {
         const kind = pickWeightedNatureEvent(profile, Math.random());
         this.triggerNatureEvent(kind);
@@ -511,8 +583,8 @@ class SoundEngine {
     }
   }
 
-  public stopAmbient() {
-    this.ambientRunning = false;
+  private stopNatureLayer() {
+    this.natureRunning = false;
     if (typeof window !== 'undefined' && this.natureEventTimer !== null) {
       window.clearTimeout(this.natureEventTimer);
       this.natureEventTimer = null;
@@ -533,30 +605,23 @@ class SoundEngine {
       } catch {}
     };
 
-    stopNode(this.ambientOscPrimary);
-    stopNode(this.ambientOscSub);
-    stopNode(this.ambientLfo);
     stopNode(this.windSource);
     stopNode(this.windLfo);
 
-    disconnectNode(this.ambientFilter);
-    disconnectNode(this.ambientLfoGain);
-    disconnectNode(this.ambientBedGain);
     disconnectNode(this.windFilter);
     disconnectNode(this.windLfoGain);
     disconnectNode(this.windBedGain);
 
-    this.ambientOscPrimary = null;
-    this.ambientOscSub = null;
-    this.ambientFilter = null;
-    this.ambientLfo = null;
-    this.ambientLfoGain = null;
-    this.ambientBedGain = null;
     this.windSource = null;
     this.windFilter = null;
     this.windLfo = null;
     this.windLfoGain = null;
     this.windBedGain = null;
+  }
+
+  public stopAmbient() {
+    this.stopMusic();
+    this.stopNatureLayer();
   }
 
   // ==================== NATURAL ENVIRONMENTAL EVENTS ====================
@@ -905,28 +970,18 @@ class SoundEngine {
     }
     if (target === 'ambient') {
       if (!this.canPlayChannel('ambient')) return;
-      const dest = this.getChannelDestination('ambient');
-      if (!dest) return;
-      try {
-        const now = this.ctx.currentTime;
-        [110, 164.81, 220].forEach((freq, idx) => {
-          const osc = this.ctx!.createOscillator();
-          const f = this.ctx!.createBiquadFilter();
-          const g = this.ctx!.createGain();
-          osc.type = idx === 0 ? 'sawtooth' : 'triangle';
-          osc.frequency.setValueAtTime(freq, now);
-          f.type = 'lowpass';
-          f.frequency.setValueAtTime(340, now);
-          g.gain.setValueAtTime(0.001, now);
-          g.gain.linearRampToValueAtTime(0.1, now + 0.12);
-          g.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
-          osc.connect(f);
-          f.connect(g);
-          g.connect(dest);
-          osc.start(now);
-          osc.stop(now + 0.68);
-        });
-      } catch {}
+      const snap = this.musicPlayer.getSnapshot();
+      if (snap.status === 'paused') {
+        this.clearPreviewTimer();
+        this.musicPlayer.setChannelGain(computeChannelGain(this.settings, 'ambient'));
+        this.musicPlayer.resume();
+        this.previewPauseTimer = setTimeout(() => {
+          this.previewPauseTimer = null;
+          this.musicPlayer.pause();
+        }, 1600);
+        return;
+      }
+      this.startMusic();
       return;
     }
     if (target === 'nature') {

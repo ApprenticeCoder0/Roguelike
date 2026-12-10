@@ -62,12 +62,14 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
         e.stopPropagation();
+        e.stopImmediatePropagation();
         onClose();
       }
     };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
+    window.addEventListener('keydown', handleKey, true);
+    return () => window.removeEventListener('keydown', handleKey, true);
   }, [onClose]);
 
   const classList = Object.values(CLASSES);
@@ -464,12 +466,12 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
       {/* Two-Column Ritual Layout: Whole-body scroll on mobile (<lg), split scrollable roster + shrine on desktop (lg+) */}
       <div
         data-testid="character-select-scroll-body"
-        className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y lg:overflow-hidden flex flex-col lg:grid lg:grid-cols-[1fr_360px] gap-3 sm:gap-4 pr-0.5"
+        className="flex-1 min-h-0 overflow-y-auto touch-scroll-y lg:overflow-hidden flex flex-col lg:grid lg:grid-cols-[1fr_360px] gap-3 sm:gap-4 pr-0.5"
       >
         {/* Left Scrollable Roster */}
         <div
           data-testid="character-select-roster"
-          className="overflow-visible lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:touch-pan-y lg:pr-1"
+          className="overflow-visible lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:touch-scroll-y lg:pr-1"
         >
           {activeTab === 'class' && (
             <div className="space-y-4 pb-1">

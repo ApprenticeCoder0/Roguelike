@@ -298,9 +298,15 @@ export interface BerserkerInstinctState {
 }
 
 export interface ChestOpenPayload {
+  openingId?: string;
   chestTier: ChestTier;
-  items: InventoryItem[]; // Single item for Common/Rare/Epic, 3 choices for Divine
+  effectiveRarity?: ItemRarity;
+  cascadedFromTier?: ChestTier;
+  items: InventoryItem[]; // Eligible choices (1..3); [] only when all pools exhausted -> compensatory fallback
   bonusShards: number;
+  compensatoryHeal?: number;
+  compensatoryShield?: number;
+  isCompensatoryFallback?: boolean;
   requiresChoice: boolean;
   sourceLabel?: string;
 }

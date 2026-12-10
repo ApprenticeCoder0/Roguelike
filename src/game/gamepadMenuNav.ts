@@ -123,11 +123,27 @@ function stepRangeInput(input: HTMLInputElement, delta: number) {
   input.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
+function pickInitialFocusElement(root: HTMLElement, focusables: HTMLElement[]): HTMLElement | null {
+  if (focusables.length === 0) return null;
+  const explicit = focusables.find((el) => el.dataset.autofocus === 'true');
+  if (explicit) return explicit;
+  const primaryStart = focusables.find((el) => el.dataset.start === 'true');
+  if (primaryStart) return primaryStart;
+  const nonClose = focusables.find((el) => {
+    const aria = (el.getAttribute('aria-label') || '').toLowerCase();
+    return !aria.includes('fechar') && !aria.includes('close') && !aria.includes('sair');
+  });
+  return nonClose || focusables[0];
+}
+
 export function startGamepadMenuNavigation(options?: {
   onResumePaused?: () => void;
+  getTuning?: () => { deadzone: number; stickSensitivity: number };
 }): () => void {
   const manager = new GamepadManager();
+  const focusHistory = new WeakMap<HTMLElement, HTMLElement>();
   let focusedEl: HTMLElement | null = null;
+  let lastScopeRoot: HTMLElement | null = null;
   let lastTime = performance.now();
   let rafId: number | null = null;
 
@@ -139,7 +155,7 @@ export function startGamepadMenuNavigation(options?: {
     document.querySelectorAll('.gamepad-focus').forEach((el) => el.classList.remove('gamepad-focus'));
   };
 
-  const setFocus = (next: HTMLElement | null) => {
+  const setFocus = (next: HTMLElement | null, scopeRoot?: HTMLElement, scrollIfNeeded: boolean = true) => {
     if (focusedEl && focusedEl !== next) {
       focusedEl.classList.remove('gamepad-focus');
     }
@@ -147,13 +163,23 @@ export function startGamepadMenuNavigation(options?: {
     if (focusedEl) {
       focusedEl.classList.add('gamepad-focus');
       focusedEl.focus({ preventScroll: true });
-      focusedEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      if (scrollIfNeeded) {
+        focusedEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+      if (scopeRoot) {
+        focusHistory.set(scopeRoot, focusedEl);
+      }
     }
   };
 
   const tick = (now: number) => {
     const dt = Math.min(0.05, Math.max(0.008, (now - lastTime) / 1000));
     lastTime = now;
+
+    if (options?.getTuning) {
+      const tuning = options.getTuning();
+      manager.setTuning(tuning.deadzone, tuning.stickSensitivity);
+    }
 
     const pad = manager.poll(dt);
     const modalRoot = findActiveModalRoot();
@@ -162,14 +188,29 @@ export function startGamepadMenuNavigation(options?: {
 
     if (!pad.connected || (isPlayingState && !modalRoot) || selfHandled) {
       if (focusedEl) clearFocusRing();
+      lastScopeRoot = null;
       rafId = requestAnimationFrame(tick);
       return;
     }
 
     const scopeRoot = modalRoot || document.body;
     const focusables = getFocusableElements(scopeRoot);
+    const scopeChanged = scopeRoot !== lastScopeRoot;
+    lastScopeRoot = scopeRoot;
+
     if (focusedEl && !focusables.includes(focusedEl)) {
       clearFocusRing();
+    }
+
+    if (scopeChanged || !focusedEl) {
+      const remembered = focusHistory.get(scopeRoot);
+      const initialTarget =
+        remembered && focusables.includes(remembered)
+          ? remembered
+          : pickInitialFocusElement(scopeRoot, focusables);
+      if (initialTarget) {
+        setFocus(initialTarget, scopeRoot, false);
+      }
     }
 
     // L1 / R1 cycles tabs inside the active modal
@@ -185,14 +226,14 @@ export function startGamepadMenuNavigation(options?: {
           : (baseIdx - 1 + tabs.length) % tabs.length;
         sound.playUiTick('tab');
         tabs[nextIdx].click();
-        setFocus(tabs[nextIdx]);
+        setFocus(tabs[nextIdx], scopeRoot, true);
       }
     }
 
     // Right Stick smooth scroll inside scrollable folio containers
     if (Math.abs(pad.ry) > 0.25) {
       const scrollables = Array.from(
-        scopeRoot.querySelectorAll<HTMLElement>('.overflow-y-auto')
+        scopeRoot.querySelectorAll<HTMLElement>('.touch-scroll-y, .overflow-y-auto')
       ).filter(isElementVisible);
       const targetScroll =
         scrollables.find((el) => el.scrollHeight > el.clientHeight + 8) || scrollables[0];
@@ -229,14 +270,17 @@ export function startGamepadMenuNavigation(options?: {
       const next = pickNextElement(focusables, focusedEl, dir);
       if (next && next !== focusedEl) {
         sound.playUiTick('select');
-        setFocus(next);
+        setFocus(next, scopeRoot, true);
       }
     }
 
     if (pad.pressedConfirm) {
-      const target = focusedEl && focusables.includes(focusedEl) ? focusedEl : focusables[0];
+      const target =
+        focusedEl && focusables.includes(focusedEl)
+          ? focusedEl
+          : pickInitialFocusElement(scopeRoot, focusables);
       if (target) {
-        setFocus(target);
+        setFocus(target, scopeRoot, true);
         target.click();
       }
     } else if (pad.pressedCancel) {
@@ -246,7 +290,9 @@ export function startGamepadMenuNavigation(options?: {
       if (closeBtn && isElementVisible(closeBtn)) {
         closeBtn.click();
       } else {
-        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
+        window.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })
+        );
       }
     }
 

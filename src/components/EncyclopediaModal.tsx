@@ -12,7 +12,6 @@ import {
   type ClassGuideTier,
 } from '../game/classGuide';
 import { SpellId, ActiveSpell, ActivePassiveMagic, EnemyRace, ClassId } from '../game/types';
-import { gamepad } from '../game/gamepad';
 import {
   GrimoireFolio,
   GrimoireTabItem,
@@ -76,17 +75,6 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
   }, [tab, highlightClassId]);
 
   useEffect(() => {
-    let animId: number;
-    const pollGamepad = () => {
-      const state = gamepad.poll(0.016);
-      if (state.connected && (state.pressedCancel || state.pressedPause || state.pressedGrimoire)) {
-        onClose();
-        return;
-      }
-      animId = requestAnimationFrame(pollGamepad);
-    };
-    animId = requestAnimationFrame(pollGamepad);
-
     const handleKeyDown = (e: KeyboardEvent) => {
       if (
         e.target instanceof HTMLInputElement ||
@@ -96,15 +84,17 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
         return;
       }
       if (e.key === 'Escape' || e.key === 'b' || e.key === 'B') {
+        e.preventDefault();
         e.stopPropagation();
+        e.stopImmediatePropagation();
+        triggerUiTick('cancel');
         onClose();
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
 
     return () => {
-      cancelAnimationFrame(animId);
-      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keydown', handleKeyDown, true);
     };
   }, [onClose]);
 
@@ -176,7 +166,7 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
       />
 
       {/* Scrollable Codex Content */}
-      <div className="overflow-y-auto pr-1 flex-1 min-h-0">
+      <div className="touch-scroll-y overflow-y-auto pr-1 flex-1 min-h-0">
         {/* TAB 0: SPELL LAB */}
         {tab === 'lab' && (
           <div className="flex flex-col gap-4">

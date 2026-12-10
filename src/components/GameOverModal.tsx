@@ -4,7 +4,6 @@ import { BASE_SPELLS } from '../game/spells';
 import { PixelCharacterPortrait } from './PixelCharacterPortrait';
 import {
   GrimoireFolio,
-  OrnamentalDivider,
   PixelChestIcon,
   PixelClockIcon,
   PixelCrownIcon,
@@ -43,17 +42,30 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
       icon={<PixelSkullIcon className="w-6 h-6" color="#c43c35" />}
       variant="crimson"
       maxWidthClass="max-w-xl"
+      footer={
+        <div className="flex flex-col sm:flex-row gap-2.5 w-full">
+          <SealPrimaryButton data-start="true" onClick={onRestart} className="flex-1 !py-2.5">
+            TENTAR NOVAMENTE
+          </SealPrimaryButton>
+
+          <button
+            type="button"
+            onClick={() => {
+              triggerUiTick('select');
+              onHome();
+            }}
+            className="min-h-[44px] flex items-center justify-center gap-2 py-2.5 px-6 pixel-btn-stone font-pixel-ui text-xs font-bold text-[#e8dcc8] cursor-pointer"
+          >
+            <span>Altar</span>
+          </button>
+        </div>
+      }
     >
-      <div className="flex flex-col items-center text-center overflow-y-auto pr-1">
+      <div className="flex-1 min-h-0 flex flex-col items-center text-center overflow-y-auto touch-scroll-y pr-1">
         {/* Fallen Vessel Sanctum Memorial Pedestal */}
-        <div className="relative mb-4 mt-1">
-          <div className="w-24 h-24 sanctum-alcove !border-[#82221e] flex items-center justify-center relative">
-            <PixelCharacterPortrait
-              subject={subject}
-              charClass={charClass}
-              size={68}
-              animated={false}
-            />
+        <div className="relative mb-3 mt-1 shrink-0">
+          <div className="w-20 h-20 sm:w-24 sm:h-24 sanctum-alcove !border-[#82221e] flex items-center justify-center relative">
+            <PixelCharacterPortrait subject={subject} charClass={charClass} size={64} animated={false} />
             <div
               aria-hidden="true"
               className="absolute bottom-0 inset-x-0 h-1 bg-[#8f2622] border-t border-[#c89d54]"
@@ -74,8 +86,8 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
         )}
 
         {/* Engraved Memorial Stats Ledger */}
-        <div className="w-full instrument-bar grid grid-cols-2 sm:grid-cols-4 divide-x divide-y divide-[#241b15] mb-4">
-          <div className="p-2.5 flex flex-col items-center">
+        <div className="w-full instrument-bar grid grid-cols-2 sm:grid-cols-4 divide-x divide-y divide-[#241b15] mb-3">
+          <div className="p-2 flex flex-col items-center">
             <span className="flex items-center gap-1 font-pixel-ui text-[10px] text-[#9e8f7a] mb-0.5">
               <PixelClockIcon className="w-3 h-3" /> Tempo
             </span>
@@ -84,14 +96,14 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
             </span>
           </div>
 
-          <div className="p-2.5 flex flex-col items-center">
+          <div className="p-2 flex flex-col items-center">
             <span className="font-pixel-ui text-[10px] text-[#9e8f7a] mb-0.5">Onda</span>
             <span className="font-pixel-ui text-sm font-bold text-[#f3d078] tabular-nums">
               {summary.waveReached}
             </span>
           </div>
 
-          <div className="p-2.5 flex flex-col items-center">
+          <div className="p-2 flex flex-col items-center">
             <span className="flex items-center gap-1 font-pixel-ui text-[10px] text-[#9e8f7a] mb-0.5">
               <PixelSkullIcon className="w-3 h-3" color="#c43c35" /> Abates
             </span>
@@ -100,14 +112,14 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
             </span>
           </div>
 
-          <div className="p-2.5 flex flex-col items-center">
+          <div className="p-2 flex flex-col items-center">
             <span className="font-pixel-ui text-[10px] text-[#9e8f7a] mb-0.5">Nível</span>
             <span className="font-pixel-ui text-sm font-bold text-[#7ac78f] tabular-nums">
               Lv.{summary.levelReached}
             </span>
           </div>
 
-          <div className="p-2.5 flex flex-col items-center">
+          <div className="p-2 flex flex-col items-center">
             <span className="flex items-center gap-1 font-pixel-ui text-[10px] text-[#9e8f7a] mb-0.5">
               <PixelCrownIcon className="w-3 h-3" color="#ef4444" /> Chefes
             </span>
@@ -116,7 +128,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
             </span>
           </div>
 
-          <div className="p-2.5 flex flex-col items-center">
+          <div className="p-2 flex flex-col items-center">
             <span className="flex items-center gap-1 font-pixel-ui text-[10px] text-[#9e8f7a] mb-0.5">
               <PixelChestIcon className="w-3 h-3" /> Baús
             </span>
@@ -125,7 +137,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
             </span>
           </div>
 
-          <div className="p-2.5 flex flex-col items-center">
+          <div className="p-2 flex flex-col items-center">
             <span className="flex items-center gap-1 font-pixel-ui text-[10px] text-[#9e8f7a] mb-0.5">
               <PixelSwordIcon className="w-3 h-3" /> Eclipses
             </span>
@@ -134,7 +146,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
             </span>
           </div>
 
-          <div className="p-2.5 flex flex-col items-center">
+          <div className="p-2 flex flex-col items-center">
             <span className="flex items-center gap-1 font-pixel-ui text-[10px] text-[#9e8f7a] mb-0.5">
               <PixelSpellGlyph kind="fire" className="w-3 h-3" /> Dano
             </span>
@@ -146,8 +158,8 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
 
         {/* Magics Wielded */}
         {summary.activeSpells.length > 0 && (
-          <div className="w-full mb-4 text-left">
-            <span className="font-pixel-ui text-xs font-bold text-[#c4b59e] block mb-2">
+          <div className="w-full text-left pb-1">
+            <span className="font-pixel-ui text-xs font-bold text-[#c4b59e] block mb-1.5">
               Arsenal Arcano ({summary.activeSpells.length})
             </span>
             <div className="flex flex-wrap gap-1.5">
@@ -156,7 +168,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
                 return (
                   <span
                     key={s.id}
-                    className={`px-2 py-0.5 font-pixel text-base border flex items-center gap-1.5 ${
+                    className={`px-2 py-0.5 font-pixel text-sm sm:text-base border flex items-center gap-1.5 ${
                       def?.isFusion
                         ? 'bg-[#241911] text-[#f3d078] border-[#c89d54]'
                         : 'bg-[#0b0806] text-[#e8dcc8] border-[#33271e]'
@@ -176,29 +188,6 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
             </div>
           </div>
         )}
-
-        <OrnamentalDivider tone="crimson" className="mb-4" />
-
-        {/* Action Buttons */}
-        <div className="flex flex-col sm:flex-row gap-3 w-full">
-          <SealPrimaryButton
-            data-start="true"
-            onClick={onRestart}
-            className="flex-1 !py-3"
-          >
-            TENTAR NOVAMENTE
-          </SealPrimaryButton>
-
-          <button
-            onClick={() => {
-              triggerUiTick('select');
-              onHome();
-            }}
-            className="flex items-center justify-center gap-2 py-3 px-6 pixel-btn-stone font-pixel-ui text-xs font-bold text-[#e8dcc8] cursor-pointer"
-          >
-            <span>Altar</span>
-          </button>
-        </div>
       </div>
     </GrimoireFolio>
   );

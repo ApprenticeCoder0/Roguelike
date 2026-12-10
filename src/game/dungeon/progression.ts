@@ -257,7 +257,20 @@ export function generateDungeonLevelUpChoices(
     .sort((a, b) => b.score - a.score);
 
   const picked = weighted.slice(0, 3).map((w) => w.entry);
-  return picked.map((entry) => ({
+  if (picked.length > 0) {
+    return picked.map((entry) => ({
+      id: entry.id,
+      kind: entry.kind,
+      titlePt: entry.titlePt,
+      descriptionPt: entry.descriptionPt,
+      rarity: entry.rarity,
+      tags: entry.tags,
+      color: entry.color,
+      statDeltas: entry.statDeltas,
+    }));
+  }
+
+  return DUNGEON_ENDLESS_BOONS.map((entry) => ({
     id: entry.id,
     kind: entry.kind,
     titlePt: entry.titlePt,
@@ -268,6 +281,42 @@ export function generateDungeonLevelUpChoices(
     statDeltas: entry.statDeltas,
   }));
 }
+
+export const DUNGEON_ENDLESS_BOONS: UpgradePoolEntry[] = [
+  {
+    id: 'endless_arcane_power',
+    kind: 'mastery',
+    titlePt: 'Maestria Abissal Infinita',
+    descriptionPt: '+12 Poder de Ataque e +10% Velocidade de Ataque.',
+    rarity: 'epic',
+    tags: ['physical', 'rapid'],
+    color: '#f3d078',
+    classes: 'all',
+    statDeltas: { attackPower: 12, attackSpeed: 0.1 },
+  },
+  {
+    id: 'endless_vital_ward',
+    kind: 'mastery',
+    titlePt: 'Bastião Eterno',
+    descriptionPt: '+40 HP Máximo, +20 Escudo Máximo e +1.5 HP/s.',
+    rarity: 'rare',
+    tags: ['heal', 'shield'],
+    color: '#22c55e',
+    classes: 'all',
+    statDeltas: { maxHp: 40, maxShield: 20, hpRegen: 1.5 },
+  },
+  {
+    id: 'endless_swift_focus',
+    kind: 'mastery',
+    titlePt: 'Foco Astral Perpétuo',
+    descriptionPt: '+6% Chance Crítica, +15% Dano Crítico e +10 Velocidade.',
+    rarity: 'rare',
+    tags: ['crit', 'rapid'],
+    color: '#38bdf8',
+    classes: 'all',
+    statDeltas: { critChance: 0.06, critMultiplier: 0.15, moveSpeed: 10 },
+  },
+];
 
 export function generateDungeonChestChoices(
   player: DungeonPlayerState,
@@ -503,7 +552,9 @@ export function collectUpgradeDeltas(
 ): DungeonUpgradeChoice['statDeltas'][] {
   const deltas: DungeonUpgradeChoice['statDeltas'][] = [];
   for (const [id, rank] of Object.entries(upgradeRanks)) {
-    const entry = DUNGEON_UPGRADE_POOL.find((u) => u.id === id);
+    const entry =
+      DUNGEON_UPGRADE_POOL.find((u) => u.id === id) ||
+      DUNGEON_ENDLESS_BOONS.find((u) => u.id === id);
     if (!entry) continue;
     for (let i = 0; i < rank; i++) {
       deltas.push(entry.statDeltas);

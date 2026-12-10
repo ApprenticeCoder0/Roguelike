@@ -116,6 +116,28 @@ import {
 } from './components/dungeon/DungeonModals';
 import { BossDialogueBanner } from './components/BossDialogueBanner';
 import { GodHandCutsceneModal, type BossDialogueLine } from './components/GodHandCutsceneModal';
+import { TouchControlsOverlay } from './components/TouchControlsOverlay';
+import { OfflineIndicator } from './components/PWAInstallButton';
+import { useViewportAndInput } from './hooks/useViewportAndInput';
+import { usePWAInstall } from './hooks/usePWAInstall';
+import {
+  isFullscreenActive,
+  isFullscreenSupported,
+  subscribeFullscreenChange,
+  toggleFullscreen,
+} from './utils/fullscreen';
+import {
+  applyUxSettingsToDocument,
+  isEffectiveReducedMotion,
+  readStoredUxSettings,
+  sanitizeUxSettings,
+  writeStoredUxSettings,
+  type UserUxSettings,
+} from './game/uxSettings';
+import {
+  shouldAutoPauseOnVisibilityChange,
+  shouldShowVirtualTouchControls,
+} from './game/responsiveLayout';
 
 function buildLocalRaceProgress(
   ach: PersistentAchievementsState,
@@ -203,6 +225,28 @@ export default function App() {
   const lastCollectionsVersionRef = useRef<number>(0);
 
   const initialGuestPrefs = useMemo(() => readStoredUserPreferences(null), []);
+  const viewportInput = useViewportAndInput();
+  const pwa = usePWAInstall();
+  const fullscreenSupported = useMemo(() => isFullscreenSupported(), []);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(() => isFullscreenActive());
+  const [uxSettings, setUxSettings] = useState<UserUxSettings>(() => {
+    const initial = readStoredUxSettings(null);
+    applyUxSettingsToDocument(initial);
+    return initial;
+  });
+  const uxSettingsRef = useRef<UserUxSettings>(uxSettings);
+  useEffect(() => {
+    uxSettingsRef.current = uxSettings;
+    applyUxSettingsToDocument(uxSettings);
+  }, [uxSettings]);
+
+  useEffect(() => {
+    return subscribeFullscreenChange((active) => setIsFullscreen(active));
+  }, []);
+
+  const handleToggleFullscreen = useCallback(() => {
+    void toggleFullscreen(viewportInput.isMobileViewport);
+  }, [viewportInput.isMobileViewport]);
 
   // High-level App State
   const [activeMode, setActiveMode] = useState<GameMode>('infinite');
@@ -210,6 +254,10 @@ export default function App() {
     initialGuestPrefs.selectedArenaId
   );
   const [gameState, setGameState] = useState<GameState>('title');
+  const gameStateRef = useRef<GameState>(gameState);
+  useEffect(() => {
+    gameStateRef.current = gameState;
+  }, [gameState]);
   const [showEncyclopedia, setShowEncyclopedia] = useState<boolean>(false);
   const [encyclopediaTarget, setEncyclopediaTarget] = useState<{
     tab?: CodexTab;
@@ -268,6 +316,14 @@ export default function App() {
   const prefsCloudDirtyRef = useRef<boolean>(false);
   const lastSyncedPrefsSigRef = useRef<string>(serializeUserPrefsSignature(initialGuestPrefs));
   const latestUserPrefsRef = useRef<UserAccountPreferences>(initialGuestPrefs);
+
+  const handleChangeUxSettings = useCallback((next: UserUxSettings) => {
+    const clean = sanitizeUxSettings(next);
+    uxSettingsRef.current = clean;
+    setUxSettings(clean);
+    writeStoredUxSettings(clean, currentPrefsUidRef.current);
+    applyUxSettingsToDocument(clean);
+  }, []);
 
   const [levelUpData, setLevelUpData] = useState<{ level: number; options: UpgradeOption[] } | null>(null);
   const [chestPayload, setChestPayload] = useState<ChestOpenPayload | null>(null);
@@ -408,6 +464,11 @@ export default function App() {
 
       sound.applyAccountAudioSettings(normalized.audio);
       setAudioPrefsSnapshot(sound.getSettings());
+
+      const scopedUx = readStoredUxSettings(uid);
+      uxSettingsRef.current = scopedUx;
+      setUxSettings(scopedUx);
+      applyUxSettingsToDocument(scopedUx);
     },
     []
   );
@@ -722,8 +783,6 @@ export default function App() {
   const ensureDungeonController = useCallback(() => {
     const cvs = dungeonCanvasRef.current;
     if (!cvs) return null;
-    cvs.width = window.innerWidth;
-    cvs.height = window.innerHeight;
     if (!dungeonCtrlRef.current) {
       const ctrl = new DungeonCanvasController(cvs, (snap, localId) => {
         setDungeonSnapshot(snap);
@@ -901,6 +960,11 @@ export default function App() {
       ctrl.onTogglePause = () => {
         setShowSettings((prev) => !prev);
       };
+      ctrl.setGraphicsQuality(uxSettingsRef.current.graphicsQuality);
+      ctrl.setGamepadTuning(
+        uxSettingsRef.current.gamepadSettings.deadzone,
+        uxSettingsRef.current.gamepadSettings.stickSensitivity
+      );
       dungeonCtrlRef.current = ctrl;
     }
     return dungeonCtrlRef.current;
@@ -979,6 +1043,7 @@ export default function App() {
     if (engineRef.current) {
       engineRef.current.gameState = 'title';
     }
+    sound.startMusic();
   }, []);
 
   const applyScopedStorageForUser = useCallback((uid: string | null | undefined) => {
@@ -1304,7 +1369,7 @@ export default function App() {
 
   const handleAbandon = useCallback(() => {
     if (!engineRef.current) return;
-    sound.stopAmbient();
+    sound.stopNatureOnly();
     const wasGameOver = engineRef.current.gameState === 'gameover';
     const activeSummary = wasGameOver ? null : engineRef.current.extractActiveRunSummary();
     setShowBlackMarket(false);
@@ -1317,6 +1382,7 @@ export default function App() {
     setGameState('title');
     document.body.dataset.state = 'title';
     engineRef.current.gameState = 'title';
+    sound.startMusic();
 
     if (
       activeSummary &&
@@ -1379,13 +1445,42 @@ export default function App() {
   const handleClaimChest = useCallback(
     (item: InventoryItem, bonusShards: number) => {
       if (!engineRef.current || !chestPayload) return;
-      engineRef.current.claimChestLoot(item, bonusShards, true);
+      const openingId = chestPayload.openingId;
+      engineRef.current.claimChestLoot(item, bonusShards, true, openingId);
       setChestPayload(null);
       setGameState('playing');
       syncEngineCollections();
     },
     [chestPayload, syncEngineCollections]
   );
+
+  const handleExhaustedChestFallback = useCallback(
+    (payload: ChestOpenPayload) => {
+      if (!engineRef.current) {
+        setChestPayload(null);
+        return;
+      }
+      engineRef.current.applyCompensatoryChestReward(payload, true);
+      setChestPayload(null);
+      setGameState('playing');
+      syncEngineCollections();
+    },
+    [syncEngineCollections]
+  );
+
+  const handleEmptyLevelUpFallback = useCallback(() => {
+    setLevelUpData(null);
+    if (engineRef.current) {
+      engineRef.current.abyssalShards += 20;
+      engineRef.current.stats.hp = Math.min(
+        engineRef.current.stats.maxHp,
+        engineRef.current.stats.hp + Math.round(engineRef.current.stats.maxHp * 0.2)
+      );
+      engineRef.current.resumeGame();
+      syncEngineCollections();
+    }
+    setGameState('playing');
+  }, [syncEngineCollections]);
 
   const openMarketModal = useCallback(() => {
     const eng = engineRef.current;
@@ -1479,13 +1574,79 @@ export default function App() {
     [gameState, syncEngineCollections]
   );
 
-  // Sync visual/control settings to engine
+  const dungeonLocalPlayer =
+    dungeonSnapshot?.players.find((p) => p.id === dungeonLocalPlayerId) ||
+    dungeonSnapshot?.players[0] ||
+    null;
+
+  const hasDungeonBlockingModal = Boolean(
+    activeMode === 'dungeon' &&
+      (showSettings ||
+        (dungeonSnapshot && dungeonSnapshot.status !== 'playing') ||
+        (dungeonLocalPlayer &&
+          (dungeonLocalPlayer.pendingLevelUps.length > 0 ||
+            Boolean(dungeonLocalPlayer.pendingChestModal) ||
+            (dungeonLocalPlayer.pendingAscensionModal &&
+              dungeonLocalPlayer.pendingAscensionModal.length > 0) ||
+            Boolean(dungeonLocalPlayer.pendingRoomModal))))
+  );
+
+  const hasBlockingModal = Boolean(
+    levelUpData ||
+      chestPayload ||
+      showSettings ||
+      showTutorial ||
+      showEncyclopedia ||
+      showBlackMarket ||
+      showSpiritContracts ||
+      showAdminSandbox ||
+      showLeaderboard ||
+      showAchievements ||
+      showCharacterSelect ||
+      showDungeonSetup ||
+      bossDialogue ||
+      eclipseCutscene ||
+      hasDungeonBlockingModal
+  );
+
+  const touchOverlayActive = shouldShowVirtualTouchControls({
+    virtualJoystickEnabled,
+    forceVisible: uxSettings.touchControls.forceVisible,
+    hasTouchCapability: viewportInput.hasTouchCapability,
+    gamepadConnected: viewportInput.gamepadConnected,
+    autoHideWithGamepad: uxSettings.touchControls.autoHideWithGamepad,
+    gameState,
+    hasBlockingModal,
+  });
+
+  // Sync visual/control settings to Infinite & Dungeon engines
   useEffect(() => {
-    if (!engineRef.current) return;
-    engineRef.current.showDamageNumbers = showDamageNumbers;
-    engineRef.current.screenShakeEnabled = screenShakeEnabled;
-    engineRef.current.virtualJoystickEnabled = virtualJoystickEnabled;
-  }, [showDamageNumbers, screenShakeEnabled, virtualJoystickEnabled]);
+    if (engineRef.current) {
+      engineRef.current.showDamageNumbers = showDamageNumbers;
+      engineRef.current.screenShakeEnabled = screenShakeEnabled;
+      engineRef.current.virtualJoystickEnabled = virtualJoystickEnabled;
+      engineRef.current.externalTouchEnabled = touchOverlayActive;
+      engineRef.current.setGraphicsQuality(uxSettings.graphicsQuality);
+      engineRef.current.setReducedMotion(isEffectiveReducedMotion(uxSettings.reducedMotion));
+      engineRef.current.setGamepadTuning(
+        uxSettings.gamepadSettings.deadzone,
+        uxSettings.gamepadSettings.stickSensitivity
+      );
+    }
+    if (dungeonCtrlRef.current) {
+      dungeonCtrlRef.current.setGraphicsQuality(uxSettings.graphicsQuality);
+      dungeonCtrlRef.current.setGamepadTuning(
+        uxSettings.gamepadSettings.deadzone,
+        uxSettings.gamepadSettings.stickSensitivity
+      );
+    }
+  }, [
+    showDamageNumbers,
+    screenShakeEnabled,
+    virtualJoystickEnabled,
+    touchOverlayActive,
+    uxSettings,
+  ]);
 
   useEffect(() => {
     if (activeMode === 'dungeon' && dungeonCtrlRef.current) {
@@ -1541,15 +1702,10 @@ export default function App() {
     eclipseCutscene,
   ]);
 
-  // Sync live preview hero on Title canvas whenever selection changes
-  useEffect(() => {
-    if (!engineRef.current) return;
-    engineRef.current.setPreviewConfig(selectedSubject, selectedClass);
-  }, [selectedSubject, selectedClass]);
-
   // Global DOM Gamepad Navigation for Xbox, PlayStation (PS4/PS5), Switch & Generic Controllers
   useEffect(() => {
     return startGamepadMenuNavigation({
+      getTuning: () => uxSettingsRef.current.gamepadSettings,
       onResumePaused: () => {
         if (activeModeRef.current === 'infinite' && engineRef.current?.gameState === 'paused') {
           setShowBlackMarket(false);
@@ -1566,7 +1722,7 @@ export default function App() {
     });
   }, []);
 
-  // Keep latest modal guards and mode accessible to window keydown listener
+  // Keep latest modal guards and mode accessible to window keydown & visibility listeners
   const activeModeRef = useRef<'infinite' | 'dungeon'>(activeMode);
   useEffect(() => {
     activeModeRef.current = activeMode;
@@ -1574,45 +1730,73 @@ export default function App() {
 
   const modalBlocksPauseRef = useRef<boolean>(false);
   useEffect(() => {
-    modalBlocksPauseRef.current = Boolean(
-      levelUpData ||
-        chestPayload ||
-        showSettings ||
-        showTutorial ||
-        showEncyclopedia ||
-        showBlackMarket ||
-        showSpiritContracts ||
-        showAdminSandbox ||
-        showLeaderboard ||
-        showAchievements ||
-        showCharacterSelect ||
-        showDungeonSetup ||
-        bossDialogue ||
-        eclipseCutscene
-    );
-  }, [
-    levelUpData,
-    chestPayload,
-    showSettings,
-    showTutorial,
-    showEncyclopedia,
-    showBlackMarket,
-    showSpiritContracts,
-    showAdminSandbox,
-    showLeaderboard,
-    showAchievements,
-    showCharacterSelect,
-    showDungeonSetup,
-    bossDialogue,
-    eclipseCutscene,
-  ]);
+    modalBlocksPauseRef.current = hasBlockingModal;
+  }, [hasBlockingModal]);
+
+  const handlePauseRef = useRef<() => void>(handlePause);
+  useEffect(() => {
+    handlePauseRef.current = handlePause;
+  }, [handlePause]);
+
+  // Safe auto-pause ONLY when tab/app becomes hidden during unblocked active gameplay
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (
+        !shouldAutoPauseOnVisibilityChange({
+          hidden: document.hidden,
+          gameState: gameStateRef.current,
+          hasBlockingModal: modalBlocksPauseRef.current,
+        })
+      ) {
+        return;
+      }
+      if (activeModeRef.current === 'dungeon') {
+        setShowSettings(true);
+      } else {
+        handlePauseRef.current();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, []);
+
+  const handleTouchMoveVector = useCallback((active: boolean, vx: number, vy: number) => {
+    if (activeModeRef.current === 'dungeon') {
+      dungeonCtrlRef.current?.setExternalTouchMove(active, vx, vy);
+    } else {
+      engineRef.current?.setExternalTouchMove(active, vx, vy);
+    }
+  }, []);
+
+  const handleTouchTriggerSkill = useCallback(() => {
+    if (activeModeRef.current === 'dungeon') {
+      dungeonCtrlRef.current?.triggerSkill();
+    } else {
+      engineRef.current?.triggerActiveSkill();
+    }
+  }, []);
+
+  const handleTouchInteract = useCallback(() => {
+    dungeonCtrlRef.current?.interact();
+  }, []);
+
+  const handleTouchUseConsumable = useCallback((idx: number) => {
+    dungeonCtrlRef.current?.useConsumable(idx);
+  }, []);
+
+  // Sync live preview hero on Title canvas whenever selection changes
+  useEffect(() => {
+    if (!engineRef.current) return;
+    engineRef.current.setPreviewConfig(selectedSubject, selectedClass);
+  }, [selectedSubject, selectedClass]);
 
   // Mount Game Engine Once and never tear down during state changes
   useEffect(() => {
     if (!canvasRef.current) return;
     const engine = new GameEngine(canvasRef.current);
     engineRef.current = engine;
-    (window as unknown as { __engine?: GameEngine }).__engine = engine;
+    (window as unknown as { __engine?: GameEngine; __sound?: typeof sound }).__engine = engine;
+    (window as unknown as { __sound?: typeof sound }).__sound = sound;
 
     engine.setCallbacks({
       onHudUpdate: (snapshot) => {
@@ -1623,10 +1807,37 @@ export default function App() {
         }
       },
       onLevelUpTrigger: (lvl, options) => {
+        if (!options || options.length === 0) {
+          engine.abyssalShards += 20;
+          engine.stats.hp = Math.min(
+            engine.stats.maxHp,
+            engine.stats.hp + Math.round(engine.stats.maxHp * 0.2)
+          );
+          engine.resumeGame();
+          setLevelUpData(null);
+          setGameState('playing');
+          syncEngineCollections();
+          return;
+        }
         setLevelUpData({ level: lvl, options });
       },
       onOpenChestTrigger: (payload) => {
+        if (!payload || !payload.items || payload.items.length === 0 || payload.isCompensatoryFallback) {
+          if (payload) {
+            engine.applyCompensatoryChestReward(payload, true);
+          } else {
+            engine.resumeGame();
+          }
+          setChestPayload(null);
+          setGameState('playing');
+          syncEngineCollections();
+          return;
+        }
+        syncEngineCollections();
         setChestPayload(payload);
+      },
+      onHudNotice: (message, ok) => {
+        showNotice(message, ok ?? true);
       },
       onGameOverTrigger: (summary) => {
         setRunSummary(summary);
@@ -1695,6 +1906,7 @@ export default function App() {
       syncEngineCollections();
     } else {
       document.body.dataset.state = 'title';
+      sound.startMusic();
     }
 
     // Keyboard Shortcuts for Pause
@@ -1770,10 +1982,29 @@ export default function App() {
     showDungeonSetup ||
     showLeaderboard;
 
-  const dungeonLocalPlayer =
-    dungeonSnapshot?.players.find((p) => p.id === dungeonLocalPlayerId) ||
-    dungeonSnapshot?.players[0] ||
-    null;
+  const triggerGodAscension = useCallback(async () => {
+    const authRes = await requestGodEvolutionAuthorization(authUser);
+    if (!authRes.authorized) {
+      setIsAdminAuthorizedForGod(false);
+      if (engineRef.current) {
+        engineRef.current.isAdminAuthorizedForGod = false;
+      }
+      showNotice(
+        authRes.reason || 'Acesso negado: evolução exclusiva para conta administrativa autorizada.',
+        false
+      );
+      return;
+    }
+    setIsAdminAuthorizedForGod(true);
+    if (engineRef.current) {
+      engineRef.current.isAdminAuthorizedForGod = true;
+      const evolved = engineRef.current.evolveSkyToGodOfGuardians();
+      if (evolved) {
+        syncEngineCollections();
+        showNotice('Ascensão autorizada pelo servidor: Deus dos Guardiões!', true);
+      }
+    }
+  }, [authUser, showNotice, syncEngineCollections]);
 
   return (
     <div className="relative w-full h-full overflow-hidden bg-[#0d0a08] select-none">
@@ -1797,37 +2028,44 @@ export default function App() {
 
       {/* Achievement Unlocked Notification Toast */}
       {achievementToast && (
-        <div className="fixed top-6 left-1/2 -translate-x-1/2 z-[70] pixel-box-gold px-4 py-3 flex items-center gap-3 max-w-md pointer-events-none">
-          <Trophy className="w-6 h-6 text-[#f3d078] shrink-0" />
-          <div>
-            <div className="font-pixel-title text-[9px] text-[#7ac78f]">
-              CONQUISTA DESBLOQUEADA!
-            </div>
-            <div className="font-pixel-title text-[11px] text-[#f3d078]">
-              {achievementToast.namePt}
-            </div>
-            <div className="font-pixel text-base text-[#c084fc]">
-              +{achievementToast.rewardStartingShards} Fragmentos Iniciais · {achievementToast.rewardTitlePt}
+        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[70] w-max max-w-[calc(100vw-1.5rem)] pointer-events-none">
+          <div className="pixel-box-gold px-4 py-3 flex items-center gap-3 max-w-md">
+            <Trophy className="w-6 h-6 text-[#f3d078] shrink-0" />
+            <div>
+              <div className="font-pixel-title text-[9px] text-[#7ac78f]">
+                CONQUISTA DESBLOQUEADA!
+              </div>
+              <div className="font-pixel-title text-[11px] text-[#f3d078]">
+                {achievementToast.namePt}
+              </div>
+              <div className="font-pixel text-base text-[#c084fc]">
+                +{achievementToast.rewardStartingShards} Fragmentos Iniciais · {achievementToast.rewardTitlePt}
+              </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* Admin / Auth Notification Toast */}
+      {/* Admin / Auth / Compensatory Reward Notification Toast */}
       {authNotice && (
         <div
-          className={`fixed top-6 right-4 sm:right-6 z-[75] pixel-box px-4 py-3 flex items-center gap-2.5 max-w-sm pointer-events-none ${
-            authNotice.ok ? 'border-[#7ac78f]' : 'border-[#ef4444]'
-          }`}
+          data-testid="hud-notice-toast"
+          className="fixed top-20 sm:top-24 left-1/2 -translate-x-1/2 z-[75] w-max max-w-[calc(100vw-1.5rem)] pointer-events-none"
         >
-          {authNotice.ok ? (
-            <ShieldCheck className="w-5 h-5 text-[#7ac78f] shrink-0" />
-          ) : (
-            <ShieldAlert className="w-5 h-5 text-[#fca5a5] shrink-0" />
-          )}
-          <span className="font-pixel text-base text-[#e8dcc8] leading-snug">
-            {authNotice.text}
-          </span>
+          <div
+            className={`pixel-box px-3.5 py-2.5 sm:px-4 sm:py-3 flex items-center gap-2.5 max-w-md ${
+              authNotice.ok ? 'border-[#7ac78f]' : 'border-[#ef4444]'
+            }`}
+          >
+            {authNotice.ok ? (
+              <ShieldCheck className="w-5 h-5 text-[#7ac78f] shrink-0" />
+            ) : (
+              <ShieldAlert className="w-5 h-5 text-[#fca5a5] shrink-0" />
+            )}
+            <span className="font-pixel text-sm sm:text-base text-[#e8dcc8] leading-snug">
+              {authNotice.text}
+            </span>
+          </div>
         </div>
       )}
 
@@ -1866,6 +2104,13 @@ export default function App() {
           onOpenTutorial={() => setShowTutorial(true)}
           fontScale={fontScale}
           onCycleFontScale={handleCycleFontScale}
+          inputMode={viewportInput.inputMode}
+          gamepadVendor={viewportInput.gamepadVendor}
+          isShortLandscape={viewportInput.isShortLandscape}
+          fullscreenSupported={fullscreenSupported}
+          isFullscreen={isFullscreen}
+          onToggleFullscreen={handleToggleFullscreen}
+          pwa={pwa}
           serverStatus={serverStatus}
         />
       )}
@@ -1940,50 +2185,42 @@ export default function App() {
             activeSpells={activeSpells}
             artifacts={artifacts}
             isAdminAuthorizedForGod={isAdminAuthorizedForGod}
+            compactHud={uxSettings.compactHud}
+            isShortLandscape={viewportInput.isShortLandscape}
+            touchOverlayActive={touchOverlayActive}
+            fullscreenSupported={fullscreenSupported}
+            isFullscreen={isFullscreen}
+            onToggleFullscreen={handleToggleFullscreen}
             onPause={handlePause}
             onOpenEncyclopedia={openEncyclopediaModal}
             onOpenMarket={openMarketModal}
             onOpenSpiritContracts={openSpiritContractsModal}
             onOpenAdminSandbox={() => void openAdminSandboxModal()}
             onTriggerActiveSkill={() => engineRef.current?.triggerActiveSkill()}
-            onEvolveGod={async () => {
-              const authRes = await requestGodEvolutionAuthorization(authUser);
-              if (!authRes.authorized) {
-                setIsAdminAuthorizedForGod(false);
-                if (engineRef.current) {
-                  engineRef.current.isAdminAuthorizedForGod = false;
-                }
-                showNotice(
-                  authRes.reason || 'Acesso negado: evolução exclusiva para conta administrativa autorizada.',
-                  false
-                );
-                return;
-              }
-              setIsAdminAuthorizedForGod(true);
-              if (engineRef.current) {
-                engineRef.current.isAdminAuthorizedForGod = true;
-                const evolved = engineRef.current.evolveSkyToGodOfGuardians();
-                if (evolved) {
-                  syncEngineCollections();
-                  showNotice('Ascensão autorizada pelo servidor: Deus dos Guardiões!', true);
-                }
-              }
-            }}
+            onEvolveGod={() => void triggerGodAscension()}
           />
         )}
 
         {/* Level Up Modal */}
-        {levelUpData && (
+        {levelUpData && levelUpData.options.length > 0 && (
           <LevelUpModal
             level={levelUpData.level}
             options={levelUpData.options}
+            inputMode={viewportInput.inputMode}
             onSelect={handleSelectUpgrade}
+            onEmptyFallback={handleEmptyLevelUpFallback}
           />
         )}
 
         {/* Chest Loot & Divine Artifact Choice Modal */}
-        {chestPayload && (
-          <ChestModal payload={chestPayload} inventory={inventory} onClaim={handleClaimChest} />
+        {chestPayload && chestPayload.items.length > 0 && (
+          <ChestModal
+            key={chestPayload.openingId || chestPayload.items.map((i) => i.uid).join('_')}
+            payload={chestPayload}
+            inventory={inventory}
+            onClaim={handleClaimChest}
+            onExhaustedFallback={handleExhaustedChestFallback}
+          />
         )}
 
         {/* Black Market Merchant Modal */}
@@ -2124,6 +2361,12 @@ export default function App() {
             onToggleVirtualJoystick={() => setVirtualJoystickEnabled(!virtualJoystickEnabled)}
             fontScale={fontScale}
             onChangeFontScale={(next) => setFontScale(next)}
+            uxSettings={uxSettings}
+            onChangeUxSettings={handleChangeUxSettings}
+            fullscreenSupported={fullscreenSupported}
+            isFullscreen={isFullscreen}
+            onToggleFullscreen={handleToggleFullscreen}
+            pwa={pwa}
             onOpenTutorial={() => {
               setShowSettings(false);
               setShowTutorial(true);
@@ -2173,6 +2416,12 @@ export default function App() {
             <DungeonHUD
               snapshot={dungeonSnapshot}
               localPlayerId={dungeonLocalPlayerId}
+              compactHud={uxSettings.compactHud}
+              isShortLandscape={viewportInput.isShortLandscape}
+              touchOverlayActive={touchOverlayActive}
+              fullscreenSupported={fullscreenSupported}
+              isFullscreen={isFullscreen}
+              onToggleFullscreen={handleToggleFullscreen}
               onTriggerSkill={() => dungeonCtrlRef.current?.triggerSkill()}
               onInteract={() => dungeonCtrlRef.current?.interact()}
               onUseConsumable={(idx) => dungeonCtrlRef.current?.useConsumable(idx)}
@@ -2225,6 +2474,46 @@ export default function App() {
             )}
           </>
         )}
+
+        {/* Dedicated Multi-Touch Controls Overlay (Infinite & Dungeon) */}
+        <TouchControlsOverlay
+          visible={touchOverlayActive}
+          settings={uxSettings.touchControls}
+          mode={activeMode}
+          activeSkillName={
+            activeMode === 'dungeon' && dungeonLocalPlayer
+              ? DUNGEON_ARCHETYPES[dungeonLocalPlayer.archetypeId]?.activeSkill?.namePt || 'Habilidade'
+              : hudSnapshot.classResource.activeSkillName
+          }
+          activeSkillCooldown={
+            activeMode === 'dungeon' && dungeonLocalPlayer
+              ? dungeonLocalPlayer.activeSkillCooldown
+              : hudSnapshot.classResource.activeSkillCooldown
+          }
+          onMoveVector={handleTouchMoveVector}
+          onTriggerSkill={handleTouchTriggerSkill}
+          onInteract={activeMode === 'dungeon' ? handleTouchInteract : undefined}
+          canInteractHint={Boolean(
+            activeMode === 'dungeon' &&
+              dungeonSnapshot &&
+              dungeonSnapshot.map.rooms[dungeonSnapshot.currentRoomId]?.cleared
+          )}
+          consumables={
+            activeMode === 'dungeon' && dungeonLocalPlayer
+              ? dungeonLocalPlayer.consumables
+              : undefined
+          }
+          onUseConsumable={activeMode === 'dungeon' ? handleTouchUseConsumable : undefined}
+          showContractsButton={
+            activeMode === 'infinite' && hudSnapshot.classResource.classId === 'elementalist'
+          }
+          onOpenContracts={openSpiritContractsModal}
+          showGodAscensionButton={
+            activeMode === 'infinite' && Boolean(hudSnapshot.classResource.canEvolveToGod)
+          }
+          onTriggerGodAscension={() => void triggerGodAscension()}
+        />
+
         {/* Boss Dialogue Typewriter Banner (Solaris Intro & Phase II) */}
         {bossDialogue && !eclipseCutscene && (
           <BossDialogueBanner
@@ -2247,6 +2536,8 @@ export default function App() {
             }}
           />
         )}
+
+        <OfflineIndicator isOffline={pwa.isOffline} />
     </div>
   );
 }

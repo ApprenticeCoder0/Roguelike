@@ -34,12 +34,14 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
         e.stopPropagation();
+        e.stopImmediatePropagation();
         onClose();
       }
     };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
+    window.addEventListener('keydown', handleKey, true);
+    return () => window.removeEventListener('keydown', handleKey, true);
   }, [onClose]);
 
   const activeChapter =
@@ -71,6 +73,38 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({
               MARCAR COMO LIDO
             </button>
           )}
+        </div>
+      }
+      footer={
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="font-pixel text-sm text-[#9e8f7a] min-w-0 flex-1 basis-[200px] landscape-compact-hide">
+            Você pode reabrir este Guia a qualquer momento pelo Menu Principal ou Pausa.
+          </div>
+          <div className="flex flex-wrap items-center gap-2 ml-auto">
+            {!tutorialCompleted && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerUiTick('confirm');
+                  onMarkCompleted();
+                  onClose();
+                }}
+                className="px-4 py-2 pixel-btn-crimson font-pixel-title text-[9px] cursor-pointer"
+              >
+                ENTENDI, VAMOS JOGAR!
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                triggerUiTick('cancel');
+                onClose();
+              }}
+              className="px-4 py-2 pixel-btn-stone font-pixel-title text-[9px] cursor-pointer"
+            >
+              FECHAR
+            </button>
+          </div>
         </div>
       }
     >
@@ -107,7 +141,7 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({
       </div>
 
       {/* Chapter Content */}
-      <div className="flex-1 min-h-0 overflow-y-auto touch-pan-y overscroll-contain pr-1 py-3 space-y-3">
+      <div className="flex-1 min-h-0 overflow-y-auto touch-scroll-y pr-1 py-3 space-y-3">
         <div className="grimoire-recess p-3 sm:p-4 border-l-4 border-l-[#f3d078]">
           <div className="font-pixel-title text-[10px] sm:text-[11px] text-[#f3d078] tracking-wide">
             {activeChapter.headlinePt}
@@ -196,38 +230,6 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({
               </button>
             )}
           </div>
-        </div>
-      </div>
-
-      {/* Footer Actions */}
-      <div className="pt-2.5 mt-2 border-t-2 border-[#33271e] flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <div className="font-pixel text-sm text-[#9e8f7a] min-w-0 flex-1 basis-[200px]">
-          Você pode reabrir este Guia a qualquer momento pelo Menu Principal ou Pausa.
-        </div>
-        <div className="flex flex-wrap items-center gap-2 ml-auto">
-          {!tutorialCompleted && (
-            <button
-              type="button"
-              onClick={() => {
-                triggerUiTick('confirm');
-                onMarkCompleted();
-                onClose();
-              }}
-              className="px-4 py-2 pixel-btn-crimson font-pixel-title text-[9px] cursor-pointer"
-            >
-              ENTENDI, VAMOS JOGAR!
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              triggerUiTick('cancel');
-              onClose();
-            }}
-            className="px-4 py-2 pixel-btn-stone font-pixel-title text-[9px] cursor-pointer"
-          >
-            FECHAR
-          </button>
         </div>
       </div>
     </GrimoireFolio>

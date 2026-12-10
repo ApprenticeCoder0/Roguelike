@@ -158,6 +158,9 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.code === 'Escape' && !selectedProfile) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
         if (editingName) {
           setEditingName(false);
           setNameFeedback(null);
@@ -166,8 +169,8 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
         }
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [editingName, onClose, selectedProfile]);
 
   const shownDisplayName =
@@ -379,7 +382,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
         />
 
         {/* Leaderboard Table */}
-        <div className="flex-1 min-h-0 overflow-y-auto touch-pan-y overscroll-contain pr-1">
+        <div className="flex-1 min-h-0 overflow-y-auto touch-scroll-y pr-1">
           {loading && entries.length === 0 ? (
             <div className="instrument-bar p-8 text-center font-pixel text-xl text-[#9e8f7a]">
               Consultando registros do Abismo...

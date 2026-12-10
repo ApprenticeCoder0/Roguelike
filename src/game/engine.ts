@@ -43,6 +43,11 @@ import {
 import { BASE_SPELLS, FUSION_RECIPES, PASSIVE_MAGICS, PASSIVE_MAGIC_LIST } from './spells';
 import { gamepad, type GamepadVendor } from './gamepad';
 import {
+  computeResponsiveCanvasMetrics,
+  getParticleQualityBudget,
+} from './responsiveLayout';
+import { isEffectiveReducedMotion, type GraphicsQuality } from './uxSettings';
+import {
   applyPassiveMagics,
   applyStatSoftCapsAndLimits,
   calculateDamage,
@@ -63,7 +68,10 @@ import {
   blackMarketRecycleItem,
   blackMarketUpgradeItem,
   canAcquireItem,
+  CHEST_DROP_CONFIG,
   ChestSpawnDirector,
+  computeCompensatoryChestReward,
+  createChestOpeningId,
   enforceInventoryStackCaps,
   getBlackMarketServiceCost,
   rollChestPayload,
@@ -345,8 +353,16 @@ export class GameEngine {
   public showDamageNumbers: boolean = true;
   public screenShakeEnabled: boolean = true;
   public virtualJoystickEnabled: boolean = true;
+  public externalTouchEnabled: boolean = false;
   public pauseBackgroundRender: boolean = false;
   private needsStaticRender: boolean = true;
+  private viewW: number = 1280;
+  private viewH: number = 720;
+  private canvasDpr: number = 1;
+  private graphicsQuality: GraphicsQuality = 'high';
+  public reducedMotion: boolean = false;
+  private resizeObserver: ResizeObserver | null = null;
+  private externalTouchMove = { active: false, vx: 0, vy: 0 };
 
   // Live Title Demo Scene State
   private demoTime: number = 0;
@@ -408,6 +424,8 @@ export class GameEngine {
     onComplete?: () => void
   ) => void;
   private onEclipseCutsceneTrigger?: (onComplete: () => void) => void;
+  private onHudNotice?: (message: string, ok?: boolean) => void;
+  private claimedChestOpeningIds = new Set<string>();
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -427,12 +445,40 @@ export class GameEngine {
     this.setupInputs();
     this.initTitleDemo();
     window.addEventListener('resize', this.handleResize);
+    window.addEventListener('orientationchange', this.handleResize);
+    document.addEventListener('fullscreenchange', this.handleResize);
+    window.visualViewport?.addEventListener('resize', this.handleResize);
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => this.handleResize());
+      this.resizeObserver.observe(this.canvas.parentElement || this.canvas);
+    }
 
-    this.camX = -this.canvas.width / 2;
-    this.camY = -this.canvas.height / 2;
+    this.camX = -this.viewW / 2;
+    this.camY = -this.viewH / 2;
 
     this.lastTime = performance.now();
     this.animFrameId = requestAnimationFrame(this.gameLoop);
+  }
+
+  public setGraphicsQuality(quality: GraphicsQuality) {
+    if (this.graphicsQuality === quality) return;
+    this.graphicsQuality = quality;
+    this.particleSystem.setQualityBudget(getParticleQualityBudget(quality));
+    this.handleResize();
+  }
+
+  public setReducedMotion(enabled: boolean) {
+    this.reducedMotion = isEffectiveReducedMotion(enabled);
+  }
+
+  public setGamepadTuning(deadzone: number, stickSensitivity: number) {
+    gamepad.setTuning(deadzone, stickSensitivity);
+  }
+
+  public setExternalTouchMove(active: boolean, vx: number, vy: number) {
+    this.externalTouchMove.active = active;
+    this.externalTouchMove.vx = Number.isFinite(vx) ? vx : 0;
+    this.externalTouchMove.vy = Number.isFinite(vy) ? vy : 0;
   }
 
   public setPreviewConfig(subjectId: SubjectId, classId: ClassId) {
@@ -498,6 +544,7 @@ export class GameEngine {
       onComplete?: () => void
     ) => void;
     onEclipseCutsceneTrigger?: (onComplete: () => void) => void;
+    onHudNotice?: (message: string, ok?: boolean) => void;
   }) {
     this.onHudUpdate = callbacks.onHudUpdate;
     this.onLevelUpTrigger = callbacks.onLevelUpTrigger;
@@ -510,6 +557,7 @@ export class GameEngine {
     this.onPauseTrigger = callbacks.onPauseTrigger;
     this.onBossDialogueTrigger = callbacks.onBossDialogueTrigger;
     this.onEclipseCutsceneTrigger = callbacks.onEclipseCutsceneTrigger;
+    this.onHudNotice = callbacks.onHudNotice;
   }
 
   private emitAchievementMetric(
@@ -600,12 +648,39 @@ export class GameEngine {
   }
 
   private handleResize = () => {
-    const w = window.innerWidth || document.documentElement.clientWidth || 1280;
-    const h = window.innerHeight || document.documentElement.clientHeight || 720;
-    this.canvas.width = w;
-    this.canvas.height = h;
+    const parent = this.canvas.parentElement;
+    const rect = parent ? parent.getBoundingClientRect() : null;
+    const rawW =
+      (rect && rect.width > 16 ? rect.width : 0) ||
+      window.visualViewport?.width ||
+      window.innerWidth ||
+      document.documentElement.clientWidth ||
+      1280;
+    const rawH =
+      (rect && rect.height > 16 ? rect.height : 0) ||
+      window.visualViewport?.height ||
+      window.innerHeight ||
+      document.documentElement.clientHeight ||
+      720;
+    const metrics = computeResponsiveCanvasMetrics(
+      rawW,
+      rawH,
+      typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
+      this.graphicsQuality
+    );
+    this.viewW = metrics.cssWidth;
+    this.viewH = metrics.cssHeight;
+    this.canvasDpr = metrics.dpr;
+    if (
+      this.canvas.width !== metrics.backingWidth ||
+      this.canvas.height !== metrics.backingHeight
+    ) {
+      this.canvas.width = metrics.backingWidth;
+      this.canvas.height = metrics.backingHeight;
+    }
+    this.ctx.setTransform(this.canvasDpr, 0, 0, this.canvasDpr, 0, 0);
     this.ctx.imageSmoothingEnabled = false;
-    this.rebuildVignetteCache(w, h);
+    this.rebuildVignetteCache(this.viewW, this.viewH);
     this.needsStaticRender = true;
   };
 
@@ -650,10 +725,14 @@ export class GameEngine {
       this.virtualJoystick.pointerId = -1;
       this.virtualJoystick.vx = 0;
       this.virtualJoystick.vy = 0;
+      this.externalTouchMove.active = false;
+      this.externalTouchMove.vx = 0;
+      this.externalTouchMove.vy = 0;
     };
 
     this.boundPointerDown = (e: PointerEvent) => {
       if (this.gameState !== 'playing' || !this.virtualJoystickEnabled) return;
+      if (this.externalTouchEnabled && e.pointerType === 'touch') return;
       if (this.virtualJoystick.active) return;
       this.virtualJoystick.active = true;
       this.virtualJoystick.pointerId = e.pointerId;
@@ -724,6 +803,7 @@ export class GameEngine {
     this.inventory = [];
     this.artifacts = [];
     this.activePassives = [];
+    this.claimedChestOpeningIds.clear();
     this.runStatBoons = {
       attackAmplify: 0,
       moveSpeed: 0,
@@ -843,8 +923,8 @@ export class GameEngine {
     this.floatingTexts = [];
     this.fusedSpells = [];
 
-    this.camX = this.player.x - this.canvas.width / 2;
-    this.camY = this.player.y - this.canvas.height / 2;
+    this.camX = this.player.x - this.viewW / 2;
+    this.camY = this.player.y - this.viewH / 2;
 
     const startSpellId = classDef ? classDef.startingSpell : 'energy_bolt';
     this.activeSpells = [
@@ -966,7 +1046,7 @@ export class GameEngine {
       this.gameState = 'playing';
       document.body.dataset.state = 'playing';
       this.lastTime = performance.now();
-      sound.startAmbient(this.selectedArenaId);
+      sound.resumeAmbient(this.selectedArenaId);
     }
   }
 
@@ -978,21 +1058,154 @@ export class GameEngine {
       this.virtualJoystick.pointerId = -1;
       this.virtualJoystick.vx = 0;
       this.virtualJoystick.vy = 0;
+      this.externalTouchMove.active = false;
+      this.externalTouchMove.vx = 0;
+      this.externalTouchMove.vy = 0;
       this.needsStaticRender = true;
       document.body.dataset.state = 'paused';
-      sound.stopAmbient();
+      sound.pauseAmbient();
     }
   }
 
-  public claimChestLoot(item: InventoryItem, bonusShards: number, resume: boolean = true) {
-    if (item.origin !== 'chest') return;
+  public applyCompensatoryChestReward(
+    payload: Pick<ChestOpenPayload, 'openingId' | 'chestTier' | 'bonusShards'>,
+    resume: boolean = true
+  ): { applied: boolean; shards: number; healAmount: number; shieldAmount: number } {
+    const openingKey = payload.openingId || createChestOpeningId(payload.chestTier);
+    if (this.claimedChestOpeningIds.has(openingKey)) {
+      if (resume && this.gameState === 'paused') {
+        this.resumeGame();
+      }
+      return { applied: false, shards: 0, healAmount: 0, shieldAmount: 0 };
+    }
+    this.claimedChestOpeningIds.add(openingKey);
+
+    const reward = computeCompensatoryChestReward(
+      payload.chestTier,
+      this.stats.maxHp,
+      this.stats.maxShield,
+      payload.bonusShards
+    );
+    this.abyssalShards += reward.shards;
+
+    const hpBefore = this.stats.hp;
+    this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + reward.healAmount);
+    const actualHeal = Math.max(0, Math.round(this.stats.hp - hpBefore));
+
+    let actualShield = 0;
+    if (reward.shieldAmount > 0 && this.stats.maxShield > 0) {
+      const shBefore = this.stats.shield;
+      this.stats.shield = Math.min(this.stats.maxShield, this.stats.shield + reward.shieldAmount);
+      actualShield = Math.max(0, Math.round(this.stats.shield - shBefore));
+    }
+
+    const tierLabel = CHEST_DROP_CONFIG[payload.chestTier]?.labelPt || 'Baú';
+    const noticeParts = [`+${reward.shards} Fragmentos Abissais`];
+    if (actualHeal > 0) {
+      noticeParts.push(`+${actualHeal} HP`);
+    } else {
+      noticeParts.push(`HP cheio (+${reward.healAmount} cura convertida)`);
+    }
+    if (actualShield > 0) {
+      noticeParts.push(`+${actualShield} Escudo`);
+    }
+    const noticeMsg = `${tierLabel} (relíquias no máximo): ${noticeParts.join(' · ')}`;
+
+    this.floatingTexts.push({
+      id: this.nextTextId++,
+      x: this.player.x,
+      y: this.player.y - 36,
+      text: `+${reward.shards} FRAG.${actualHeal > 0 ? ` · +${actualHeal} HP` : ''}`,
+      type: 'alert',
+      color: '#f3d078',
+      alpha: 1,
+      vy: -36,
+      life: 1.8,
+    });
+    this.onHudNotice?.(noticeMsg, true);
+    sound.playHealthPickup();
+
+    if (resume) {
+      this.gameState = 'playing';
+      document.body.dataset.state = 'playing';
+      this.lastTime = performance.now();
+      sound.resumeAmbient(this.selectedArenaId);
+    }
+    this.emitHudSnapshot();
+    return {
+      applied: true,
+      shards: reward.shards,
+      healAmount: actualHeal,
+      shieldAmount: actualShield,
+    };
+  }
+
+  public handleChestCollection(tier: ChestTier, rng: () => number = Math.random): ChestOpenPayload {
+    this.chestsOpened += 1;
+    if (tier === 'divine') this.divineChestsOpened += 1;
+    this.emitAchievementMetric({
+      total_chests: { add: 1 },
+      ...(tier === 'divine' ? { divine_chests_opened: { add: 1 } } : {}),
+    });
+
+    sound.playChestOpen(tier);
+    this.triggerCameraShake(8);
+    this.particleSystem.emitChestSparks(this.player.x, this.player.y);
+
+    const payload = rollChestPayload(tier, this.inventory, this.runTime, rng);
+    if (!payload.items || payload.items.length === 0 || payload.isCompensatoryFallback) {
+      this.applyCompensatoryChestReward(payload, true);
+      return payload;
+    }
+
+    if (this.onOpenChestTrigger) {
+      this.pauseGame();
+      this.onOpenChestTrigger(payload);
+    } else {
+      const firstEligible = payload.items.find((it) => canAcquireItem(this.inventory, it.id));
+      if (firstEligible) {
+        this.claimChestLoot(firstEligible, payload.bonusShards, true, payload.openingId);
+      } else {
+        this.applyCompensatoryChestReward(payload, true);
+      }
+    }
+    return payload;
+  }
+
+  public claimChestLoot(
+    item: InventoryItem | undefined,
+    bonusShards: number,
+    resume: boolean = true,
+    openingId?: string
+  ) {
+    if (openingId && this.claimedChestOpeningIds.has(openingId)) {
+      if (resume && this.gameState === 'paused') {
+        this.resumeGame();
+      }
+      return;
+    }
+
+    if (!item || item.origin !== 'chest') {
+      this.applyCompensatoryChestReward(
+        { openingId, chestTier: 'common', bonusShards },
+        resume
+      );
+      return;
+    }
+
+    if (openingId) {
+      this.claimedChestOpeningIds.add(openingId);
+    }
+
     if (canAcquireItem(this.inventory, item.id)) {
-      this.inventory.push(item);
+      this.inventory.push({ ...item });
       this.collectionsVersion += 1;
       this.abyssalShards += Math.max(0, bonusShards);
     } else {
-      const converted = Math.max(8, item.recycleValue + 10);
+      const converted = Math.max(12, item.recycleValue + 12);
+      const healAmount = Math.max(1, Math.round(this.stats.maxHp * 0.2));
       this.abyssalShards += Math.max(0, bonusShards) + converted;
+      this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + healAmount);
       this.floatingTexts.push({
         id: this.nextTextId++,
         x: this.player.x,
@@ -1004,6 +1217,10 @@ export class GameEngine {
         vy: -36,
         life: 1.5,
       });
+      this.onHudNotice?.(
+        `Limite de stack atingido para ${item.namePt}: convertido em +${converted} Fragmentos e +${healAmount} HP.`,
+        true
+      );
     }
     this.recomputePlayerStats();
     sound.playHealthPickup();
@@ -1011,7 +1228,7 @@ export class GameEngine {
       this.gameState = 'playing';
       document.body.dataset.state = 'playing';
       this.lastTime = performance.now();
-      sound.startAmbient();
+      sound.resumeAmbient(this.selectedArenaId);
     }
     this.emitHudSnapshot();
   }
@@ -1254,8 +1471,14 @@ export class GameEngine {
         4,
         this.activePassives
       );
-      this.pauseGame();
-      this.onLevelUpTrigger(this.player.level, options);
+      if (options.length > 0) {
+        this.pauseGame();
+        this.onLevelUpTrigger(this.player.level, options);
+      } else {
+        this.abyssalShards += 20;
+        this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + Math.round(this.stats.maxHp * 0.2));
+        this.emitHudSnapshot();
+      }
     } else {
       this.emitHudSnapshot();
     }
@@ -2053,7 +2276,8 @@ export class GameEngine {
     } else if (option.type === 'upgrade_spell' && option.spellId) {
       const spell = this.activeSpells.find((s) => s.id === option.spellId);
       if (spell) {
-        spell.level += 1;
+        const maxLv = BASE_SPELLS[option.spellId]?.maxLevel ?? 7;
+        spell.level = Math.min(maxLv, spell.level + 1);
         sound.playLevelUp();
       }
     } else if (option.type === 'arcane_infusion' && option.targetSpellId && option.infusionType) {
@@ -2107,6 +2331,7 @@ export class GameEngine {
     this.gameState = 'playing';
     document.body.dataset.state = 'playing';
     this.lastTime = performance.now();
+    sound.resumeAmbient(this.selectedArenaId);
     this.emitHudSnapshot();
   }
 
@@ -2137,7 +2362,7 @@ export class GameEngine {
   }
 
   private gameLoop = (currentTime: number) => {
-    const rawDt = (currentTime - this.lastTime) / 1000;
+    const rawDt = Math.max(0, (currentTime - this.lastTime) / 1000);
     this.lastTime = currentTime;
     const dt = Math.min(rawDt, 0.05);
 
@@ -2213,9 +2438,10 @@ export class GameEngine {
   }
 
   private renderTitleDemo() {
-    const w = this.canvas.width;
-    const h = this.canvas.height;
+    const w = this.viewW;
+    const h = this.viewH;
     const ctx = this.ctx;
+    ctx.setTransform(this.canvasDpr, 0, 0, this.canvasDpr, 0, 0);
     ctx.imageSmoothingEnabled = false;
 
     const px = Math.cos(this.demoTime * 0.45) * 40;
@@ -2371,7 +2597,10 @@ export class GameEngine {
     if (this.keysHeld.has('KeyA') || this.keysHeld.has('ArrowLeft')) mx -= 1;
     if (this.keysHeld.has('KeyD') || this.keysHeld.has('ArrowRight')) mx += 1;
 
-    if (this.virtualJoystick.active) {
+    if (this.externalTouchMove.active) {
+      mx = this.externalTouchMove.vx;
+      my = this.externalTouchMove.vy;
+    } else if (this.virtualJoystick.active) {
       mx = this.virtualJoystick.vx;
       my = this.virtualJoystick.vy;
     } else {
@@ -2460,8 +2689,8 @@ export class GameEngine {
       }
     }
 
-    const targetCamX = this.player.x - this.canvas.width / 2;
-    const targetCamY = this.player.y - this.canvas.height / 2;
+    const targetCamX = this.player.x - this.viewW / 2;
+    const targetCamY = this.player.y - this.viewH / 2;
     this.camX += (targetCamX - this.camX) * (1 - Math.exp(-12 * dt));
     this.camY += (targetCamY - this.camY) * (1 - Math.exp(-12 * dt));
 
@@ -7053,7 +7282,7 @@ export class GameEngine {
     if (this.enemies.length >= profile.maxConcurrentEnemies) return;
 
     const count = profile.packSize;
-    const dist = Math.max(this.canvas.width, this.canvas.height) * 0.55;
+    const dist = Math.max(this.viewW, this.viewH) * 0.55;
     const isPincer = count >= 6 && Math.random() < 0.65;
     const baseAngle1 = Math.random() * Math.PI * 2;
     const baseAngle2 = baseAngle1 + Math.PI + (Math.random() - 0.5) * 0.4;
@@ -7080,7 +7309,7 @@ export class GameEngine {
   private spawnSurroundWave(profile: ReturnType<typeof getWaveDifficultyProfile>) {
     if (this.enemies.length >= profile.maxConcurrentEnemies + 10) return;
     const count = Math.min(16, 8 + Math.floor(this.currentWave * 0.45));
-    const dist = Math.max(this.canvas.width, this.canvas.height) * 0.58;
+    const dist = Math.max(this.viewW, this.viewH) * 0.58;
     const ringType: EnemyArchetype = this.currentWave >= 5 && Math.random() < 0.35 ? 'leaper' : 'crawler';
     for (let i = 0; i < count; i++) {
       const angle = (i / count) * Math.PI * 2;
@@ -7160,7 +7389,7 @@ export class GameEngine {
 
   private spawnEliteEnemy(profile: ReturnType<typeof getWaveDifficultyProfile>) {
     const angle = Math.random() * Math.PI * 2;
-    const dist = Math.max(this.canvas.width, this.canvas.height) * 0.55;
+    const dist = Math.max(this.viewW, this.viewH) * 0.55;
     const x = this.player.x + Math.cos(angle) * dist;
     const y = this.player.y + Math.sin(angle) * dist;
     const pool = profile.archetypePool.filter((t) => t !== 'crawler');
@@ -7171,7 +7400,7 @@ export class GameEngine {
   private spawnWaveBoss(archetype: BossArchetype, angleOffset?: number) {
     const def = BOSS_DEFINITIONS[archetype];
     const angle = angleOffset !== undefined ? angleOffset : Math.random() * Math.PI * 2;
-    const dist = Math.max(this.canvas.width, this.canvas.height) * 0.54;
+    const dist = Math.max(this.viewW, this.viewH) * 0.54;
     const x = this.player.x + Math.cos(angle) * dist;
     const y = this.player.y + Math.sin(angle) * dist;
 
@@ -7429,24 +7658,7 @@ export class GameEngine {
         if (orb.isChest) {
           this.manaOrbs.splice(i, 1);
           const tier = orb.chestTier || 'common';
-          this.chestsOpened += 1;
-          if (tier === 'divine') this.divineChestsOpened += 1;
-          this.emitAchievementMetric({
-            total_chests: { add: 1 },
-            ...(tier === 'divine' ? { divine_chests_opened: { add: 1 } } : {}),
-          });
-
-          sound.playChestOpen(tier);
-          this.triggerCameraShake(8);
-          this.particleSystem.emitChestSparks(this.player.x, this.player.y);
-
-          const payload = rollChestPayload(tier, this.inventory, this.runTime);
-          this.pauseGame();
-          if (this.onOpenChestTrigger) {
-            this.onOpenChestTrigger(payload);
-          } else {
-            this.claimChestLoot(payload.items[0], payload.bonusShards, true);
-          }
+          this.handleChestCollection(tier);
           return;
         } else if (orb.isShard) {
           this.abyssalShards += orb.value;
@@ -7496,9 +7708,14 @@ export class GameEngine {
               4,
               this.activePassives
             );
-            this.pauseGame();
-            if (this.onLevelUpTrigger) {
+            if (options.length > 0 && this.onLevelUpTrigger) {
+              this.pauseGame();
               this.onLevelUpTrigger(this.player.level, options);
+            } else if (options.length === 0) {
+              this.abyssalShards += 20;
+              this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + Math.round(this.stats.maxHp * 0.2));
+              this.onHudNotice?.('Maestria total atingida: +20 Fragmentos e +20% HP!', true);
+              this.emitHudSnapshot();
             }
           }
         }
@@ -7535,9 +7752,10 @@ export class GameEngine {
 
   // --- RENDERING PIPELINE ---
   private render() {
-    const w = this.canvas.width;
-    const h = this.canvas.height;
+    const w = this.viewW;
+    const h = this.viewH;
     const ctx = this.ctx;
+    ctx.setTransform(this.canvasDpr, 0, 0, this.canvasDpr, 0, 0);
     ctx.imageSmoothingEnabled = false;
 
     let shakeX = 0;
@@ -7654,10 +7872,10 @@ export class GameEngine {
   }
 
   private renderHazardZones(ctx: CanvasRenderingContext2D) {
-    const halfW = this.canvas.width / 2 / this.cameraZoom + 260;
-    const halfH = this.canvas.height / 2 / this.cameraZoom + 260;
-    const centerX = this.camX + this.canvas.width / 2;
-    const centerY = this.camY + this.canvas.height / 2;
+    const halfW = this.viewW / 2 / this.cameraZoom + 260;
+    const halfH = this.viewH / 2 / this.cameraZoom + 260;
+    const centerX = this.camX + this.viewW / 2;
+    const centerY = this.camY + this.viewH / 2;
     const minX = centerX - halfW;
     const maxX = centerX + halfW;
     const minY = centerY - halfH;
@@ -7686,10 +7904,10 @@ export class GameEngine {
   }
 
   private renderZones(ctx: CanvasRenderingContext2D) {
-    const halfW = this.canvas.width / 2 / this.cameraZoom + 220;
-    const halfH = this.canvas.height / 2 / this.cameraZoom + 220;
-    const centerX = this.camX + this.canvas.width / 2;
-    const centerY = this.camY + this.canvas.height / 2;
+    const halfW = this.viewW / 2 / this.cameraZoom + 220;
+    const halfH = this.viewH / 2 / this.cameraZoom + 220;
+    const centerX = this.camX + this.viewW / 2;
+    const centerY = this.camY + this.viewH / 2;
     const minX = centerX - halfW;
     const maxX = centerX + halfW;
     const minY = centerY - halfH;
@@ -7751,10 +7969,10 @@ export class GameEngine {
   }
 
   private renderOrbs(ctx: CanvasRenderingContext2D) {
-    const halfW = this.canvas.width / 2 / this.cameraZoom + 80;
-    const halfH = this.canvas.height / 2 / this.cameraZoom + 80;
-    const centerX = this.camX + this.canvas.width / 2;
-    const centerY = this.camY + this.canvas.height / 2;
+    const halfW = this.viewW / 2 / this.cameraZoom + 80;
+    const halfH = this.viewH / 2 / this.cameraZoom + 80;
+    const centerX = this.camX + this.viewW / 2;
+    const centerY = this.camY + this.viewH / 2;
     const minX = centerX - halfW;
     const maxX = centerX + halfW;
     const minY = centerY - halfH;
@@ -7767,10 +7985,10 @@ export class GameEngine {
   }
 
   private renderEntitiesYSorted(ctx: CanvasRenderingContext2D) {
-    const halfW = this.canvas.width / 2 / this.cameraZoom + 120;
-    const halfH = this.canvas.height / 2 / this.cameraZoom + 120;
-    const centerX = this.camX + this.canvas.width / 2;
-    const centerY = this.camY + this.canvas.height / 2;
+    const halfW = this.viewW / 2 / this.cameraZoom + 120;
+    const halfH = this.viewH / 2 / this.cameraZoom + 120;
+    const centerX = this.camX + this.viewW / 2;
+    const centerY = this.camY + this.viewH / 2;
     const minX = centerX - halfW;
     const maxX = centerX + halfW;
     const minY = centerY - halfH;
@@ -8064,10 +8282,10 @@ export class GameEngine {
   }
 
   private renderEnemyProjectiles(ctx: CanvasRenderingContext2D) {
-    const halfW = this.canvas.width / 2 / this.cameraZoom + 80;
-    const halfH = this.canvas.height / 2 / this.cameraZoom + 80;
-    const centerX = this.camX + this.canvas.width / 2;
-    const centerY = this.camY + this.canvas.height / 2;
+    const halfW = this.viewW / 2 / this.cameraZoom + 80;
+    const halfH = this.viewH / 2 / this.cameraZoom + 80;
+    const centerX = this.camX + this.viewW / 2;
+    const centerY = this.camY + this.viewH / 2;
     const minX = centerX - halfW;
     const maxX = centerX + halfW;
     const minY = centerY - halfH;
@@ -8152,10 +8370,10 @@ export class GameEngine {
   }
 
   private renderProjectiles(ctx: CanvasRenderingContext2D) {
-    const halfW = this.canvas.width / 2 / this.cameraZoom + 90;
-    const halfH = this.canvas.height / 2 / this.cameraZoom + 90;
-    const centerX = this.camX + this.canvas.width / 2;
-    const centerY = this.camY + this.canvas.height / 2;
+    const halfW = this.viewW / 2 / this.cameraZoom + 90;
+    const halfH = this.viewH / 2 / this.cameraZoom + 90;
+    const centerX = this.camX + this.viewW / 2;
+    const centerY = this.camY + this.viewH / 2;
     const minX = centerX - halfW;
     const maxX = centerX + halfW;
     const minY = centerY - halfH;
@@ -8206,10 +8424,10 @@ export class GameEngine {
     if (!this.showDamageNumbers) return;
     ctx.textAlign = 'center';
 
-    const halfW = this.canvas.width / 2 / this.cameraZoom + 40;
-    const halfH = this.canvas.height / 2 / this.cameraZoom + 40;
-    const centerX = this.camX + this.canvas.width / 2;
-    const centerY = this.camY + this.canvas.height / 2;
+    const halfW = this.viewW / 2 / this.cameraZoom + 40;
+    const halfH = this.viewH / 2 / this.cameraZoom + 40;
+    const centerX = this.camX + this.viewW / 2;
+    const centerY = this.camY + this.viewH / 2;
     const minX = centerX - halfW;
     const maxX = centerX + halfW;
     const minY = centerY - halfH;
@@ -8239,7 +8457,7 @@ export class GameEngine {
     }
     const hpRatio = this.stats.hp / this.stats.maxHp;
     if (this.gameState === 'playing' && hpRatio < 0.35 && this.bloodVignetteCanvas) {
-      const pulse = 0.5 + Math.sin(this.runTime * 6) * 0.5;
+      const pulse = this.reducedMotion ? 0.42 : 0.5 + Math.sin(this.runTime * 6) * 0.5;
       ctx.save();
       ctx.globalAlpha = pulse;
       ctx.drawImage(this.bloodVignetteCanvas, 0, 0, w, h);
@@ -8279,12 +8497,13 @@ export class GameEngine {
   }
 
   public triggerCameraShake(intensity: number) {
-    if (!this.screenShakeEnabled) return;
+    if (!this.screenShakeEnabled || this.reducedMotion) return;
     this.cameraShake = Math.max(this.cameraShake, intensity);
   }
 
   private spawnScreenFlashBurst(color: string) {
-    for (let i = 0; i < 36; i++) {
+    const count = this.reducedMotion || this.graphicsQuality === 'low' ? 8 : 36;
+    for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const s = 100 + Math.random() * 280;
       this.particleSystem.emit(
@@ -8330,6 +8549,11 @@ export class GameEngine {
     }
     sound.stopAmbient();
     window.removeEventListener('resize', this.handleResize);
+    window.removeEventListener('orientationchange', this.handleResize);
+    document.removeEventListener('fullscreenchange', this.handleResize);
+    window.visualViewport?.removeEventListener('resize', this.handleResize);
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
     if (this.boundInputKeyDown) window.removeEventListener('keydown', this.boundInputKeyDown);
     if (this.boundInputKeyUp) window.removeEventListener('keyup', this.boundInputKeyUp);
     if (this.boundWindowBlur) window.removeEventListener('blur', this.boundWindowBlur);

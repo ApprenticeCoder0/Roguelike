@@ -29,12 +29,14 @@ export const SpiritContractsModal: React.FC<SpiritContractsModalProps> = ({
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
         e.stopPropagation();
+        e.stopImmediatePropagation();
         onClose();
       }
     };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
+    window.addEventListener('keydown', handleKey, true);
+    return () => window.removeEventListener('keydown', handleKey, true);
   }, [onClose]);
 
   const handleBuy = (id: string) => {
@@ -63,12 +65,23 @@ export const SpiritContractsModal: React.FC<SpiritContractsModalProps> = ({
       onClose={onClose}
       closeLabel="Fechar Contratos"
       maxWidthClass="max-w-3xl"
+      footer={
+        <button
+          onClick={() => {
+            triggerUiTick('select');
+            onClose();
+          }}
+          className="w-full py-2.5 sm:py-3 pixel-btn-stone font-pixel-ui text-xs font-bold text-[#e8dcc8] cursor-pointer"
+        >
+          Continuar Combate
+        </button>
+      }
     >
-      <div className="instrument-bar p-2.5 border-l-4 border-l-[#f97316] mb-3 font-pixel text-lg text-[#f3d078] shrink-0">
+      <div className="instrument-bar p-2.5 border-l-4 border-l-[#f97316] mb-2.5 font-pixel text-base sm:text-lg text-[#f3d078] shrink-0">
         {feedback}
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto pr-1 grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+      <div className="flex-1 min-h-0 overflow-y-auto touch-scroll-y pr-1 grid grid-cols-1 sm:grid-cols-2 gap-3">
         {ELEMENTALIST_CONTRACTS.map((spec) => {
           const owned = contractedIds.includes(spec.id);
           const meetsLevel = playerLevel >= spec.minLevel;
@@ -134,16 +147,6 @@ export const SpiritContractsModal: React.FC<SpiritContractsModalProps> = ({
           );
         })}
       </div>
-
-      <button
-        onClick={() => {
-          triggerUiTick('select');
-          onClose();
-        }}
-        className="w-full py-3 pixel-btn-stone font-pixel-ui text-xs font-bold text-[#e8dcc8] cursor-pointer shrink-0"
-      >
-        Continuar Combate
-      </button>
     </GrimoireFolio>
   );
 };

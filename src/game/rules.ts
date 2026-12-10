@@ -617,6 +617,10 @@ export function generateUpgradeOptions(
     options.push(boon);
   }
 
+  if (options.length === 0 && boons.length > 0) {
+    options.push(boons[0]);
+  }
+
   return options;
 }
 

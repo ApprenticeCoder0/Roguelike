@@ -956,6 +956,13 @@ export class DungeonSimulation {
         p.tributeCount += 1;
         this.pushFloatText(p.x, p.y - 34, '+1 Tributo da Ascensão!', '#f3d078');
       }
+      if (options.length === 0) {
+        const bonusShards = rarity === 'epic' ? 50 : rarity === 'rare' ? 32 : 20;
+        p.goldShards += bonusShards;
+        this.applyHeal(p, Math.max(15, Math.round(p.stats.maxHp * 0.25)));
+        this.pushFloatText(p.x, p.y - 26, `+${bonusShards} FRAG. · +HP`, '#f3d078');
+        return true;
+      }
       p.pendingChestModal = {
         chestId: nearest.id,
         chestLabelPt: nearest.labelPt,
@@ -1563,8 +1570,15 @@ export class DungeonSimulation {
         p.level += 1;
         p.nextXp = Math.round(p.nextXp * 1.32 + 18);
         refreshPlayerStats(p);
-        p.pendingLevelUps.push(generateDungeonLevelUpChoices(p));
-        this.pushFloatText(p.x, p.y - 26, `NÍVEL ${p.level}!`, '#f3d078');
+        const choices = generateDungeonLevelUpChoices(p);
+        if (choices.length > 0) {
+          p.pendingLevelUps.push(choices);
+          this.pushFloatText(p.x, p.y - 26, `NÍVEL ${p.level}!`, '#f3d078');
+        } else {
+          p.goldShards += 20;
+          this.applyHeal(p, Math.max(15, Math.round(p.stats.maxHp * 0.2)));
+          this.pushFloatText(p.x, p.y - 26, `NÍVEL ${p.level}: +20 FRAG. · +HP`, '#f3d078');
+        }
       }
     }
 

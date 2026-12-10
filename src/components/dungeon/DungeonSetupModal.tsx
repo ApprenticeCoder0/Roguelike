@@ -91,12 +91,14 @@ export const DungeonSetupModal: React.FC<DungeonSetupModalProps> = ({
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
         e.stopPropagation();
+        e.stopImmediatePropagation();
         onClose();
       }
     };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
+    window.addEventListener('keydown', handleKey, true);
+    return () => window.removeEventListener('keydown', handleKey, true);
   }, [onClose]);
 
   const activeArch = DUNGEON_ARCHETYPES[archetypeId];
@@ -132,8 +134,45 @@ export const DungeonSetupModal: React.FC<DungeonSetupModalProps> = ({
           </div>
         </div>
       }
+      footer={
+        <div className="flex flex-wrap justify-end gap-2 sm:gap-3">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 sm:py-2.5 pixel-btn-stone font-pixel-title text-[9px] cursor-pointer"
+          >
+            VOLTAR
+          </button>
+          <button
+            type="button"
+            data-testid="start-solo-dungeon"
+            disabled={!canStartSolo}
+            onClick={() => {
+              if (!canStartSolo) return;
+              triggerUiTick('select');
+              onStartSolo({
+                playerName: playerName.trim() || activeArch.namePt,
+                subjectId,
+                archetypeId,
+                regionId,
+                difficulty,
+              });
+            }}
+            className="px-4 sm:px-6 py-2 sm:py-2.5 pixel-btn-crimson font-pixel-title text-[9px] sm:text-[10px] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2"
+          >
+            {!canStartSolo && <Lock className="w-3.5 h-3.5 shrink-0" />}
+            <span>
+              {!isChosenRaceUnlocked
+                ? 'RAÇA BLOQUEADA'
+                : !isChosenClassUnlocked
+                ? 'CLASSE BLOQUEADA'
+                : 'INICIAR EXPEDIÇÃO SOLO'}
+            </span>
+          </button>
+        </div>
+      }
     >
-      <div className="flex-1 min-h-0 overflow-y-auto touch-pan-y overscroll-contain pr-1 space-y-3">
+      <div className="flex-1 min-h-0 overflow-y-auto touch-scroll-y pr-1 space-y-3">
         {/* Player Name & Vessel Selection */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div className="grimoire-recess p-3">
@@ -379,43 +418,6 @@ export const DungeonSetupModal: React.FC<DungeonSetupModalProps> = ({
             </div>
           </div>
         </div>
-      </div>
-
-      {/* Pinned Action Bar */}
-      <div className="pt-2.5 sm:pt-3 mt-2.5 sm:mt-3 border-t-2 border-[#33271e] flex flex-wrap justify-end gap-2 sm:gap-3 shrink-0">
-        <button
-          type="button"
-          onClick={onClose}
-          className="px-4 py-2.5 pixel-btn-stone font-pixel-title text-[9px] cursor-pointer"
-        >
-          VOLTAR
-        </button>
-        <button
-          type="button"
-          data-testid="start-solo-dungeon"
-          disabled={!canStartSolo}
-          onClick={() => {
-            if (!canStartSolo) return;
-            triggerUiTick('select');
-            onStartSolo({
-              playerName: playerName.trim() || activeArch.namePt,
-              subjectId,
-              archetypeId,
-              regionId,
-              difficulty,
-            });
-          }}
-          className="px-4 sm:px-6 py-2.5 pixel-btn-crimson font-pixel-title text-[9px] sm:text-[10px] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2"
-        >
-          {!canStartSolo && <Lock className="w-3.5 h-3.5 shrink-0" />}
-          <span>
-            {!isChosenRaceUnlocked
-              ? 'RAÇA BLOQUEADA'
-              : !isChosenClassUnlocked
-              ? 'CLASSE BLOQUEADA'
-              : 'INICIAR EXPEDIÇÃO SOLO'}
-          </span>
-        </button>
       </div>
     </GrimoireFolio>
   );

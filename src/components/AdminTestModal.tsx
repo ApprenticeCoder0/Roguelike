@@ -53,12 +53,14 @@ export const AdminTestModal: React.FC<AdminTestModalProps> = ({
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
         e.stopPropagation();
+        e.stopImmediatePropagation();
         onClose(true);
       }
     };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
+    window.addEventListener('keydown', handleKey, true);
+    return () => window.removeEventListener('keydown', handleKey, true);
   }, [onClose]);
 
   const diag = engine.adminGetDiagnostics();
@@ -93,6 +95,23 @@ export const AdminTestModal: React.FC<AdminTestModalProps> = ({
       closeLabel="Fechar Console Admin"
       maxWidthClass="max-w-5xl"
       zIndexClass="z-[65]"
+      footer={
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 font-pixel text-base text-[#9e8f7a]">
+            <PixelCrownIcon className="w-4 h-4" />
+            <span>Atalho rápido durante o jogo: [F9]</span>
+          </div>
+          <button
+            onClick={() => {
+              triggerUiTick('select');
+              onClose(true);
+            }}
+            className="px-5 py-2 seal-btn-crimson font-pixel-ui text-xs font-bold text-[#fff5e4] cursor-pointer ml-auto"
+          >
+            Voltar ao Jogo
+          </button>
+        </div>
+      }
     >
       {/* Live Diagnostics Strip */}
       <div className="instrument-bar grid grid-cols-2 sm:grid-cols-5 divide-x divide-[#241b15] mb-3 shrink-0">
@@ -139,7 +158,7 @@ export const AdminTestModal: React.FC<AdminTestModalProps> = ({
       />
 
       {/* Scrollable Content */}
-      <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-4">
+      <div className="flex-1 min-h-0 overflow-y-auto touch-scroll-y pr-1 space-y-4">
         {activeTab === 'hero' && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
             <button
@@ -684,23 +703,6 @@ export const AdminTestModal: React.FC<AdminTestModalProps> = ({
             </div>
           </div>
         )}
-      </div>
-
-      {/* Footer */}
-      <div className="mt-4 pt-3 border-t-2 border-[#33271e] flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 font-pixel text-base text-[#9e8f7a]">
-          <PixelCrownIcon className="w-4 h-4" />
-          <span>Atalho rápido durante o jogo: [F9]</span>
-        </div>
-        <button
-          onClick={() => {
-            triggerUiTick('select');
-            onClose(true);
-          }}
-          className="px-5 py-2 seal-btn-crimson font-pixel-ui text-xs font-bold text-[#fff5e4] cursor-pointer"
-        >
-          Voltar ao Jogo
-        </button>
       </div>
     </GrimoireFolio>
   );

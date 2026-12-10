@@ -766,6 +766,54 @@ export const ALL_LOOT_ITEMS: Record<string, LootItemDefinition> = Object.fromEnt
   [...SUPPORT_ITEMS, ...RELIC_ITEMS, ...DIVINE_ARTIFACTS].map((item) => [item.id, item])
 );
 
+export const RARITY_CASCADE_ORDER: readonly ItemRarity[] = [
+  'divine',
+  'legendary',
+  'epic',
+  'rare',
+  'common',
+] as const;
+
+export const RARITY_LABELS_PT: Record<ItemRarity, string> = {
+  common: 'Comum',
+  rare: 'Raro',
+  epic: 'Épico',
+  legendary: 'Lendário',
+  divine: 'Divino',
+};
+
+export function getItemRarityLabelPt(rarity: ItemRarity): string {
+  return RARITY_LABELS_PT[rarity] || rarity;
+}
+
+export const CHEST_COMPENSATORY_REWARD_CONFIG: Record<
+  ChestTier,
+  { bonusShards: number; healRatio: number; shieldBonus: number }
+> = {
+  common: { bonusShards: 28, healRatio: 0.15, shieldBonus: 12 },
+  rare: { bonusShards: 48, healRatio: 0.25, shieldBonus: 22 },
+  epic: { bonusShards: 78, healRatio: 0.35, shieldBonus: 35 },
+  divine: { bonusShards: 125, healRatio: 0.50, shieldBonus: 60 },
+};
+
+export function computeCompensatoryChestReward(
+  chestTier: ChestTier,
+  maxHp: number,
+  maxShield: number = 0,
+  payloadBonusShards?: number
+): { shards: number; healAmount: number; shieldAmount: number } {
+  const compCfg = CHEST_COMPENSATORY_REWARD_CONFIG[chestTier];
+  const shards = Math.max(compCfg.bonusShards, Math.round(payloadBonusShards ?? compCfg.bonusShards));
+  const safeMaxHp = Math.max(1, Math.round(maxHp || 100));
+  const healAmount = Math.max(1, Math.round(safeMaxHp * compCfg.healRatio));
+  const shieldAmount = maxShield > 0 ? Math.max(0, compCfg.shieldBonus) : 0;
+  return { shards, healAmount, shieldAmount };
+}
+
+export function getLootDefinition(itemId: string): LootItemDefinition | undefined {
+  return ALL_LOOT_ITEMS[itemId];
+}
+
 export function getItemMaxStacks(itemId: string): number {
   return ALL_LOOT_ITEMS[itemId]?.maxStacks ?? 1;
 }
@@ -779,7 +827,56 @@ export function getItemStackCount(inventory: InventoryItem[], itemId: string): n
 }
 
 export function canAcquireItem(inventory: InventoryItem[], itemId: string): boolean {
-  return getItemStackCount(inventory, itemId) < getItemMaxStacks(itemId);
+  const def = ALL_LOOT_ITEMS[itemId];
+  if (!def) return false;
+  return getItemStackCount(inventory, itemId) < def.maxStacks;
+}
+
+export function isItemEligibleForChest(
+  ownedItems: InventoryItem[],
+  itemId: string,
+  excludeIds?: ReadonlySet<string>
+): boolean {
+  if (excludeIds?.has(itemId)) return false;
+  return canAcquireItem(ownedItems, itemId);
+}
+
+export function getEligibleLootPoolByRarity(
+  rarity: ItemRarity,
+  ownedItems: InventoryItem[],
+  options?: {
+    includeDivine?: boolean;
+    includeRelics?: boolean;
+    includeSupport?: boolean;
+    excludeIds?: ReadonlySet<string>;
+  }
+): LootItemDefinition[] {
+  const includeDivine = options?.includeDivine ?? false;
+  const includeRelics = options?.includeRelics ?? true;
+  const includeSupport = options?.includeSupport ?? true;
+  const excludeIds = options?.excludeIds;
+
+  if (rarity === 'divine') {
+    if (!includeDivine) return [];
+    return DIVINE_ARTIFACTS.filter((def) => isItemEligibleForChest(ownedItems, def.id, excludeIds));
+  }
+
+  const combined: LootItemDefinition[] = [];
+  if (includeRelics) {
+    for (const def of RELIC_ITEMS) {
+      if (def.rarity === rarity && isItemEligibleForChest(ownedItems, def.id, excludeIds)) {
+        combined.push(def);
+      }
+    }
+  }
+  if (includeSupport) {
+    for (const def of SUPPORT_ITEMS) {
+      if (def.rarity === rarity && isItemEligibleForChest(ownedItems, def.id, excludeIds)) {
+        combined.push(def);
+      }
+    }
+  }
+  return combined;
 }
 
 /**
@@ -806,6 +903,11 @@ export function enforceInventoryStackCaps(inventory: InventoryItem[]): Inventory
 }
 
 let nextInventoryUid = 1;
+let nextChestOpeningSeq = 1;
+
+export function createChestOpeningId(chestTier: ChestTier): string {
+  return `opening_${chestTier}_${nextChestOpeningSeq++}`;
+}
 
 export function createInventoryItem(
   def: LootItemDefinition,
@@ -833,12 +935,21 @@ export function createInventoryItem(
   };
 }
 
+function pickFromPoolPreferUnowned(
+  pool: LootItemDefinition[],
+  ownedAnyIds: ReadonlySet<string>,
+  rng: () => number
+): LootItemDefinition | undefined {
+  if (pool.length === 0) return undefined;
+  const unowned = pool.filter((item) => !ownedAnyIds.has(item.id));
+  const activePool = unowned.length > 0 ? unowned : pool;
+  return activePool[Math.floor(rng() * activePool.length)];
+}
+
 /**
- * Generates chest loot strictly respecting chest-tier exclusivity AND per-item stack caps:
- * - Excludes items already at their per-item maxStacks cap.
- * - Guarantees ZERO duplicate item IDs inside the same chest.
- * - Divine Artifacts NEVER drop from Common, Rare, or Epic chests.
- * - If all eligible items in the pool are already at their stack cap, awards extra Abyssal Shards cleanly.
+ * Generates chest loot strictly respecting chest-tier exclusivity, per-item stack caps,
+ * deterministic rarity cascade fallback (Divine -> Legendary -> Epic -> Rare -> Common),
+ * and clean empty-pool compensatory metadata (never infinite recursion, never duplicate IDs).
  */
 export function rollChestPayload(
   chestTier: ChestTier,
@@ -848,54 +959,71 @@ export function rollChestPayload(
   sourceLabel?: string
 ): ChestOpenPayload {
   const cfg = CHEST_DROP_CONFIG[chestTier];
-  const bonusShards =
+  const openingId = createChestOpeningId(chestTier);
+  const baseBonusShards =
     cfg.bonusShardsMin +
     Math.floor(rng() * (cfg.bonusShardsMax - cfg.bonusShardsMin + 1));
 
   const ownedAnyIds = new Set(ownedItems.map((it) => it.id));
+  const usedIds = new Set<string>();
 
   if (chestTier === 'divine') {
-    const eligibleDivine = DIVINE_ARTIFACTS.filter((d) => canAcquireItem(ownedItems, d.id));
     const picked: LootItemDefinition[] = [];
-    const usedIds = new Set<string>();
-    const shuffled = [...eligibleDivine].sort(() => rng() - 0.5);
-    for (const def of shuffled) {
-      if (picked.length >= cfg.divineChoiceCount) break;
-      if (!usedIds.has(def.id)) {
-        usedIds.add(def.id);
-        picked.push(def);
+    let matchedRarity: ItemRarity | undefined;
+
+    for (const rarity of RARITY_CASCADE_ORDER) {
+      const pool = getEligibleLootPoolByRarity(rarity, ownedItems, {
+        includeDivine: rarity === 'divine',
+        includeRelics: true,
+        includeSupport: true,
+        excludeIds: usedIds,
+      });
+      if (pool.length === 0) continue;
+
+      matchedRarity = rarity;
+      const unownedFirst = [
+        ...pool.filter((p) => !ownedAnyIds.has(p.id)).sort(() => rng() - 0.5),
+        ...pool.filter((p) => ownedAnyIds.has(p.id)).sort(() => rng() - 0.5),
+      ];
+      for (const def of unownedFirst) {
+        if (picked.length >= cfg.divineChoiceCount) break;
+        if (!usedIds.has(def.id)) {
+          usedIds.add(def.id);
+          picked.push(def);
+        }
       }
+      break;
     }
+
+    const isCompensatoryFallback = picked.length === 0;
+    const compCfg = CHEST_COMPENSATORY_REWARD_CONFIG.divine;
     return {
+      openingId,
       chestTier,
-      items: picked.map((def) => createInventoryItem(def, 'divine', runTime)),
-      bonusShards: picked.length === 0 ? bonusShards + 55 : bonusShards,
+      effectiveRarity: matchedRarity,
+      cascadedFromTier: matchedRarity && matchedRarity !== 'divine' ? 'divine' : undefined,
+      items: picked.map((def) => createInventoryItem(def, chestTier, runTime)),
+      bonusShards: isCompensatoryFallback
+        ? Math.max(compCfg.bonusShards, baseBonusShards + 55)
+        : baseBonusShards,
+      isCompensatoryFallback,
       requiresChoice: picked.length > 1,
       sourceLabel,
     };
   }
 
   const desiredCount = Math.max(2, Math.min(3, cfg.choiceCount));
-  const usedIds = new Set<string>();
   const pickedDefs: LootItemDefinition[] = [];
-
-  const isEligible = (def: LootItemDefinition): boolean => {
-    if (usedIds.has(def.id)) return false;
-    if (!canAcquireItem(ownedItems, def.id)) return false;
-    return true;
-  };
 
   for (let slot = 0; slot < desiredCount; slot++) {
     const roll = rng();
     let chosen: LootItemDefinition | undefined;
 
     if (roll < cfg.relicChance) {
-      const eligibleRelics = RELIC_ITEMS.filter(isEligible);
-      const unownedRelics = eligibleRelics.filter((r) => !ownedAnyIds.has(r.id));
-      const relicPool = unownedRelics.length > 0 ? unownedRelics : eligibleRelics;
-      if (relicPool.length > 0) {
-        chosen = relicPool[Math.floor(rng() * relicPool.length)];
-      }
+      const eligibleRelics = RELIC_ITEMS.filter((r) =>
+        isItemEligibleForChest(ownedItems, r.id, usedIds)
+      );
+      chosen = pickFromPoolPreferUnowned(eligibleRelics, ownedAnyIds, rng);
     }
 
     if (!chosen) {
@@ -907,29 +1035,53 @@ export function rollChestPayload(
         targetRarity = 'rare';
       }
 
-      const eligibleSupport = SUPPORT_ITEMS.filter(isEligible);
-      const rarityMatchedUnowned = eligibleSupport.filter(
-        (it) => it.rarity === targetRarity && !ownedAnyIds.has(it.id)
+      // 1. Primary roll on Support items matching targetRarity -> cascade downward ('epic' -> 'rare' -> 'common')
+      const downwardFromTarget = RARITY_CASCADE_ORDER.slice(
+        Math.max(1, RARITY_CASCADE_ORDER.indexOf(targetRarity))
       );
-      const rarityMatched = eligibleSupport.filter((it) => it.rarity === targetRarity);
-      const anyUnowned = eligibleSupport.filter((it) => !ownedAnyIds.has(it.id));
+      for (const r of downwardFromTarget) {
+        if (r === 'divine') continue;
+        const supportPool = getEligibleLootPoolByRarity(r, ownedItems, {
+          includeDivine: false,
+          includeRelics: false,
+          includeSupport: true,
+          excludeIds: usedIds,
+        });
+        if (supportPool.length > 0) {
+          chosen = pickFromPoolPreferUnowned(supportPool, ownedAnyIds, rng);
+          break;
+        }
+      }
 
-      const pool =
-        rarityMatchedUnowned.length > 0
-          ? rarityMatchedUnowned
-          : rarityMatched.length > 0
-          ? rarityMatched
-          : anyUnowned.length > 0
-          ? anyUnowned
-          : eligibleSupport;
+      // 2. If lower support tiers were exhausted, check other non-divine support tiers ('epic' -> 'rare' -> 'common')
+      if (!chosen) {
+        for (const r of ['epic', 'rare', 'common'] as const) {
+          const supportPool = getEligibleLootPoolByRarity(r, ownedItems, {
+            includeDivine: false,
+            includeRelics: false,
+            includeSupport: true,
+            excludeIds: usedIds,
+          });
+          if (supportPool.length > 0) {
+            chosen = pickFromPoolPreferUnowned(supportPool, ownedAnyIds, rng);
+            break;
+          }
+        }
+      }
 
-      if (pool.length > 0) {
-        chosen = pool[Math.floor(rng() * pool.length)];
-      } else {
-        // Fallback to any eligible relic if all support items hit stack limits
-        const fallbackRelics = RELIC_ITEMS.filter(isEligible);
-        if (fallbackRelics.length > 0) {
-          chosen = fallbackRelics[Math.floor(rng() * fallbackRelics.length)];
+      // 3. Final non-divine fallback: cascade non-divine relics ('legendary' -> 'epic' -> 'rare' -> 'common')
+      if (!chosen) {
+        for (const r of ['legendary', 'epic', 'rare', 'common'] as const) {
+          const relicPool = getEligibleLootPoolByRarity(r, ownedItems, {
+            includeDivine: false,
+            includeRelics: true,
+            includeSupport: false,
+            excludeIds: usedIds,
+          });
+          if (relicPool.length > 0) {
+            chosen = pickFromPoolPreferUnowned(relicPool, ownedAnyIds, rng);
+            break;
+          }
         }
       }
     }
@@ -940,10 +1092,35 @@ export function rollChestPayload(
     }
   }
 
+  const isCompensatoryFallback = pickedDefs.length === 0;
+  const compCfg = CHEST_COMPENSATORY_REWARD_CONFIG[chestTier];
+  const rarityPriority: Record<ItemRarity, number> = {
+    divine: 5,
+    legendary: 4,
+    epic: 3,
+    rare: 2,
+    common: 1,
+  };
+  let effectiveRarity: ItemRarity | undefined;
+  for (const def of pickedDefs) {
+    if (!effectiveRarity || rarityPriority[def.rarity] > rarityPriority[effectiveRarity]) {
+      effectiveRarity = def.rarity;
+    }
+  }
+
   return {
+    openingId,
     chestTier,
+    effectiveRarity,
+    cascadedFromTier:
+      chestTier === 'epic' && effectiveRarity && rarityPriority[effectiveRarity] < rarityPriority.epic
+        ? 'epic'
+        : undefined,
     items: pickedDefs.map((def) => createInventoryItem(def, chestTier, runTime)),
-    bonusShards: pickedDefs.length === 0 ? bonusShards + 35 : bonusShards,
+    bonusShards: isCompensatoryFallback
+      ? Math.max(compCfg.bonusShards, baseBonusShards + 35)
+      : baseBonusShards,
+    isCompensatoryFallback,
     requiresChoice: pickedDefs.length > 1,
     sourceLabel,
   };

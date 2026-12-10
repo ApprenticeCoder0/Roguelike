@@ -3,6 +3,8 @@ import { renderDungeonSnapshot } from './renderer';
 import { DUNGEON_ARCHETYPES } from './archetypes';
 import { sound } from '../audio';
 import { GamepadManager, type GamepadSnapshot } from '../gamepad';
+import { computeResponsiveCanvasMetrics } from '../responsiveLayout';
+import type { GraphicsQuality } from '../uxSettings';
 import type {
   ClassEvolutionId,
   CoopLobbyRoomState,
@@ -160,6 +162,12 @@ export class DungeonCanvasController {
   private mouseDown = false;
   private padManager = new GamepadManager();
   private lastGamepadAimAngle = 0;
+  private viewW = 1280;
+  private viewH = 720;
+  private canvasDpr = 1;
+  private graphicsQuality: GraphicsQuality = 'high';
+  private resizeObserver: ResizeObserver | null = null;
+  private touchMove = { active: false, vx: 0, vy: 0 };
   public onTogglePause?: () => void;
   private onSnapshotUpdate: (snapshot: DungeonRunSnapshot, localPlayerId: string) => void;
 
@@ -228,13 +236,45 @@ export class DungeonCanvasController {
     this.boundBlur = () => {
       this.keysDown.clear();
       this.mouseDown = false;
+      this.touchMove.active = false;
+      this.touchMove.vx = 0;
+      this.touchMove.vy = 0;
     };
 
     this.boundResize = () => {
-      this.canvas.width = window.innerWidth;
-      this.canvas.height = window.innerHeight;
+      const parent = this.canvas.parentElement;
+      const rect = parent ? parent.getBoundingClientRect() : null;
+      const rawW =
+        (rect && rect.width > 16 ? rect.width : 0) ||
+        window.visualViewport?.width ||
+        window.innerWidth ||
+        1280;
+      const rawH =
+        (rect && rect.height > 16 ? rect.height : 0) ||
+        window.visualViewport?.height ||
+        window.innerHeight ||
+        720;
+      const metrics = computeResponsiveCanvasMetrics(
+        rawW,
+        rawH,
+        typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
+        this.graphicsQuality
+      );
+      this.viewW = metrics.cssWidth;
+      this.viewH = metrics.cssHeight;
+      this.canvasDpr = metrics.dpr;
+      if (
+        this.canvas.width !== metrics.backingWidth ||
+        this.canvas.height !== metrics.backingHeight
+      ) {
+        this.canvas.width = metrics.backingWidth;
+        this.canvas.height = metrics.backingHeight;
+      }
+      this.ctx.setTransform(this.canvasDpr, 0, 0, this.canvasDpr, 0, 0);
+      this.ctx.imageSmoothingEnabled = false;
     };
 
+    this.boundResize();
     window.addEventListener('keydown', this.boundKeyDown);
     window.addEventListener('keyup', this.boundKeyUp);
     window.addEventListener('blur', this.boundBlur);
@@ -242,6 +282,29 @@ export class DungeonCanvasController {
     this.canvas.addEventListener('pointerdown', this.boundPointerDown);
     window.addEventListener('pointerup', this.boundPointerUp);
     window.addEventListener('resize', this.boundResize);
+    window.addEventListener('orientationchange', this.boundResize);
+    document.addEventListener('fullscreenchange', this.boundResize);
+    window.visualViewport?.addEventListener('resize', this.boundResize);
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => this.boundResize());
+      this.resizeObserver.observe(this.canvas.parentElement || this.canvas);
+    }
+  }
+
+  public setGraphicsQuality(quality: GraphicsQuality): void {
+    if (this.graphicsQuality === quality) return;
+    this.graphicsQuality = quality;
+    this.boundResize();
+  }
+
+  public setGamepadTuning(deadzone: number, stickSensitivity: number): void {
+    this.padManager.setTuning(deadzone, stickSensitivity);
+  }
+
+  public setExternalTouchMove(active: boolean, vx: number, vy: number): void {
+    this.touchMove.active = active;
+    this.touchMove.vx = Number.isFinite(vx) ? vx : 0;
+    this.touchMove.vy = Number.isFinite(vy) ? vy : 0;
   }
 
   public startSolo(params: {
@@ -313,14 +376,23 @@ export class DungeonCanvasController {
     if (this.keysDown.has('KeyW') || this.keysDown.has('ArrowUp')) my -= 1;
     if (this.keysDown.has('KeyS') || this.keysDown.has('ArrowDown')) my += 1;
 
+    if (this.touchMove.active) {
+      mx = this.touchMove.vx;
+      my = this.touchMove.vy;
+    }
+
     if (pad?.connected && pad.isMoving) {
       mx = pad.moveX;
       my = pad.moveY;
     }
 
-    const w = this.canvas.width || 1280;
-    const h = this.canvas.height || 720;
+    const w = this.viewW || 1280;
+    const h = this.viewH || 720;
     let aimAngle = Math.atan2(this.mouseY - h / 2, this.mouseX - w / 2);
+    if (this.touchMove.active && (mx !== 0 || my !== 0)) {
+      aimAngle = Math.atan2(my, mx);
+      this.lastGamepadAimAngle = aimAngle;
+    }
     if (pad?.connected) {
       if (Math.hypot(pad.rx, pad.ry) > 0.2) {
         aimAngle = Math.atan2(pad.ry, pad.rx);
@@ -407,10 +479,11 @@ export class DungeonCanvasController {
           sound.playGameOver();
         }
       }
+      this.ctx.setTransform(this.canvasDpr, 0, 0, this.canvasDpr, 0, 0);
       renderDungeonSnapshot(
         this.ctx,
-        this.canvas.width,
-        this.canvas.height,
+        this.viewW,
+        this.viewH,
         activeSnap,
         this.localPlayerId
       );
@@ -508,8 +581,13 @@ export class DungeonCanvasController {
     this.canvas.removeEventListener('pointerdown', this.boundPointerDown);
     window.removeEventListener('pointerup', this.boundPointerUp);
     window.removeEventListener('resize', this.boundResize);
+    window.removeEventListener('orientationchange', this.boundResize);
+    document.removeEventListener('fullscreenchange', this.boundResize);
+    window.visualViewport?.removeEventListener('resize', this.boundResize);
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
     this.keysDown.clear();
     this.mouseDown = false;
-    sound.stopAmbient();
+    sound.stopNatureOnly();
   }
 }

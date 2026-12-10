@@ -54,11 +54,13 @@ export const BossDialogueBanner: React.FC<BossDialogueBannerProps> = ({ lines, o
       if (e.code === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
+        e.stopImmediatePropagation();
         sound.playUiTick('cancel');
         onComplete();
       } else if (e.code === 'Space' || e.code === 'Enter') {
         e.preventDefault();
         e.stopPropagation();
+        e.stopImmediatePropagation();
         handleAdvance();
       }
     };
@@ -68,7 +70,7 @@ export const BossDialogueBanner: React.FC<BossDialogueBannerProps> = ({ lines, o
 
   return (
     <div
-      className="fixed inset-x-0 bottom-0 z-[85] pb-4 sm:pb-6 pt-3 px-3 sm:px-6 bg-gradient-to-t from-[#050307] via-[#09050b]/95 to-transparent pointer-events-auto"
+      className="fixed inset-x-0 bottom-0 z-[85] safe-hud-bottom sm:pb-6 pt-3 px-3 sm:px-6 bg-gradient-to-t from-[#050307] via-[#09050b]/95 to-transparent pointer-events-auto"
       role="dialog"
       aria-modal="true"
       aria-label="Diálogo de Chefe"

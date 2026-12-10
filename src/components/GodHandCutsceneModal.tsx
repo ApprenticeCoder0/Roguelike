@@ -150,10 +150,12 @@ export const GodHandCutsceneModal: React.FC<GodHandCutsceneModalProps> = ({ onCo
       if (e.code === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
+        e.stopImmediatePropagation();
         triggerSkip();
       } else if (e.code === 'Space' || e.code === 'Enter') {
         e.preventDefault();
         e.stopPropagation();
+        e.stopImmediatePropagation();
         handleAdvance();
       }
     };
@@ -689,7 +691,7 @@ export const GodHandCutsceneModal: React.FC<GodHandCutsceneModalProps> = ({ onCo
       />
 
       {/* Top Cinematic Letterbox Bar + Skip Control */}
-      <div className="relative z-20 h-11 sm:h-13 bg-[#050307] border-b border-[#3a2a24] flex items-center justify-between px-4 sm:px-6 shrink-0">
+      <div className="relative z-20 min-h-11 sm:min-h-13 safe-hud-top bg-[#050307] border-b border-[#3a2a24] flex items-center justify-between px-4 sm:px-6 shrink-0">
         <div className="font-pixel-title text-[10px] sm:text-xs text-[#f3d078] tracking-wider uppercase truncate">
           ATO I · PORTA DA VERDADE
         </div>
@@ -704,7 +706,7 @@ export const GodHandCutsceneModal: React.FC<GodHandCutsceneModalProps> = ({ onCo
 
       {/* Bottom Cinematic Letterbox + Dialogue Box (during dialogue phase) */}
       {phase !== 'epilogue' && (
-        <div className="relative z-20 pb-3 sm:pb-5 pt-2 px-3 sm:px-6 bg-[#050307]/95 border-t border-[#4d3b2d] shrink-0">
+        <div className="relative z-20 safe-hud-bottom sm:pb-5 pt-2 px-3 sm:px-6 bg-[#050307]/95 border-t border-[#4d3b2d] shrink-0">
           <div className="max-w-3xl mx-auto">
             <button
               type="button"

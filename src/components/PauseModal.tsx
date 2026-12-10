@@ -2,10 +2,10 @@ import React from 'react';
 import { PlayerStats, ActiveSpell, InventoryItem } from '../game/types';
 import { BASE_SPELLS } from '../game/spells';
 import { getItemMaxStacks, getItemStackCount } from '../game/loot';
+import { MusicNowPlaying } from './MusicNowPlaying';
 import {
   GrimoireFolio,
   GrimoireTabNav,
-  OrnamentalDivider,
   PixelChestIcon,
   PixelGearIcon,
   PixelGrimoireIcon,
@@ -61,33 +61,131 @@ export const PauseModal: React.FC<PauseModalProps> = ({
     <GrimoireFolio
       title="Jogo Pausado"
       subtitle={
-        <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-base sm:text-lg">
-          <span>Onda <strong className="text-[#f3d078]">{wave}</strong></span>
-          <span>Lv <strong className="text-[#e8dcc8]">{level}</strong></span>
-          <span>Tempo <strong className="text-[#e8dcc8] tabular-nums">{formatTime(runTime)}</strong></span>
-          <span>Abates <strong className="text-[#c43c35] tabular-nums">{kills}</strong></span>
-          <span>Frag <strong className="text-[#c084fc] tabular-nums">{abyssalShards}</strong></span>
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm sm:text-base">
+          <span>
+            Onda <strong className="text-[#f3d078]">{wave}</strong>
+          </span>
+          <span>
+            Lv <strong className="text-[#e8dcc8]">{level}</strong>
+          </span>
+          <span>
+            Tempo <strong className="text-[#e8dcc8] tabular-nums">{formatTime(runTime)}</strong>
+          </span>
+          <span>
+            Abates <strong className="text-[#c43c35] tabular-nums">{kills}</strong>
+          </span>
+          <span>
+            Frag <strong className="text-[#c084fc] tabular-nums">{abyssalShards}</strong>
+          </span>
         </span>
       }
       icon={<PixelGearIcon className="w-6 h-6" />}
       onClose={onResume}
       closeLabel="Retomar Jogo"
-      maxWidthClass="max-w-xl"
+      maxWidthClass="max-w-2xl"
+      footer={
+        <div className="flex flex-col gap-2">
+          <SealPrimaryButton onClick={onResume} className="!py-2.5">
+            CONTINUAR NO ABISMO
+          </SealPrimaryButton>
+
+          <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                triggerUiTick('select');
+                onOpenMarket();
+              }}
+              className="min-h-[40px] py-1.5 px-2 pixel-btn-stone border-[#7c4d99] font-pixel-ui text-[10px] sm:text-xs font-bold text-[#e9d5ff] cursor-pointer flex items-center justify-center gap-1"
+            >
+              <PixelShardIcon className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Mercado</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                triggerUiTick('select');
+                onOpenEncyclopedia();
+              }}
+              className="min-h-[40px] py-1.5 px-2 pixel-btn-stone font-pixel-ui text-[10px] sm:text-xs font-bold text-[#e8dcc8] cursor-pointer flex items-center justify-center gap-1"
+            >
+              <PixelGrimoireIcon className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Grimório</span>
+            </button>
+
+            {onOpenTutorial && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerUiTick('select');
+                  onOpenTutorial();
+                }}
+                className="min-h-[40px] py-1.5 px-2 pixel-btn-stone border-[#4e9a67] font-pixel-ui text-[10px] sm:text-xs font-bold text-[#7ac78f] cursor-pointer flex items-center justify-center gap-1"
+              >
+                <span className="truncate">Guia</span>
+              </button>
+            )}
+
+            {onOpenSettings && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerUiTick('select');
+                  onOpenSettings();
+                }}
+                className="min-h-[40px] py-1.5 px-2 pixel-btn-stone font-pixel-ui text-[10px] sm:text-xs font-bold text-[#e8dcc8] cursor-pointer flex items-center justify-center gap-1"
+              >
+                <PixelGearIcon className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Opções</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                triggerUiTick('select');
+                onAbandon();
+              }}
+              className="min-h-[40px] py-1.5 px-2 bg-[#4f1412] border-2 border-[#82221e] hover:border-[#c89d54] text-[#fff5e4] font-pixel-ui text-[10px] sm:text-xs font-bold cursor-pointer flex items-center justify-center gap-1"
+            >
+              <span className="truncate">Altar</span>
+            </button>
+          </div>
+        </div>
+      }
     >
+      <MusicNowPlaying
+        variant="panel"
+        testId="pause-music-now-playing"
+        className="mb-2 shrink-0"
+      />
+
       <GrimoireTabNav<'stats' | 'magics' | 'artifacts'>
         activeId={activeTab}
         onSelect={setActiveTab}
         ariaLabel="Inspeção de Pausa"
         items={[
           { id: 'stats', label: 'Atributos', icon: <PixelSwordIcon className="w-4 h-4" /> },
-          { id: 'magics', label: 'Magias', icon: <PixelSpellGlyph kind="fire" className="w-4 h-4" />, badge: activeSpells.length },
-          { id: 'artifacts', label: 'Baús', icon: <PixelChestIcon className="w-4 h-4" />, badge: inventory.length },
+          {
+            id: 'magics',
+            label: 'Magias',
+            icon: <PixelSpellGlyph kind="fire" className="w-4 h-4" />,
+            badge: activeSpells.length,
+          },
+          {
+            id: 'artifacts',
+            label: 'Baús',
+            icon: <PixelChestIcon className="w-4 h-4" />,
+            badge: inventory.length,
+          },
         ]}
       />
 
-      <div className="flex-1 min-h-0 overflow-y-auto pr-1 mb-4">
+      {/* Single Vertical Scrollable Middle Zone (Zero Nested Scrolls) */}
+      <div className="flex-1 min-h-0 overflow-y-auto touch-scroll-y pr-1">
         {activeTab === 'stats' && (
-          <div className="instrument-bar grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-2 font-pixel text-lg text-[#e8dcc8] p-3 sm:p-4">
+          <div className="instrument-bar grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-1.5 font-pixel text-base sm:text-lg text-[#e8dcc8] p-3">
             <div className="flex items-center justify-between gap-2 border-b border-[#241b15] pb-1 min-w-0">
               <span className="flex items-center gap-1.5 text-[#c43c35] min-w-0 truncate">
                 <PixelSpellGlyph kind="heart" color="#c43c35" className="w-4 h-4 shrink-0" /> HP
@@ -160,7 +258,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
         )}
 
         {activeTab === 'magics' && (
-          <div className="flex flex-col gap-2 max-h-60 overflow-y-auto pr-1">
+          <div className="flex flex-col gap-2">
             {activeSpells.map((s) => {
               const def = BASE_SPELLS[s.id];
               if (!def) return null;
@@ -182,15 +280,17 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                       <div className="font-pixel-ui text-xs font-bold text-[#e8dcc8] break-words">
                         {def.namePt} · {def.isFusion ? 'Fusão' : `Lv.${s.level}`}
                       </div>
-                      <div className="font-pixel text-base text-[#9e8f7a] uppercase leading-none mt-0.5 truncate">
+                      <div className="font-pixel text-sm text-[#9e8f7a] uppercase leading-none mt-0.5 truncate">
                         Magia · {def.tag}
                       </div>
                     </div>
                   </div>
 
                   <div className="text-right font-pixel shrink-0 ml-auto">
-                    <div className="text-lg text-[#f3d078] leading-none tabular-nums">{dps} DPS</div>
-                    <div className="text-sm text-[#9e8f7a] tabular-nums">
+                    <div className="text-base sm:text-lg text-[#f3d078] leading-none tabular-nums">
+                      {dps} DPS
+                    </div>
+                    <div className="text-xs sm:text-sm text-[#9e8f7a] tabular-nums">
                       {Math.round(s.totalDamageDealt || 0)} total
                     </div>
                   </div>
@@ -201,7 +301,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
         )}
 
         {activeTab === 'artifacts' && (
-          <div className="flex flex-col gap-2 max-h-60 overflow-y-auto pr-1">
+          <div className="flex flex-col gap-2">
             {inventory.length === 0 ? (
               <div className="instrument-bar text-center font-pixel text-lg text-[#9e8f7a] py-8 px-4">
                 Nenhum item obtido ainda. Todos os equipamentos, relíquias e artefatos divinos vêm exclusivamente de Baús!
@@ -233,73 +333,6 @@ export const PauseModal: React.FC<PauseModalProps> = ({
             )}
           </div>
         )}
-      </div>
-
-      <OrnamentalDivider className="mb-3.5" />
-
-      <div className="flex flex-col gap-2.5 shrink-0">
-        <SealPrimaryButton onClick={onResume}>
-          CONTINUAR NO ABISMO
-        </SealPrimaryButton>
-
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-          <button
-            onClick={() => {
-              triggerUiTick('select');
-              onOpenMarket();
-            }}
-            className="py-2.5 pixel-btn-stone border-[#7c4d99] font-pixel-ui text-xs font-bold text-[#e9d5ff] cursor-pointer flex items-center justify-center gap-1.5"
-          >
-            <PixelShardIcon className="w-3.5 h-3.5" />
-            <span>Mercado</span>
-          </button>
-
-          <button
-            onClick={() => {
-              triggerUiTick('select');
-              onOpenEncyclopedia();
-            }}
-            className="py-2.5 pixel-btn-stone font-pixel-ui text-xs font-bold text-[#e8dcc8] cursor-pointer flex items-center justify-center gap-1.5"
-          >
-            <PixelGrimoireIcon className="w-3.5 h-3.5" />
-            <span>Grimório</span>
-          </button>
-
-          {onOpenTutorial && (
-            <button
-              onClick={() => {
-                triggerUiTick('select');
-                onOpenTutorial();
-              }}
-              className="py-2.5 pixel-btn-stone border-[#4e9a67] font-pixel-ui text-xs font-bold text-[#7ac78f] cursor-pointer flex items-center justify-center gap-1.5"
-            >
-              <span>Guia</span>
-            </button>
-          )}
-
-          {onOpenSettings && (
-            <button
-              onClick={() => {
-                triggerUiTick('select');
-                onOpenSettings();
-              }}
-              className="py-2.5 pixel-btn-stone font-pixel-ui text-xs font-bold text-[#e8dcc8] cursor-pointer flex items-center justify-center gap-1.5"
-            >
-              <PixelGearIcon className="w-3.5 h-3.5" />
-              <span>Opções</span>
-            </button>
-          )}
-
-          <button
-            onClick={() => {
-              triggerUiTick('select');
-              onAbandon();
-            }}
-            className="py-2.5 bg-[#4f1412] border-2 border-[#82221e] hover:border-[#c89d54] text-[#fff5e4] font-pixel-ui text-xs font-bold cursor-pointer flex items-center justify-center gap-1.5"
-          >
-            <span>Altar</span>
-          </button>
-        </div>
       </div>
     </GrimoireFolio>
   );

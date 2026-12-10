@@ -64,12 +64,14 @@ export const MatchDetailModal: React.FC<MatchDetailModalProps> = ({ profile, onC
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.code === 'Escape') {
+        e.preventDefault();
         e.stopPropagation();
+        e.stopImmediatePropagation();
         onClose();
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [onClose]);
 
   const activeMatch: FeaturedMatchSnapshotDto | null =
@@ -127,7 +129,7 @@ export const MatchDetailModal: React.FC<MatchDetailModalProps> = ({ profile, onC
         </div>
       )}
 
-      <div className="flex-1 min-h-0 overflow-y-auto touch-pan-y overscroll-contain pr-1 space-y-3.5">
+      <div className="flex-1 min-h-0 overflow-y-auto touch-scroll-y pr-1 space-y-3.5">
         {!activeMatch ? (
           <div className="instrument-bar p-6 text-center space-y-2">
             <div className="font-pixel-ui text-xs text-[#f3d078]">

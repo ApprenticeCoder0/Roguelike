@@ -21,6 +21,11 @@
   --emerald-bright: #7ac78f;
   --violet-abyss: #8b5cf6;
   --violet-soft: #c084fc;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --netlify-safe-bottom: 18px;
 }
 
 @layer base {
@@ -44,8 +49,19 @@
     }
   }
 
+  @media (max-height: 500px) and (orientation: landscape) {
+    html {
+      font-size: clamp(
+        12.5px,
+        calc(2.9vh * var(--ui-font-scale, 1) + 2px),
+        calc(15px * var(--ui-font-scale, 1))
+      );
+    }
+  }
+
   html, body, #root {
     width: 100%;
+    width: 100dvw;
     max-width: 100%;
     height: 100%;
     height: 100dvh;
@@ -57,9 +73,40 @@
     user-select: none;
     -webkit-user-select: none;
     touch-action: none;
+    overscroll-behavior: none;
     font-family: 'VT323', monospace;
     image-rendering: pixelated;
   }
+}
+
+/* Selective touch-action helpers for scrollable modal regions and fixed overlays */
+.touch-scroll-y {
+  touch-action: pan-y !important;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.touch-action-pad {
+  touch-action: none !important;
+}
+
+.safe-hud-top {
+  padding-top: max(0.35rem, var(--safe-top));
+  padding-left: max(0.5rem, var(--safe-left));
+  padding-right: max(0.5rem, var(--safe-right));
+}
+
+.safe-hud-bottom {
+  padding-bottom: max(0.45rem, calc(var(--safe-bottom) + var(--netlify-safe-bottom)));
+  padding-left: max(0.5rem, var(--safe-left));
+  padding-right: max(0.5rem, var(--safe-right));
+}
+
+.safe-modal-backdrop {
+  padding-top: max(0.35rem, var(--safe-top));
+  padding-right: max(0.4rem, var(--safe-right));
+  padding-bottom: max(0.4rem, calc(var(--safe-bottom) + var(--netlify-safe-bottom)));
+  padding-left: max(0.4rem, var(--safe-left));
 }
 
 /* Accessibility font scaling for fixed pixel-size utilities */
@@ -82,15 +129,15 @@ html[data-font-scale="xxlarge"] .text-\[10px\] { font-size: 14.5px; }
 html[data-font-scale="xxlarge"] .text-\[11px\] { font-size: 16px; }
 
 /* Mobile viewport-adaptive container resizing when enlarged fonts are active */
-@media (max-width: 639px) {
+@media (max-width: 639px), (max-height: 500px) and (orientation: landscape) {
   html[data-font-scale="large"] .grimoire-folio,
   html[data-font-scale="large"] .grimoire-folio-crimson,
   html[data-font-scale="xlarge"] .grimoire-folio,
   html[data-font-scale="xlarge"] .grimoire-folio-crimson,
   html[data-font-scale="xxlarge"] .grimoire-folio,
   html[data-font-scale="xxlarge"] .grimoire-folio-crimson {
-    padding: 0.625rem;
-    max-height: 96dvh;
+    padding: 0.55rem;
+    max-height: calc(100dvh - max(0.75rem, var(--safe-top)) - max(0.75rem, calc(var(--safe-bottom) + var(--netlify-safe-bottom))));
   }
 
   html[data-font-scale="xlarge"] .vessel-shrine,
@@ -105,12 +152,12 @@ html[data-font-scale="xxlarge"] .text-\[11px\] { font-size: 16px; }
   html[data-font-scale="xxlarge"] .soul-pact-plate,
   html[data-font-scale="xlarge"] .grimoire-dossier,
   html[data-font-scale="xxlarge"] .grimoire-dossier {
-    padding: 0.625rem;
+    padding: 0.55rem;
   }
 
   html[data-font-scale="xlarge"] .expedition-gate,
   html[data-font-scale="xxlarge"] .expedition-gate {
-    padding: 0.65rem 0.75rem;
+    padding: 0.6rem 0.75rem;
   }
 
   html[data-font-scale="xlarge"] .text-\[7px\] { font-size: 8.5px; }
@@ -124,6 +171,146 @@ html[data-font-scale="xxlarge"] .text-\[11px\] { font-size: 16px; }
   html[data-font-scale="xxlarge"] .text-\[9px\] { font-size: 11.5px; }
   html[data-font-scale="xxlarge"] .text-\[10px\] { font-size: 12.5px; }
   html[data-font-scale="xxlarge"] .text-\[11px\] { font-size: 13.5px; }
+}
+
+/* Compact spacing for short mobile landscape viewports (<= 540px tall) */
+@media (max-height: 540px) and (orientation: landscape) {
+  .grimoire-folio,
+  .grimoire-folio-crimson {
+    padding: 0.5rem 0.75rem !important;
+  }
+
+  .landscape-compact-hide {
+    display: none !important;
+  }
+
+  .levelup-header {
+    margin-bottom: 0.5rem !important;
+  }
+
+  .levelup-title-box {
+    padding: 0.35rem 1.25rem !important;
+  }
+
+  .levelup-hint {
+    font-size: 0.85rem !important;
+    margin-top: 0.15rem !important;
+    line-height: 1.1 !important;
+  }
+
+  .levelup-cards-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 0.45rem !important;
+  }
+
+  .levelup-cards-grid[data-count="4"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  }
+
+  .levelup-card {
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    align-items: stretch !important;
+    padding: 0.45rem 0.5rem !important;
+    gap: 0.25rem !important;
+    box-shadow:
+      inset 0 0 0 2px #090705,
+      inset 0 2px 0 2px #594328,
+      0 4px 0 0 #050403 !important;
+  }
+
+  .levelup-card-top {
+    padding-bottom: 0.25rem !important;
+    margin-bottom: 0.15rem !important;
+  }
+
+  .levelup-card-media {
+    flex-direction: row !important;
+    justify-content: center !important;
+    gap: 0.4rem !important;
+    margin: 0.1rem 0 !important;
+  }
+
+  .levelup-card-alcove {
+    width: 2.15rem !important;
+    height: 2.15rem !important;
+  }
+
+  .levelup-card-level {
+    margin-top: 0 !important;
+    padding: 0.1rem 0.35rem !important;
+    font-size: 0.625rem !important;
+  }
+
+  .levelup-card-body {
+    text-align: center !important;
+    margin: 0 !important;
+  }
+
+  .levelup-card-title-sub,
+  .levelup-card-footer {
+    display: none !important;
+  }
+
+  .levelup-card-desc {
+    min-height: 0 !important;
+    font-size: 0.92rem !important;
+    line-height: 1.15 !important;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+}
+
+/* Mobile portrait compact horizontal cards for LevelUpModal (< 640px wide) */
+@media (max-width: 639px) {
+  .levelup-card {
+    display: grid;
+    grid-template-columns: 3.25rem minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    column-gap: 0.55rem;
+    row-gap: 0.2rem;
+    align-items: center;
+    box-shadow:
+      inset 0 0 0 2px #090705,
+      inset 0 2px 0 2px #594328,
+      0 4px 0 0 #050403;
+  }
+
+  .levelup-card-media {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+
+  .levelup-card-top {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .levelup-card-body {
+    grid-column: 2;
+    grid-row: 2;
+  }
+}
+
+/* Reduced motion accessibility mode */
+html[data-reduced-motion="true"] *,
+html[data-reduced-motion="true"] *::before,
+html[data-reduced-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .torch-flame,
+  .animate-pulse,
+  .animate-bounce {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }
 
 .grimoire-folio,

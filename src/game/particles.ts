@@ -48,6 +48,18 @@ export class ParticleSystem {
   private nextFreeIdx: number = 0;
   private impactBurstsThisFrame: number = 0;
   private maxImpactBurstsPerFrame: number = 22;
+  private trailEmitProbability: number = 1.0;
+  private deathBurstScale: number = 1.0;
+
+  public setQualityBudget(budget: {
+    maxImpactBurstsPerFrame: number;
+    trailEmitProbability: number;
+    deathBurstScale: number;
+  }): void {
+    this.maxImpactBurstsPerFrame = Math.max(4, Math.round(budget.maxImpactBurstsPerFrame));
+    this.trailEmitProbability = Math.max(0.1, Math.min(1, budget.trailEmitProbability));
+    this.deathBurstScale = Math.max(0.25, Math.min(1, budget.deathBurstScale));
+  }
 
   constructor(poolSize: number = 1600) {
     this.poolSize = poolSize;
@@ -335,6 +347,9 @@ export class ParticleSystem {
     glowColor: string,
     radius: number
   ): void {
+    if (this.trailEmitProbability < 1 && Math.random() > this.trailEmitProbability) {
+      return;
+    }
     // Tail offset based on movement direction
     const speed = Math.hypot(vx, vy);
     const nx = speed > 0 ? -vx / speed : 0;
@@ -523,7 +538,8 @@ export class ParticleSystem {
     color: string
   ): void {
     const isElite = enemyType === 'elite' || enemyType === 'goliath';
-    const count = isElite ? 22 : 10;
+    const baseCount = isElite ? 22 : 10;
+    const count = Math.max(3, Math.round(baseCount * this.deathBurstScale));
 
     // Expanding shockwave ring
     this.emit(

@@ -5,6 +5,8 @@
  * Right Stick aiming/scrolling, bumpers/triggers, and per-instance edge detection.
  */
 
+import { applyAnalogDeadzoneAndSensitivity } from './responsiveLayout';
+
 export type GamepadVendor = 'playstation' | 'xbox' | 'nintendo' | 'generic';
 
 export interface GamepadSnapshot {
@@ -114,7 +116,8 @@ export class GamepadManager {
     right: false,
   };
   private navRepeatTimer: number = 0;
-  private readonly DEADZONE = 0.18;
+  private deadzone: number = 0.18;
+  private stickSensitivity: number = 1.0;
   private readonly RIGHT_STICK_DEADZONE = 0.2;
   private isConnected: boolean = false;
   private controllerName: string = '';
@@ -123,9 +126,12 @@ export class GamepadManager {
   constructor() {
     if (typeof window !== 'undefined') {
       window.addEventListener('gamepadconnected', (e) => {
-        this.isConnected = true;
-        this.controllerName = e.gamepad.id || 'Gamepad';
-        this.controllerVendor = detectGamepadVendor(e.gamepad.id || '');
+        const eventPad = (e as Partial<GamepadEvent>).gamepad;
+        const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
+        const pad = eventPad || Array.from(gamepads).find((g) => g !== null && g.connected) || null;
+        this.isConnected = Boolean(pad);
+        this.controllerName = pad?.id || 'Gamepad';
+        this.controllerVendor = pad ? detectGamepadVendor(pad.id || '') : 'generic';
       });
       window.addEventListener('gamepaddisconnected', () => {
         const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -135,6 +141,14 @@ export class GamepadManager {
         this.controllerVendor = active ? detectGamepadVendor(active.id || '') : 'generic';
       });
     }
+  }
+
+  public setTuning(deadzone: number, stickSensitivity: number): void {
+    this.deadzone = Math.max(0.08, Math.min(0.35, Number.isFinite(deadzone) ? deadzone : 0.18));
+    this.stickSensitivity = Math.max(
+      0.5,
+      Math.min(2.0, Number.isFinite(stickSensitivity) ? stickSensitivity : 1.0)
+    );
   }
 
   public getLastVendor(): GamepadVendor {
@@ -217,12 +231,15 @@ export class GamepadManager {
     // 1. Left Analog Stick Movement (Axes 0 & 1)
     const stickX = pad.axes[0] || 0;
     const stickY = pad.axes[1] || 0;
-    const mag = Math.hypot(stickX, stickY);
-
-    if (mag > this.DEADZONE) {
-      const normalizedMag = Math.min(1.0, (mag - this.DEADZONE) / (1.0 - this.DEADZONE));
-      snapshot.moveX = (stickX / mag) * normalizedMag;
-      snapshot.moveY = (stickY / mag) * normalizedMag;
+    const tunedLeft = applyAnalogDeadzoneAndSensitivity(
+      stickX,
+      stickY,
+      this.deadzone,
+      this.stickSensitivity
+    );
+    if (tunedLeft.active) {
+      snapshot.moveX = tunedLeft.x;
+      snapshot.moveY = tunedLeft.y;
       snapshot.isMoving = true;
     }
 
