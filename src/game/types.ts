@@ -1,5 +1,7 @@
 export type GameState = 'title' | 'character_select' | 'playing' | 'paused' | 'gameover';
 
+export type GameSpeed = 1 | 2 | 3;
+
 export interface PlayerStats {
   maxHp: number;
   hp: number;
@@ -469,9 +471,14 @@ export interface Enemy {
   bossArchetype?: BossArchetype;
   bossName?: string;
   bossPhase?: number;
+  bossMaxPhases?: number;
+  bossTransitionTimer?: number;
   bossIntroTimer?: number;
   bossActionTimer?: number;
   bossPatternIndex?: number;
+  bossCurrentPatternId?: string;
+  bossQueuedComboId?: string;
+  bossPatternCooldowns?: Record<string, number>;
   bossVulnerableTimer?: number;
   bossState?: 'WALK' | 'TELEGRAPH' | 'CASTING';
   bossStateTimer?: number;
@@ -516,6 +523,8 @@ export interface Enemy {
   headingY?: number;
   aiTimer?: number;
   chaosScaledStage?: number;
+  bossDamageWindowTimer?: number;
+  bossDamageWindowTaken?: number;
 }
 
 export interface ChaosHudState {
@@ -549,10 +558,11 @@ export interface EnemyProjectile {
 
 export interface BossTelegraph {
   id: number;
-  type: 'LINE' | 'CIRCLE' | 'RING';
+  type: 'LINE' | 'CIRCLE' | 'RING' | 'CONE';
   x: number;
   y: number;
   angle?: number;
+  coneSpread?: number;
   length?: number;
   width?: number;
   radius?: number;
@@ -572,7 +582,11 @@ export interface BossTelegraph {
     | 'black_hole'
     | 'blood_siphon'
     | 'shockwave'
-    | 'ice_prison';
+    | 'ice_prison'
+    | 'electric_zone'
+    | 'fire_patch'
+    | 'cursed_zone'
+    | 'egg_zone';
 }
 
 export interface HazardZone {
@@ -699,7 +713,11 @@ export interface ActiveBossHudInfo {
   archetype?: BossArchetype;
   hp: number;
   maxHp: number;
+  shieldHp?: number;
   phase: number;
+  maxPhases?: number;
+  phaseLabel?: string;
+  transitioning?: boolean;
   vulnerable: boolean;
   rankLabel?: string;
   powerClassLabel?: string;
@@ -710,6 +728,7 @@ export interface ActiveBossHudInfo {
     hp: number;
     maxHp: number;
     phase: number;
+    maxPhases?: number;
     powerClassLabel?: string;
     raceLabel?: string;
   };
@@ -767,5 +786,6 @@ export interface RunSummary {
   subject: SubjectId;
   characterClass: ClassId;
   deathWavesSurvived: number;
+  gameSpeed?: GameSpeed;
   sandboxTainted?: boolean;
 }

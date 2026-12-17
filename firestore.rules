@@ -281,6 +281,7 @@ service cloud.firestore {
           'levelReached',
           'chestsOpened',
           'deathWavesSurvived',
+          'gameSpeed',
           'activeSpells',
           'fusedSpells',
           'items',
@@ -315,6 +316,7 @@ service cloud.firestore {
         && data.levelReached is number && data.levelReached >= 1 && data.levelReached <= 2000
         && data.chestsOpened is number && data.chestsOpened >= 0 && data.chestsOpened <= 5000
         && data.deathWavesSurvived is number && data.deathWavesSurvived >= 0 && data.deathWavesSurvived <= 1000
+        && (!('gameSpeed' in data) || (data.gameSpeed is number && data.gameSpeed in [1, 2, 3]))
         && data.activeSpells is list && data.activeSpells.size() <= 12 && (data.activeSpells.size() == 0 || data.activeSpells[0] is map)
         && data.fusedSpells is list && data.fusedSpells.size() <= 12 && (data.fusedSpells.size() == 0 || data.fusedSpells[0] is string)
         && data.items is list && data.items.size() <= 24 && (data.items.size() == 0 || data.items[0] is map)
@@ -664,6 +666,7 @@ service cloud.firestore {
             'levelReached',
             'chestsOpened',
             'deathWavesSurvived',
+            'gameSpeed',
             'activeSpells',
             'fusedSpells',
             'items',

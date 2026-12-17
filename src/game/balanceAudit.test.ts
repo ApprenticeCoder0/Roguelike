@@ -312,3 +312,93 @@ test('Balance Audit: Alternate arenas & Dungeon difficulty curve remain coherent
   assert.ok(sporath.baseHp * dungeonSnap.hpMultiplier < 25_000);
   assert.ok(sporath.baseDamage * dungeonSnap.damageMultiplier < 110);
 });
+
+test('Endgame Expansion: Chaos W60+ reaches 40M-80M EHP, Apex maps scale uncapped W31..W100+ to 300M-500M EHP, and sustain caps stay bounded', async () => {
+  const { STAT_CAPS, applyStatSoftCapsAndLimits } = await import('./rules');
+  const { createMulberry32, rollChaosWaveHpFactor } = await import('./chaos');
+
+  // Uncapped wave progression W30 -> W60 -> W90 -> W100
+  const p30 = getWaveDifficultyProfile(30);
+  const p60 = getWaveDifficultyProfile(60);
+  const p90 = getWaveDifficultyProfile(90);
+  const p100 = getWaveDifficultyProfile(100);
+  assert.ok(p60.hpMultiplier > p30.hpMultiplier * 5);
+  assert.ok(p90.hpMultiplier > p60.hpMultiplier);
+  assert.ok(p100.hpMultiplier > p90.hpMultiplier);
+  assert.ok(p90.bossHpScale > p60.bossHpScale && p100.bossHpScale > p90.bossHpScale);
+
+  // Chaos W60..W65 boss EHP with deterministic Chaos surges (~40M-80M EHP)
+  const rng = createMulberry32(20261215);
+  let chaosSurgeMult = 1;
+  for (let s = 1; s <= 12; s++) {
+    chaosSurgeMult *= rollChaosWaveHpFactor(rng, s);
+  }
+  const chaos = INFINITE_ARENAS.chaos;
+  const chaosW60Boss = resolveBossSpawnStats({
+    archetype: 'eclipse_sovereign',
+    wave: 60,
+    bossHpMult: chaos.bossHpMult,
+    bossDamageMult: chaos.bossDamageMult,
+    enemySpeedMult: chaos.enemySpeedMult,
+    chaosEnemyHpMult: chaosSurgeMult,
+    arenaEndgameRamp: chaos.endgameRamp,
+  });
+  const chaosEhp = (chaosW60Boss.hp + chaosW60Boss.shieldHp) / (1 - chaosW60Boss.armorRatio);
+  assert.ok(
+    chaosEhp >= 40_000_000 && chaosEhp <= 80_000_000,
+    `Chaos W60 boss EHP out of extreme target band: ${Math.round(chaosEhp).toLocaleString()}`
+  );
+
+  // Apex maps: eclipse_cathedral & abyssal_throne W85-W95 reach hundreds of millions EHP
+  const cathedral = INFINITE_ARENAS.eclipse_cathedral;
+  const throne = INFINITE_ARENAS.abyssal_throne;
+  const cathW90Boss = resolveBossSpawnStats({
+    archetype: 'eclipse_sovereign',
+    wave: 90,
+    bossHpMult: cathedral.bossHpMult,
+    bossDamageMult: cathedral.bossDamageMult,
+    enemySpeedMult: cathedral.enemySpeedMult,
+    arenaEndgameRamp: cathedral.endgameRamp,
+  });
+  const throneW90Boss = resolveBossSpawnStats({
+    archetype: 'eclipse_sovereign',
+    wave: 90,
+    bossHpMult: throne.bossHpMult,
+    bossDamageMult: throne.bossDamageMult,
+    enemySpeedMult: throne.enemySpeedMult,
+    arenaEndgameRamp: throne.endgameRamp,
+  });
+  const cathEhp = (cathW90Boss.hp + cathW90Boss.shieldHp) / (1 - cathW90Boss.armorRatio);
+  const throneEhp = (throneW90Boss.hp + throneW90Boss.shieldHp) / (1 - throneW90Boss.armorRatio);
+  assert.ok(
+    cathEhp >= 200_000_000 && cathEhp <= 600_000_000,
+    `Eclipse Cathedral W90 boss EHP unexpected: ${Math.round(cathEhp).toLocaleString()}`
+  );
+  assert.ok(
+    throneEhp >= 280_000_000 && throneEhp <= 650_000_000,
+    `Abyssal Throne W90 boss EHP unexpected: ${Math.round(throneEhp).toLocaleString()}`
+  );
+  assert.ok(throneEhp > cathEhp);
+
+  // Solaris Eclipse raw definition stays untouched
+  assert.equal(BOSS_DEFINITIONS.eclipse_sovereign.baseHp, 68000);
+  assert.equal(BOSS_DEFINITIONS.eclipse_sovereign.damage, 118);
+  assert.equal(BOSS_DEFINITIONS.eclipse_sovereign.dmgMult, 3.8);
+
+  // Tightened STAT_CAPS prevent immortality/infinity sustain stacking
+  const greedy = createInitialStats('vampire', 'god_of_guardians');
+  greedy.hpRegen = 45;
+  greedy.killHealAmount = 20;
+  greedy.evasionRate = 0.95;
+  greedy.damageTakenReduction = 0.95;
+  greedy.attackAmplify = 12;
+  greedy.critDamage = 9;
+  const capped = applyStatSoftCapsAndLimits(greedy);
+  assert.equal(capped.hpRegen, STAT_CAPS.maxHpRegen);
+  assert.equal(capped.killHealAmount, STAT_CAPS.maxKillHealAmount);
+  assert.equal(capped.evasionRate, STAT_CAPS.maxEvasionRate);
+  assert.equal(capped.damageTakenReduction, STAT_CAPS.maxDamageTakenReduction);
+  assert.ok(capped.attackAmplify <= STAT_CAPS.maxAttackAmplify);
+  assert.ok(capped.critDamage <= STAT_CAPS.maxCritDamage);
+});
+

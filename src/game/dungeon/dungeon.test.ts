@@ -449,5 +449,65 @@ describe('Dungeon Expedition — Exclusive Sprites, Bestiary Pool Integration & 
       'At least one moving enemy should update vx/vy for sprite orientation'
     );
   });
+
+  it('supports locked 1x/2x/3x speed in Solo while forcing 1x in Co-op, adds Boss Phase 2 shield, and restrains rest_heal', async () => {
+    const { createScaledDungeonEnemy } = await import('./bestiary.ts');
+    const solo3x = new DungeonSimulation({
+      runId: 'test_solo_3x',
+      sessionMode: 'solo',
+      regionId: 'buried_catacombs',
+      difficulty: 'veteran',
+      gameSpeed: 3,
+      players: [{ id: 'p1', name: 'Mago', subjectId: 'human', archetypeId: 'wizard' }],
+      seed: 77,
+    });
+    assert.equal(solo3x.state.gameSpeed, 3);
+
+    const coopAttempt3x = new DungeonSimulation({
+      runId: 'test_coop_locked_1x',
+      sessionMode: 'coop',
+      regionId: 'buried_catacombs',
+      difficulty: 'nightmare',
+      gameSpeed: 3,
+      players: [
+        { id: 'p1', name: 'Host', subjectId: 'human', archetypeId: 'wizard' },
+        { id: 'p2', name: 'Guest', subjectId: 'elf', archetypeId: 'bishop' },
+      ],
+      seed: 78,
+    });
+    assert.equal(coopAttempt3x.state.gameSpeed, 1);
+
+    // Restrained rest_heal restores 45% maxHp rather than full 100%
+    const p1 = solo3x.state.players[0];
+    p1.stats.hp = 10;
+    solo3x.state.interactives.push({
+      id: 'rest_test',
+      kind: 'rest_shrine',
+      x: p1.x,
+      y: p1.y,
+      radius: 40,
+      labelPt: 'Fogueira',
+      usedByPlayerIds: [],
+    });
+    const healRes = solo3x.performRoomAction('p1', 'rest_heal');
+    assert.equal(healRes.ok, true);
+    const expectedHp = Math.min(p1.stats.maxHp, 10 + Math.round(p1.stats.maxHp * 0.45));
+    assert.equal(p1.stats.hp, expectedHp);
+
+    // Boss Phase 2 transition grants +20% maxHp shield barrier and 1.85s action cooldown
+    solo3x.state.roomCleared = false;
+    const bossStub = createScaledDungeonEnemy(9991, 'cat_boss_malakor', 500, 360, solo3x.state.scaleSnapshot);
+    bossStub.maxHp = 1000;
+    bossStub.hp = 450;
+    bossStub.shieldHp = 0;
+    bossStub.actionCooldown = 0;
+    solo3x.state.enemies.push(bossStub);
+    solo3x.step(0.05);
+    const boss = solo3x.state.enemies.find((e) => e.id === 9991)!;
+    assert.equal(boss.phase, 2);
+    assert.equal(boss.shieldHp, 200);
+    assert.equal(boss.actionCooldown, 1.85);
+  });
 });
+
 

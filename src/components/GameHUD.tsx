@@ -16,6 +16,7 @@ import {
   Wrench,
   Maximize2,
   Minimize2,
+  Lock,
 } from 'lucide-react';
 import { ActiveSpell, Artifact } from '../game/types';
 import { HudSnapshot } from '../game/engine';
@@ -252,12 +253,26 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 {formatTime(runTime)}
               </div>
               <div
-                className={`font-pixel text-[#f3d078] uppercase leading-none whitespace-nowrap ${
+                className={`font-pixel text-[#f3d078] uppercase leading-none whitespace-nowrap flex items-center justify-center gap-1.5 ${
                   compact ? 'text-xs' : 'text-xs sm:text-base'
                 }`}
               >
-                {compact ? `O${wave} · ${Math.max(0, waveRemaining)}s` : `ONDA ${wave}`}
-                {!compact && <span className="text-[#9e8f7a]"> · {Math.max(0, waveRemaining)}s</span>}
+                <span>{compact ? `O${wave} · ${Math.max(0, waveRemaining)}s` : `ONDA ${wave}`}</span>
+                {!compact && <span className="text-[#9e8f7a]">· {Math.max(0, waveRemaining)}s</span>}
+                <span
+                  data-testid="hud-game-speed"
+                  title={`Velocidade travada em ${snapshot.gameSpeed || 1}x durante a partida`}
+                  className={`inline-flex items-center gap-0.5 px-1 py-0.5 border font-pixel-title text-[7px] leading-none ${
+                    (snapshot.gameSpeed || 1) >= 3
+                      ? 'bg-[#4f1412] border-[#ef4444] text-[#fecaca]'
+                      : (snapshot.gameSpeed || 1) === 2
+                      ? 'bg-[#2b1a10] border-[#f3d078] text-[#f3d078]'
+                      : 'bg-[#16110d] border-[#3d2e24] text-[#9e8f7a]'
+                  }`}
+                >
+                  <Lock className="w-2 h-2" />
+                  <span>{snapshot.gameSpeed || 1}X</span>
+                </span>
               </div>
             </div>
 
@@ -459,9 +474,11 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                       {activeBoss.powerClassLabel}
                     </span>
                   )}
-                  <span className="px-1 bg-[#090403] border border-[#c89d54] text-[7px] text-[#e8dcc8] shrink-0">
-                    F{activeBoss.phase}
-                  </span>
+                  {(activeBoss.maxPhases || 1) > 1 && (
+                    <span className="px-1 bg-[#090403] border border-[#c89d54] text-[7px] text-[#e8dcc8] shrink-0">
+                      F{activeBoss.phase}/{activeBoss.maxPhases}
+                    </span>
+                  )}
                   {activeBoss.vulnerable && (
                     <span className="px-1 bg-[#4e9a67] border border-[#fff5e4] text-[7px] text-[#090705] shrink-0">
                       VULN!
@@ -470,9 +487,12 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 </div>
                 <span className="font-pixel text-xs sm:text-sm text-[#e8dcc8] tabular-nums leading-none shrink-0">
                   {Math.max(0, Math.round(activeBoss.hp))}/{activeBoss.maxHp}
+                  {(activeBoss.shieldHp || 0) > 0 && (
+                    <span className="text-[#38bdf8] ml-1">+{Math.round(activeBoss.shieldHp!)}</span>
+                  )}
                 </span>
               </div>
-              <div className="h-2 bg-[#090403] border border-[#4a392d] overflow-hidden">
+              <div className="h-2 bg-[#090403] border border-[#4a392d] overflow-hidden relative">
                 <div
                   className="h-full bg-[#c43c35] transition-all duration-150"
                   style={{
@@ -482,10 +502,28 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                       : 'inset 0 2px 0 #e69d45',
                   }}
                 />
+                {(activeBoss.shieldHp || 0) > 0 && (
+                  <div
+                    className="absolute inset-y-0 left-0 bg-[#38bdf8]/75 border-r border-[#e0f2fe] transition-all duration-150"
+                    style={{
+                      width: `${Math.max(
+                        3,
+                        Math.min(100, ((activeBoss.shieldHp || 0) / Math.max(1, activeBoss.maxHp * 0.3)) * 100)
+                      )}%`,
+                    }}
+                  />
+                )}
               </div>
-              {activeBoss.patternInfo && !compact && (
-                <div className="mt-0.5 font-pixel text-xs text-[#f3d078] uppercase leading-none truncate">
-                  ✦ {activeBoss.patternInfo}
+              {(activeBoss.patternInfo || activeBoss.phaseLabel) && !compact && (
+                <div className="mt-0.5 flex items-center justify-between gap-2 font-pixel text-xs leading-none">
+                  <span className="text-[#f3d078] uppercase truncate min-w-0">
+                    {activeBoss.patternInfo ? `✦ ${activeBoss.patternInfo}` : ''}
+                  </span>
+                  {activeBoss.phaseLabel && (activeBoss.phase >= 2 || (activeBoss.maxPhases || 1) >= 3) && (
+                    <span className="text-[#c89d54] text-[10px] shrink-0 uppercase">
+                      {activeBoss.phaseLabel}
+                    </span>
+                  )}
                 </div>
               )}
             </div>
@@ -496,6 +534,11 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   <span className="font-pixel-title text-[7px] sm:text-[8px] text-[#e8dcc8] flex items-center gap-1 min-w-0">
                     <Skull className="w-2.5 h-2.5 text-[#ef4444] shrink-0" />
                     <span className="truncate">{activeBoss.secondaryBoss.name}</span>
+                    {(activeBoss.secondaryBoss.maxPhases || 1) > 1 && (
+                      <span className="px-1 bg-[#090403] border border-[#c89d54] text-[6px] text-[#e8dcc8] shrink-0">
+                        F{activeBoss.secondaryBoss.phase}/{activeBoss.secondaryBoss.maxPhases}
+                      </span>
+                    )}
                   </span>
                   <span className="font-pixel text-xs text-[#e8dcc8] tabular-nums leading-none shrink-0">
                     {Math.max(0, Math.round(activeBoss.secondaryBoss.hp))}/

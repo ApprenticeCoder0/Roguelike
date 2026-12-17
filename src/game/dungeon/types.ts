@@ -1,4 +1,4 @@
-import type { ClassId, SubjectId } from '../types';
+import type { ClassId, GameSpeed, SubjectId } from '../types';
 
 export type GameMode = 'infinite' | 'dungeon';
 export type DungeonSessionMode = 'solo' | 'coop';
@@ -516,6 +516,7 @@ export interface DungeonRunSnapshot {
   sessionMode: DungeonSessionMode;
   regionId: DungeonRegionId;
   difficulty: DungeonDifficultyId;
+  gameSpeed: GameSpeed;
   status: 'playing' | 'victory' | 'defeat';
   elapsedTime: number;
   currentRoomId: string;

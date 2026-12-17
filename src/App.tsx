@@ -8,6 +8,7 @@ import {
   Artifact,
   ChestOpenPayload,
   ClassId,
+  GameSpeed,
   GameState,
   InventoryItem,
   RunSummary,
@@ -204,6 +205,7 @@ function createInitialHudSnapshot(): HudSnapshot {
     inventoryCount: 0,
     collectionsVersion: 1,
     arenaId: 'basalt_ruins',
+    gameSpeed: 1,
     chaos: {
       active: false,
       seed: 1,
@@ -323,7 +325,21 @@ export default function App() {
     setUxSettings(clean);
     writeStoredUxSettings(clean, currentPrefsUidRef.current);
     applyUxSettingsToDocument(clean);
+    if (engineRef.current && gameStateRef.current === 'title') {
+      engineRef.current.setGameSpeed(clean.selectedGameSpeed);
+    }
   }, []);
+
+  const handleSelectGameSpeed = useCallback(
+    (speed: GameSpeed) => {
+      if (gameStateRef.current !== 'title') return;
+      handleChangeUxSettings({
+        ...uxSettingsRef.current,
+        selectedGameSpeed: speed,
+      });
+    },
+    [handleChangeUxSettings]
+  );
 
   const [levelUpData, setLevelUpData] = useState<{ level: number; options: UpgradeOption[] } | null>(null);
   const [chestPayload, setChestPayload] = useState<ChestOpenPayload | null>(null);
@@ -656,6 +672,7 @@ export default function App() {
               chestsOpened: summary.chestsOpened,
               deathWavesSurvived: summary.deathWavesSurvived,
               achievementsUnlocked: syncedAchSnapshot.unlockedIds.length,
+              gameSpeed: summary.gameSpeed,
               activeSpells: summary.activeSpells.map((s) => ({
                 id: s.id,
                 level: s.level,
@@ -731,7 +748,12 @@ export default function App() {
       setActiveMode('infinite');
       engineRef.current.isAdminAuthorizedForGod = isAdminAuthorizedForGod;
       engineRef.current.setArena(selectedArenaId);
-      engineRef.current.startNewGame(chosenSub, chosenCls, bonusShards, { usedAdminBypass });
+      const chosenSpeed = uxSettingsRef.current.selectedGameSpeed;
+      engineRef.current.setGameSpeed(chosenSpeed);
+      engineRef.current.startNewGame(chosenSub, chosenCls, bonusShards, {
+        usedAdminBypass,
+        gameSpeed: chosenSpeed,
+      });
       setGameState('playing');
       syncEngineCollections();
 
@@ -890,6 +912,7 @@ export default function App() {
                     bestWave: Math.max(1, depth),
                     durationSeconds: Math.max(1, Math.round(snap.elapsedTime)),
                     mode: 'dungeon',
+                    dungeonVictory: snap.status === 'victory',
                     matchDetails: {
                       characterClass: localP.archetypeId,
                       subject: localP.subjectId,
@@ -899,6 +922,7 @@ export default function App() {
                       chestsOpened: 0,
                       deathWavesSurvived: 0,
                       achievementsUnlocked: syncedAch.unlockedIds.length,
+                      gameSpeed: snap.sessionMode === 'coop' ? 1 : snap.gameSpeed,
                       activeSpells: [],
                       fusedSpells: [],
                       items: dungeonItems,
@@ -977,6 +1001,7 @@ export default function App() {
       archetypeId: DungeonArchetypeId;
       regionId: DungeonRegionId;
       difficulty: DungeonDifficultyId;
+      gameSpeed?: GameSpeed;
     }) => {
       const safeSubject: SubjectId = unlockedRaces.includes(config.subjectId)
         ? config.subjectId
@@ -996,7 +1021,12 @@ export default function App() {
       activeRankingSessionRef.current = null;
       const currentUser = auth.currentUser;
       const ctrl = ensureDungeonController();
-      ctrl?.startSolo({ ...config, subjectId: safeSubject, archetypeId: safeArchetype });
+      ctrl?.startSolo({
+        ...config,
+        subjectId: safeSubject,
+        archetypeId: safeArchetype,
+        gameSpeed: config.gameSpeed ?? uxSettingsRef.current.selectedGameSpeed,
+      });
       const sessionPromise = authorizeMatchStart(currentUser, {
         subjectId: safeSubject,
         classId: safeArchetype as ClassId,
@@ -1377,6 +1407,9 @@ export default function App() {
     setShowEncyclopedia(false);
     setShowSettings(false);
     setShowAdminSandbox(false);
+    setLevelUpData(null);
+    setChestPayload(null);
+    setRunSummary(null);
     setBossDialogue(null);
     setEclipseCutscene(null);
     setGameState('title');
@@ -1840,6 +1873,15 @@ export default function App() {
         showNotice(message, ok ?? true);
       },
       onGameOverTrigger: (summary) => {
+        setLevelUpData(null);
+        setChestPayload(null);
+        setShowBlackMarket(false);
+        setShowSpiritContracts(false);
+        setShowEncyclopedia(false);
+        setShowSettings(false);
+        setShowAdminSandbox(false);
+        setBossDialogue(null);
+        setEclipseCutscene(null);
         setRunSummary(summary);
         setGameState('gameover');
         void submitInfiniteRunSummary(summary);
@@ -1901,10 +1943,15 @@ export default function App() {
 
     if (currentUrl.searchParams.get('autostart') === '1') {
       const initialShards = getAchievementBonusShards(loadAchievementsState());
-      engine.startNewGame('human', 'wizard', initialShards);
+      const urlSpeed = Number(currentUrl.searchParams.get('speed'));
+      const autoSpeed: GameSpeed =
+        urlSpeed === 2 || urlSpeed === 3 ? urlSpeed : uxSettingsRef.current.selectedGameSpeed;
+      engine.setGameSpeed(autoSpeed);
+      engine.startNewGame('human', 'wizard', initialShards, { gameSpeed: autoSpeed });
       setGameState('playing');
       syncEngineCollections();
     } else {
+      engine.setGameSpeed(uxSettingsRef.current.selectedGameSpeed);
       document.body.dataset.state = 'title';
       sound.startMusic();
     }
@@ -2079,6 +2126,8 @@ export default function App() {
             setSelectedArenaId(arenaId);
             engineRef.current?.setArena(arenaId);
           }}
+          selectedGameSpeed={uxSettings.selectedGameSpeed}
+          onSelectGameSpeed={handleSelectGameSpeed}
           isModalOpen={anyTitleModalOpen}
           achievementsUnlockedCount={achievementsState.unlockedIds.length}
           achievementsTotalCount={ACHIEVEMENTS.length}
@@ -2146,6 +2195,9 @@ export default function App() {
             unlockedAchievementIds={achievementsState.unlockedIds}
             isAdminAuthorized={isAdminAuthorizedForGod}
             dungeonSave={dungeonSave}
+            sessionMode="solo"
+            selectedGameSpeed={uxSettings.selectedGameSpeed}
+            onSelectGameSpeed={handleSelectGameSpeed}
             onStartSolo={handleStartSoloDungeon}
             onClose={() => setShowDungeonSetup(false)}
           />

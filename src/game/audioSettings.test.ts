@@ -75,4 +75,15 @@ test('resolveBiomeSoundProfile maps arenas and dungeon regions to distinct natur
 
   assert.equal(pickWeightedNatureEvent(foundry, 0.2), 'emberCrackle');
   assert.equal(pickWeightedNatureEvent(catacombs, 0.1), 'waterDrop');
+
+  const citadel = resolveBiomeSoundProfile('obsidian_citadel');
+  const cathedral = resolveBiomeSoundProfile('eclipse_cathedral');
+  const throne = resolveBiomeSoundProfile('abyssal_throne');
+
+  assert.equal(citadel.footstepSurface, 'ember');
+  assert.ok(citadel.weights.emberCrackle > 0.5);
+  assert.equal(cathedral.footstepSurface, 'void');
+  assert.ok(cathedral.weights.cosmicChime > 0.5);
+  assert.equal(throne.footstepSurface, 'void');
+  assert.ok(throne.droneBaseHz < 46 && throne.weights.cosmicChime >= 0.45);
 });

@@ -14,7 +14,7 @@ import {
   ClassEvolutionId,
   SynergyTag,
 } from './types';
-import type { SubjectId } from '../types';
+import type { GameSpeed, SubjectId } from '../types';
 import { CLASS_EVOLUTIONS, DUNGEON_ARCHETYPES } from './archetypes';
 import {
   CONSUMABLE_CATALOG,
@@ -68,7 +68,14 @@ export class DungeonSimulation {
       archetypeId: DungeonArchetypeId;
     }>;
     seed?: number;
+    gameSpeed?: GameSpeed;
   }) {
+    const resolvedGameSpeed: GameSpeed =
+      params.sessionMode === 'coop'
+        ? 1
+        : params.gameSpeed === 2 || params.gameSpeed === 3
+        ? params.gameSpeed
+        : 1;
     const map = generateDungeonMap(params.regionId, params.difficulty, params.seed);
     const initializedPlayers = params.players.map((p, idx) =>
       this.createPlayerState(p.id, p.name, p.subjectId, p.archetypeId, idx)
@@ -90,6 +97,7 @@ export class DungeonSimulation {
       sessionMode: params.sessionMode,
       regionId: params.regionId,
       difficulty: params.difficulty,
+      gameSpeed: resolvedGameSpeed,
       status: 'playing',
       elapsedTime: 0,
       currentRoomId: map.startRoomId,
@@ -514,7 +522,7 @@ export class DungeonSimulation {
           p.evolutionId === 'sky_emperor' ||
           p.evolutionId === 'permafrost_monarch' ||
           p.evolutionId === 'abyssal_emperor';
-        const shieldRate = highBarrier ? 5.5 : 2.2;
+        const shieldRate = highBarrier ? 3.8 : 1.5;
         p.stats.shield = Math.min(p.stats.maxShield, p.stats.shield + shieldRate * dt);
       }
 
@@ -755,7 +763,7 @@ export class DungeonSimulation {
     const areaR = 145 * p.stats.areaMultiplier;
 
     if (arch.attackPattern === 'melee_cleave') {
-      p.stats.shield = Math.min(p.stats.maxShield, p.stats.shield + 45);
+      p.stats.shield = Math.min(p.stats.maxShield, p.stats.shield + 32);
       for (const e of [...this.state.enemies]) {
         const d = Math.hypot(e.x - p.x, e.y - p.y);
         if (d <= areaR) {
@@ -801,9 +809,9 @@ export class DungeonSimulation {
         });
       }
       if (p.archetypeId === 'lich' || p.archetypeId === 'elementalist') {
-        this.applyHeal(p, Math.round(p.stats.maxHp * 0.14 * p.stats.healPower));
+        this.applyHeal(p, Math.round(p.stats.maxHp * 0.10 * p.stats.healPower));
       } else {
-        p.stats.shield = Math.min(p.stats.maxShield + 40, p.stats.shield + 40);
+        p.stats.shield = Math.min(p.stats.maxShield + 30, p.stats.shield + 30);
       }
       this.companionTimers.set(p.id, 0.1);
       this.spawnFriendlyHazard('frost_nova_ring', p.x, p.y, areaR, 0.4, 0, skillDef.color, p.id);
@@ -887,8 +895,8 @@ export class DungeonSimulation {
 
     // Holy Smite / Support & Celestial classes (shaman, astronomer, bishop, angel, sky)
     this.spawnFriendlyHazard('sanctuary_aura', p.x, p.y, areaR, 4.2 * p.stats.durationMultiplier, power * 0.38, skillDef.color, p.id);
-    this.applyHeal(p, Math.round(p.stats.maxHp * 0.22 * p.stats.healPower));
-    p.stats.shield = Math.min(p.stats.maxShield, p.stats.shield + 45);
+    this.applyHeal(p, Math.round(p.stats.maxHp * 0.15 * p.stats.healPower));
+    p.stats.shield = Math.min(p.stats.maxShield, p.stats.shield + 30);
     this.pushFloatText(p.x, p.y - 24, skillDef.namePt.toUpperCase(), skillDef.color);
     return true;
   }
@@ -901,19 +909,19 @@ export class DungeonSimulation {
 
     item.charges -= 1;
     if (item.effect === 'heal_burst') {
-      this.applyHeal(p, Math.round(p.stats.maxHp * 0.45));
+      this.applyHeal(p, Math.round(p.stats.maxHp * 0.30));
     } else if (item.effect === 'shield_wall') {
       for (const ally of this.state.players) {
         if (!ally.dead && !ally.downed) {
-          ally.stats.shield = Math.min(ally.stats.maxShield + 90, ally.stats.shield + 90);
+          ally.stats.shield = Math.min(ally.stats.maxShield + 65, ally.stats.shield + 65);
         }
       }
     } else if (item.effect === 'frenzy_tonic') {
       p.activeSkillCooldown *= 0.5;
-      p.resource = Math.min(p.maxResource, p.resource + 60);
+      p.resource = Math.min(p.maxResource, p.resource + 50);
     } else if (item.effect === 'purify_amber') {
-      this.applyHeal(p, Math.round(p.stats.maxHp * 0.35));
-      p.invulnTimer = Math.max(p.invulnTimer, 2.5);
+      this.applyHeal(p, Math.round(p.stats.maxHp * 0.24));
+      p.invulnTimer = Math.max(p.invulnTimer, 1.4);
     }
 
     if (item.charges <= 0) {
@@ -1128,7 +1136,7 @@ export class DungeonSimulation {
       );
       const gear = gearList[Math.floor(Math.random() * gearList.length)];
       if (gear) equipGear(p, gear);
-      this.applyHeal(p, Math.round(p.stats.maxHp * 0.3));
+      this.applyHeal(p, Math.round(p.stats.maxHp * 0.20));
       const node = this.state.interactives.find((n) => n.kind === 'event_altar');
       node?.usedByPlayerIds.push(p.id);
       p.pendingRoomModal = null;
@@ -1136,7 +1144,7 @@ export class DungeonSimulation {
     }
 
     if (action === 'rest_heal') {
-      this.applyHeal(p, Math.round(p.stats.maxHp * 0.65));
+      this.applyHeal(p, Math.round(p.stats.maxHp * 0.45));
       p.stats.shield = p.stats.maxShield;
       p.resource = p.maxResource;
       const node = this.state.interactives.find((n) => n.kind === 'rest_shrine');
@@ -1360,6 +1368,7 @@ export class DungeonSimulation {
       if (e.isBoss && e.phase === 1 && e.hp <= e.maxHp * 0.55) {
         e.phase = 2;
         e.speed *= 1.18;
+        e.shieldHp += Math.round(e.maxHp * 0.20);
         this.pushBanner(`${e.namePt} entrou na Fase 2!`);
       }
 
@@ -1461,10 +1470,40 @@ export class DungeonSimulation {
         e.targetX = e.x;
         e.targetY = e.y;
       } else if ((e.isBoss || e.isMiniboss) && e.actionCooldown <= 0) {
-        e.actionCooldown = e.isBoss ? (e.phase === 2 ? 2.4 : 3.2) : 3.4;
-        e.telegraphKind = e.isBoss && e.phase === 2 ? 'nova' : bestDist < 120 ? 'slam' : 'line';
-        e.telegraphTimer = 0.85;
-        e.telegraphMax = 0.85;
+        e.actionCooldown = e.isBoss ? (e.phase === 2 ? 1.85 : 2.55) : 2.8;
+        const step = Math.floor(e.aiTimer);
+        e.aiTimer += 1;
+        if (e.isBoss) {
+          let rotation: NonNullable<DungeonEnemyState['telegraphKind']>[];
+          if (e.defId === 'frg_boss_vulkar') {
+            rotation =
+              e.phase === 2
+                ? ['nova', 'forge_beam', 'slam', 'cone', 'summon']
+                : ['forge_beam', 'slam', 'cone', 'line'];
+          } else if (e.defId === 'fng_boss_sporath') {
+            rotation =
+              e.phase === 2
+                ? ['nova', 'poison_barrage', 'summon', 'cone', 'slam']
+                : ['poison_barrage', 'cone', 'summon', 'slam'];
+          } else {
+            // cat_boss_malakor & fallback dungeon boss
+            rotation =
+              e.phase === 2
+                ? ['nova', 'summon', 'cone', 'slam', 'line']
+                : ['line', 'slam', 'cone', 'summon'];
+          }
+          e.telegraphKind = rotation[step % rotation.length];
+        } else {
+          const miniRotation: NonNullable<DungeonEnemyState['telegraphKind']>[] =
+            bestDist < 120 ? ['slam', 'cone', 'nova'] : ['line', 'cone', 'slam'];
+          e.telegraphKind = miniRotation[step % miniRotation.length];
+        }
+        const isSpecialMove =
+          e.telegraphKind === 'nova' ||
+          e.telegraphKind === 'forge_beam' ||
+          e.telegraphKind === 'summon';
+        e.telegraphTimer = isSpecialMove ? 0.94 : 0.84;
+        e.telegraphMax = e.telegraphTimer;
         e.targetX = target.x;
         e.targetY = target.y;
         e.targetAngle = angle;
@@ -1531,6 +1570,118 @@ export class DungeonSimulation {
         }
       }
       this.spawnEnemyHazard('boss_telegraph', e.x, e.y, slamR, 0.4, 0, '#ef4444');
+    } else if (e.telegraphKind === 'cone') {
+      const bolts = e.isBoss ? (e.phase === 2 ? 7 : 5) : 4;
+      for (let i = 0; i < bolts; i++) {
+        const ang = e.targetAngle + (i / Math.max(1, bolts - 1) - 0.5) * 0.9;
+        this.state.projectiles.push({
+          id: this.allocId(),
+          ownerId: 'enemy',
+          fromEnemy: true,
+          x: e.x,
+          y: e.y,
+          vx: Math.cos(ang) * 285,
+          vy: Math.sin(ang) * 285,
+          radius: 8,
+          damage: e.damage * 0.88,
+          pierce: 1,
+          hitEnemyIds: [],
+          life: 2.0,
+          color: e.glowColor,
+          kind:
+            e.faction === 'abyssal_forge'
+              ? 'enemy_slag'
+              : e.faction === 'fungal_forest'
+              ? 'enemy_spore'
+              : 'enemy_orb',
+          tags: [],
+        });
+      }
+    } else if (e.telegraphKind === 'summon') {
+      if (this.state.enemies.length < 20) {
+        const summonTpl =
+          e.faction === 'abyssal_forge'
+            ? 'frg_slag_hound'
+            : e.faction === 'fungal_forest'
+            ? 'fng_spore_stalker'
+            : 'cat_bone_thrall';
+        for (const ox of [-40, 40]) {
+          this.state.enemies.push(
+            createScaledDungeonEnemy(
+              this.allocId(),
+              summonTpl,
+              Math.max(WALL_PAD, Math.min(ROOM_W - WALL_PAD, e.x + ox)),
+              Math.max(WALL_PAD, Math.min(ROOM_H - WALL_PAD, e.y + 24)),
+              this.state.scaleSnapshot
+            )
+          );
+        }
+        this.pushFloatText(e.x, e.y - 22, 'INVOCAR!', e.glowColor);
+      }
+      for (let i = 0; i < 4; i++) {
+        const ang = e.targetAngle + (i * Math.PI) / 2;
+        this.state.projectiles.push({
+          id: this.allocId(),
+          ownerId: 'enemy',
+          fromEnemy: true,
+          x: e.x,
+          y: e.y,
+          vx: Math.cos(ang) * 220,
+          vy: Math.sin(ang) * 220,
+          radius: 7,
+          damage: e.damage * 0.8,
+          pierce: 1,
+          hitEnemyIds: [],
+          life: 2.2,
+          color: e.glowColor,
+          kind: 'enemy_orb',
+          tags: [],
+        });
+      }
+    } else if (e.telegraphKind === 'forge_beam') {
+      for (let i = -2; i <= 2; i++) {
+        const ang = e.targetAngle + i * 0.09;
+        this.state.projectiles.push({
+          id: this.allocId(),
+          ownerId: 'enemy',
+          fromEnemy: true,
+          x: e.x,
+          y: e.y,
+          vx: Math.cos(ang) * 355,
+          vy: Math.sin(ang) * 355,
+          radius: 9,
+          damage: e.damage * 0.95,
+          pierce: 1,
+          hitEnemyIds: [],
+          life: 2.2,
+          color: '#fb923c',
+          kind: 'enemy_slag',
+          tags: [],
+        });
+      }
+      this.spawnEnemyHazard('magma_vent', e.targetX, e.targetY, 64, 3.6, e.damage * 0.45, '#f97316');
+    } else if (e.telegraphKind === 'poison_barrage') {
+      for (let i = -2; i <= 2; i++) {
+        const ang = e.targetAngle + i * 0.22;
+        this.state.projectiles.push({
+          id: this.allocId(),
+          ownerId: 'enemy',
+          fromEnemy: true,
+          x: e.x,
+          y: e.y,
+          vx: Math.cos(ang) * 255,
+          vy: Math.sin(ang) * 255,
+          radius: 8,
+          damage: e.damage * 0.85,
+          pierce: 1,
+          hitEnemyIds: [],
+          life: 2.4,
+          color: '#4ade80',
+          kind: 'enemy_spore',
+          tags: [],
+        });
+      }
+      this.spawnEnemyHazard('spore_cloud', e.targetX, e.targetY, 72, 4.0, e.damage * 0.4, '#4ade80');
     } else {
       // Targeted 3-bolt line barrage
       for (let i = -1; i <= 1; i++) {
@@ -1666,7 +1817,7 @@ export class DungeonSimulation {
           const owner = this.state.players.find((pl) => pl.id === hz.ownerId);
           for (const p of this.state.players) {
             if (!p.dead && !p.downed && Math.hypot(p.x - hz.x, p.y - hz.y) <= hz.radius) {
-              this.applyHeal(p, Math.round(p.stats.maxHp * 0.08));
+              this.applyHeal(p, Math.round(p.stats.maxHp * 0.05));
             }
           }
           if (owner) {

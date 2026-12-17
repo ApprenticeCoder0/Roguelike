@@ -479,6 +479,7 @@ async function startServer() {
         bestWave: Number(body.bestWave || 0),
         durationSeconds: Number(body.durationSeconds || 0),
         mode: body.mode === 'dungeon' ? 'dungeon' : 'infinite',
+        dungeonVictory: body.dungeonVictory === true,
         matchDetails,
       },
       typeof body.displayName === 'string' ? body.displayName : undefined
@@ -497,7 +498,7 @@ async function startServer() {
             : 0,
           chestsOpenedAdd: Number(matchDetails?.chestsOpened || 0),
           deathWavesSurvivedAdd: Number(matchDetails?.deathWavesSurvived || 0),
-          dungeonClearsAdd: body.mode === 'dungeon' ? 1 : 0,
+          dungeonClearsAdd: body.mode === 'dungeon' && body.dungeonVictory === true ? 1 : 0,
         },
         isAdmin
       );

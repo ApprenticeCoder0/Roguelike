@@ -213,6 +213,10 @@ export const MatchDetailModal: React.FC<MatchDetailModalProps> = ({ profile, onC
                         <Clock className="w-3.5 h-3.5 text-[#f3d078]" />
                         <strong>{formatDuration(activeMatch.durationSeconds)}</strong>
                       </span>
+                      <span>
+                        Velocidade:{' '}
+                        <strong className="text-[#f3d078]">{activeMatch.gameSpeed || 1}X</strong>
+                      </span>
                     </div>
                   </div>
                 </div>

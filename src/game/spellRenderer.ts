@@ -191,29 +191,47 @@ export class SpellPixelRenderer {
 
   public drawBossTelegraph(ctx: CanvasRenderingContext2D, t: BossTelegraph): void {
     const progress = Math.max(0, Math.min(1, 1 - t.timer / (t.maxTimer || 1)));
+    const imminent = progress > 0.75;
     const ix = Math.round(t.x);
     const iy = Math.round(t.y);
 
     if (t.type === 'CIRCLE') {
       const r = Math.round(t.radius || 48);
       ctx.save();
-      ctx.strokeStyle = t.color;
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = imminent ? '#fff5e4' : t.color;
+      ctx.lineWidth = imminent ? 3.5 : 2.5;
       ctx.beginPath();
       ctx.arc(ix, iy, r, 0, Math.PI * 2);
       ctx.stroke();
 
       ctx.fillStyle = t.color;
-      ctx.globalAlpha = 0.24;
+      ctx.globalAlpha = imminent ? 0.22 : 0.16;
       ctx.beginPath();
       ctx.arc(ix, iy, Math.max(4, Math.round(r * progress)), 0, Math.PI * 2);
       ctx.fill();
+
+      // Inner target reticle hairline
+      ctx.globalAlpha = 0.55;
+      ctx.strokeStyle = t.color;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(ix, iy, Math.max(4, Math.round(r * progress)), 0, Math.PI * 2);
+      ctx.stroke();
       ctx.restore();
     } else if (t.type === 'RING') {
-      const r = Math.round((t.radius || 120) * progress);
+      const maxR = Math.round(t.radius || 120);
+      const r = Math.round(maxR * progress);
       ctx.save();
       ctx.strokeStyle = t.color;
-      ctx.lineWidth = 4;
+      ctx.globalAlpha = 0.4;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(ix, iy, maxR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = imminent ? '#fff5e4' : t.color;
+      ctx.globalAlpha = 0.92;
+      ctx.lineWidth = imminent ? 4.5 : 3.5;
       ctx.beginPath();
       ctx.arc(ix, iy, Math.max(6, r), 0, Math.PI * 2);
       ctx.stroke();
@@ -225,12 +243,35 @@ export class SpellPixelRenderer {
       ctx.translate(ix, iy);
       ctx.rotate(t.angle || 0);
       ctx.fillStyle = t.color;
-      ctx.globalAlpha = 0.2 + progress * 0.28;
+      ctx.globalAlpha = 0.14 + progress * 0.18;
       ctx.fillRect(0, -Math.round(w / 2), Math.round(len * progress), w);
-      ctx.globalAlpha = 0.9;
-      ctx.strokeStyle = '#f3d078';
-      ctx.lineWidth = 2;
+      ctx.globalAlpha = imminent ? 0.98 : 0.85;
+      ctx.strokeStyle = imminent ? '#fff5e4' : '#f3d078';
+      ctx.lineWidth = imminent ? 2.5 : 2;
       ctx.strokeRect(0, -Math.round(w / 2), len, w);
+      ctx.restore();
+    } else if (t.type === 'CONE') {
+      const r = Math.round(t.radius || 260);
+      const ang = t.angle || 0;
+      const spread = t.coneSpread || 0.72;
+      ctx.save();
+      ctx.translate(ix, iy);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, Math.max(12, Math.round(r * progress)), ang - spread / 2, ang + spread / 2);
+      ctx.closePath();
+      ctx.fillStyle = t.color;
+      ctx.globalAlpha = 0.16 + progress * 0.16;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, r, ang - spread / 2, ang + spread / 2);
+      ctx.closePath();
+      ctx.globalAlpha = 0.88;
+      ctx.strokeStyle = imminent ? '#fff5e4' : t.color;
+      ctx.lineWidth = imminent ? 3 : 2;
+      ctx.stroke();
       ctx.restore();
     }
   }

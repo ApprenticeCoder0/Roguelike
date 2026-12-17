@@ -64,6 +64,7 @@ import {
   mergeRunOutcomeMetrics,
   parseUserAchievementsDoc,
   parseUserDungeonSaveDoc,
+  resolveDungeonClearsAdd,
   sanitizeDisplayNameClient,
   sanitizeFeaturedRunPayload,
   sanitizeUserAchievementsPayload,
@@ -908,6 +909,7 @@ export interface FeaturedMatchSnapshotDto {
   levelReached: number;
   chestsOpened: number;
   deathWavesSurvived: number;
+  gameSpeed?: 1 | 2 | 3;
   activeSpells: FeaturedMatchSpellDto[];
   fusedSpells: string[];
   items: FeaturedMatchItemDto[];
@@ -1059,6 +1061,7 @@ export interface SubmitRankingRunPayload {
   bestWave: number;
   durationSeconds: number;
   mode?: 'infinite' | 'dungeon';
+  dungeonVictory?: boolean;
   matchDetails?: {
     characterClass: string;
     subject: string;
@@ -1067,6 +1070,7 @@ export interface SubmitRankingRunPayload {
     levelReached?: number;
     chestsOpened?: number;
     deathWavesSurvived?: number;
+    gameSpeed?: 1 | 2 | 3;
     achievementsUnlocked?: number;
     activeSpells?: FeaturedMatchSpellDto[];
     fusedSpells?: string[];
@@ -1443,7 +1447,7 @@ export async function submitRankingRun(
           fusionsForgedAdd: Array.isArray(d?.fusedSpells) ? d.fusedSpells.length : 0,
           chestsOpenedAdd: Math.max(0, Math.floor(d?.chestsOpened || 0)),
           deathWavesSurvivedAdd: Math.max(0, Math.floor(d?.deathWavesSurvived || 0)),
-          dungeonClearsAdd: payload.mode === 'dungeon' ? 1 : 0,
+          dungeonClearsAdd: resolveDungeonClearsAdd(payload.mode, payload.dungeonVictory),
           achievementsUnlocked: d?.achievementsUnlocked,
         });
         if (progSnap.exists()) {
@@ -1629,6 +1633,9 @@ function docToFeaturedMatchSnapshot(data: Record<string, unknown>): FeaturedMatc
     levelReached: Math.max(1, Number(data.levelReached) || 1),
     chestsOpened: Math.max(0, Number(data.chestsOpened) || 0),
     deathWavesSurvived: Math.max(0, Number(data.deathWavesSurvived) || 0),
+    ...(data.gameSpeed === 1 || data.gameSpeed === 2 || data.gameSpeed === 3
+      ? { gameSpeed: data.gameSpeed }
+      : {}),
     activeSpells: Array.isArray(data.activeSpells)
       ? (data.activeSpells as FeaturedMatchSpellDto[])
       : [],

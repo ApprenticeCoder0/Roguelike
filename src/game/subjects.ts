@@ -119,12 +119,13 @@ export const SUBJECTS: Record<SubjectId, SubjectDefinition> = {
     descriptionPt: 'O mortal resiliente sobrevivente do apocalipse arcano.',
     color: '#c89d54',
     glowColor: '#8c6626',
-    bonusText: '+15% Max HP, +5% Movement Speed',
-    bonusTextPt: '+15% HP Máximo, +5% Velocidade de Movimento',
+    bonusText: '+14% Max HP, +5% Movement Speed, +3 Armor',
+    bonusTextPt: '+14% HP Máximo, +5% Velocidade, +3 Armadura',
     apply: (stats) => {
-      stats.maxHp = Math.round(stats.maxHp * 1.15);
+      stats.maxHp = Math.round(stats.maxHp * 1.14);
       stats.hp = stats.maxHp;
       stats.moveSpeed += 8;
+      stats.armor += 3;
     },
   },
   demon: {
@@ -213,11 +214,11 @@ export const SUBJECTS: Record<SubjectId, SubjectDefinition> = {
     descriptionPt: 'Nobre imortal das linhagens carmesins que converte abates em vitalidade.',
     color: '#9f1239',
     glowColor: '#5c0a1e',
-    bonusText: '+12 Attack, +0.4 Kill Heal, +8% Move Speed',
-    bonusTextPt: '+12 Ataque, +0.4 Cura por Abate, +8% Velocidade',
+    bonusText: '+12 Attack, +0.25 Kill Heal, +8% Move Speed',
+    bonusTextPt: '+12 Ataque, +0.25 Cura por Abate, +8% Velocidade',
     apply: (stats) => {
       stats.attack += 12;
-      stats.killHealAmount += 0.4;
+      stats.killHealAmount += 0.25;
       stats.moveSpeed += 12;
     },
   },
@@ -229,14 +230,14 @@ export const SUBJECTS: Record<SubjectId, SubjectDefinition> = {
     descriptionPt: 'Autômato de basalto animado por runas ancestrais, erguido como fortaleza viva.',
     color: '#a8a29e',
     glowColor: '#57534e',
-    bonusText: '+35% Max HP, +8 Armor, +40 Shield',
-    bonusTextPt: '+35% HP Máximo, +8 Armadura, +40 Escudo',
+    bonusText: '+30% Max HP, +8 Armor, +35 Shield',
+    bonusTextPt: '+30% HP Máximo, +8 Armadura, +35 Escudo',
     apply: (stats) => {
-      stats.maxHp = Math.round(stats.maxHp * 1.35);
+      stats.maxHp = Math.round(stats.maxHp * 1.30);
       stats.hp = stats.maxHp;
       stats.armor += 8;
-      stats.maxShield += 40;
-      stats.shield = Math.min(stats.maxShield, stats.shield + 40);
+      stats.maxShield += 35;
+      stats.shield = Math.min(stats.maxShield, stats.shield + 35);
     },
   },
   seraph_vessel: {
@@ -244,16 +245,16 @@ export const SUBJECTS: Record<SubjectId, SubjectDefinition> = {
     name: 'Seraphic Vessel',
     namePt: 'Receptáculo Seráfico',
     description: 'Sanctified astral shell sustaining radiant barriers and holy wrath.',
-    descriptionPt: 'Casca consagrada por luz astral que sustenta barreiras sagradas contínuas.',
+    descriptionPt: 'Casca consagrada por luz astral que sustenta barreiras sagradas equilibradas.',
     color: '#fef08a',
     glowColor: '#ca8a04',
-    bonusText: '+55 Shield, +2.0 HP Regen/s, +15% Boss/Elite Dmg',
-    bonusTextPt: '+55 Escudo, +2.0 Regen HP/s, +15% Dano vs Elites/Chefes',
+    bonusText: '+45 Shield, +1.2 HP Regen/s, +12% Boss/Elite Dmg',
+    bonusTextPt: '+45 Escudo, +1.2 Regen HP/s, +12% Dano vs Elites/Chefes',
     apply: (stats) => {
-      stats.maxShield += 55;
-      stats.shield = Math.min(stats.maxShield, stats.shield + 55);
-      stats.hpRegen += 2.0;
-      stats.eliteDamageBonus += 0.15;
+      stats.maxShield += 45;
+      stats.shield = Math.min(stats.maxShield, stats.shield + 45);
+      stats.hpRegen += 1.2;
+      stats.eliteDamageBonus += 0.12;
     },
   },
   void_wraith: {
@@ -264,12 +265,12 @@ export const SUBJECTS: Record<SubjectId, SubjectDefinition> = {
     descriptionPt: 'Entidade entre fendas dimensionais que dobra reflexos e golpes letais.',
     color: '#a855f7',
     glowColor: '#581c87',
-    bonusText: '+12% Evasion, +10% Crit Rate, +12% CDR',
-    bonusTextPt: '+12% Esquiva, +10% Taxa Crítica, +12% Redução de Recarga',
+    bonusText: '+9% Evasion, +8% Crit Rate, +10% CDR',
+    bonusTextPt: '+9% Esquiva, +8% Taxa Crítica, +10% Redução de Recarga',
     apply: (stats) => {
-      stats.evasionRate = Math.min(0.5, stats.evasionRate + 0.12);
-      stats.critRate += 0.10;
-      stats.cooldownReduction = Math.min(0.65, stats.cooldownReduction + 0.12);
+      stats.evasionRate = Math.min(0.36, stats.evasionRate + 0.09);
+      stats.critRate += 0.08;
+      stats.cooldownReduction = Math.min(0.58, stats.cooldownReduction + 0.10);
     },
   },
   frost_revenant: {
@@ -378,12 +379,12 @@ export const SUBJECTS: Record<SubjectId, SubjectDefinition> = {
     descriptionPt: 'Receptáculo simbiótico que prolonga maldições e converte baixas em vigor.',
     color: '#84cc16',
     glowColor: '#365314',
-    bonusText: '+30% Duration, +1.5 HP Regen/s, +0.3 Kill Heal',
-    bonusTextPt: '+30% Duração das Magias, +1.5 Regen HP/s, +0.3 Cura/Abate',
+    bonusText: '+28% Duration, +1.0 HP Regen/s, +0.2 Kill Heal',
+    bonusTextPt: '+28% Duração das Magias, +1.0 Regen HP/s, +0.2 Cura/Abate',
     apply: (stats) => {
-      stats.durationMultiplier += 0.30;
-      stats.hpRegen += 1.5;
-      stats.killHealAmount += 0.3;
+      stats.durationMultiplier += 0.28;
+      stats.hpRegen += 1.0;
+      stats.killHealAmount += 0.2;
     },
   },
   iron_valkyrie: {
@@ -394,12 +395,12 @@ export const SUBJECTS: Record<SubjectId, SubjectDefinition> = {
     descriptionPt: 'Donzela de batalha forjada em aço rúnico com barreiras móveis reforçadas.',
     color: '#94a3b8',
     glowColor: '#334155',
-    bonusText: '+65 Shield, +9 Armor, +12% Move Speed',
-    bonusTextPt: '+65 Escudo, +9 Armadura, +12% Velocidade',
+    bonusText: '+55 Shield, +8 Armor, +12% Move Speed',
+    bonusTextPt: '+55 Escudo, +8 Armadura, +12% Velocidade',
     apply: (stats) => {
-      stats.maxShield += 65;
-      stats.shield = Math.min(stats.maxShield, stats.shield + 65);
-      stats.armor += 9;
+      stats.maxShield += 55;
+      stats.shield = Math.min(stats.maxShield, stats.shield + 55);
+      stats.armor += 8;
       stats.moveSpeed += 18;
     },
   },
@@ -431,7 +432,7 @@ export const SUBJECTS: Record<SubjectId, SubjectDefinition> = {
     bonusTextPt: '+20 Ataque, +12% Redução Recarga, +25% Dano Crítico',
     apply: (stats) => {
       stats.attack += 20;
-      stats.cooldownReduction = Math.min(0.65, stats.cooldownReduction + 0.12);
+      stats.cooldownReduction = Math.min(0.58, stats.cooldownReduction + 0.12);
       stats.critDamage += 0.25;
     },
   },
@@ -440,16 +441,16 @@ export const SUBJECTS: Record<SubjectId, SubjectDefinition> = {
     name: 'Flesh Weaver',
     namePt: 'Tecelão Carmesim',
     description: 'Blood-sculpted immortal continually mending wounds through carnage.',
-    descriptionPt: 'Entidade escarlate imortal que reconstrói sua carne a cada monstro abatido.',
+    descriptionPt: 'Entidade escarlate imortal que reconstrói sua carne com moderação em batalha.',
     color: '#fb7185',
     glowColor: '#881337',
-    bonusText: '+30% Max HP, +0.6 Kill Heal, +2.0 HP Regen/s',
-    bonusTextPt: '+30% HP Máximo, +0.6 Cura por Abate, +2.0 Regen HP/s',
+    bonusText: '+24% Max HP, +0.35 Kill Heal, +1.2 HP Regen/s',
+    bonusTextPt: '+24% HP Máximo, +0.35 Cura por Abate, +1.2 Regen HP/s',
     apply: (stats) => {
-      stats.maxHp = Math.round(stats.maxHp * 1.30);
+      stats.maxHp = Math.round(stats.maxHp * 1.24);
       stats.hp = stats.maxHp;
-      stats.killHealAmount += 0.6;
-      stats.hpRegen += 2.0;
+      stats.killHealAmount += 0.35;
+      stats.hpRegen += 1.2;
     },
   },
   eclipse_fiend: {
@@ -460,13 +461,13 @@ export const SUBJECTS: Record<SubjectId, SubjectDefinition> = {
     descriptionPt: 'Convergência suprema entre eclipse solar e crepúsculo para caçar soberanos.',
     color: '#f59e0b',
     glowColor: '#1c1917',
-    bonusText: '+22% Attack Amp, +12% CDR, +22% Boss Dmg, +12% Crit',
-    bonusTextPt: '+22% Amplificação, +12% Recarga, +22% Dano Chefe, +12% Crítico',
+    bonusText: '+16% Attack Amp, +10% CDR, +16% Boss Dmg, +9% Crit',
+    bonusTextPt: '+16% Amplificação, +10% Recarga, +16% Dano Chefe, +9% Crítico',
     apply: (stats) => {
-      stats.attackAmplify += 0.22;
-      stats.cooldownReduction = Math.min(0.65, stats.cooldownReduction + 0.12);
-      stats.eliteDamageBonus += 0.22;
-      stats.critRate += 0.12;
+      stats.attackAmplify += 0.16;
+      stats.cooldownReduction = Math.min(0.58, stats.cooldownReduction + 0.10);
+      stats.eliteDamageBonus += 0.16;
+      stats.critRate += 0.09;
     },
   },
 };
@@ -554,8 +555,8 @@ export const CLASSES: Record<ClassId, ClassDefinition> = {
     startingSpell: 'cyclone',
     description: 'Conjures wandering tornados that trap and shred enemies.',
     descriptionPt: 'Invoca tornados errantes que prendem e trituram inimigos.',
-    perkText: 'Starts with Cyclone · +25% Duration · Active: Tempest Pulse',
-    perkTextPt: 'Inicia com Ciclone · +25% Duração · Ativa: Pulso da Tempestade',
+    perkText: 'Starts with Cyclone · +14% Attack Amp & +25% Duration · Active: Tempest Pulse',
+    perkTextPt: 'Inicia com Ciclone · +14% Amp e +25% Duração · Ativa: Pulso da Tempestade',
     color: '#5ca372',
     icon: 'wind',
     activeSkill: {
@@ -569,6 +570,8 @@ export const CLASSES: Record<ClassId, ClassDefinition> = {
       color: '#5ca372',
     },
     apply: (stats) => {
+      stats.attack += 10;
+      stats.attackAmplify += 0.14;
       stats.durationMultiplier += 0.25;
     },
   },
@@ -608,8 +611,8 @@ export const CLASSES: Record<ClassId, ClassDefinition> = {
     startingSpell: 'arcane_ray',
     description: 'Fires intense piercing rays of pure magical radiation.',
     descriptionPt: 'Dispara raios perfurantes intensos de radiação mágica.',
-    perkText: 'Starts with Arcane Ray · +15 Attack · Active: Prismatic Beam',
-    perkTextPt: 'Inicia com Raio Arcano · +15 Ataque · Ativa: Feixe Prismático',
+    perkText: 'Starts with Arcane Ray · +22 Attack & +8% CDR · Active: Prismatic Beam',
+    perkTextPt: 'Inicia com Raio Arcano · +22 Ataque e +8% Recarga · Ativa: Feixe Prismático',
     color: '#9c6ba6',
     icon: 'activity',
     activeSkill: {
@@ -623,7 +626,9 @@ export const CLASSES: Record<ClassId, ClassDefinition> = {
       color: '#9c6ba6',
     },
     apply: (stats) => {
-      stats.attack += 15;
+      stats.attack += 22;
+      stats.attackAmplify += 0.10;
+      stats.cooldownReduction = Math.min(0.58, stats.cooldownReduction + 0.08);
     },
   },
   astronomer: {
@@ -633,8 +638,8 @@ export const CLASSES: Record<ClassId, ClassDefinition> = {
     startingSpell: 'satellite',
     description: 'Orchestrates revolving orbital spheres like a celestial shield.',
     descriptionPt: 'Rege esferas orbitais giratórias como um escudo celeste.',
-    perkText: 'Starts with Satellite (+1 Sphere) · Active: Gravity Collapse',
-    perkTextPt: 'Inicia com Satélite (+1 Esfera) · Ativa: Colapso Gravitacional',
+    perkText: 'Starts with Satellite (+1 Sphere) · +14% Size & +12 Attack · Active: Gravity Collapse',
+    perkTextPt: 'Inicia com Satélite (+1 Esfera) · +14% Área e +12 Ataque · Ativa: Colapso Gravitacional',
     color: '#d9a441',
     icon: 'orbit',
     activeSkill: {
@@ -648,7 +653,9 @@ export const CLASSES: Record<ClassId, ClassDefinition> = {
       color: '#d9a441',
     },
     apply: (stats) => {
-      stats.sizeMultiplier += 0.10;
+      stats.attack += 12;
+      stats.sizeMultiplier += 0.14;
+      stats.cooldownReduction = Math.min(0.58, stats.cooldownReduction + 0.06);
     },
   },
   bishop: {
@@ -712,8 +719,8 @@ export const CLASSES: Record<ClassId, ClassDefinition> = {
     startingSpell: 'meteor',
     description: 'Drops colossal molten meteors leaving scorched devastation.',
     descriptionPt: 'Faz cair meteoros de magma colossal deixando destruição calcinada.',
-    perkText: 'Starts with Meteor · +20% Size · Active: Cataclysm',
-    perkTextPt: 'Inicia com Meteoro · +20% Tamanho · Ativa: Cataclismo',
+    perkText: 'Starts with Meteor · +22% Size & +16% Attack Amp · Active: Cataclysm',
+    perkTextPt: 'Inicia com Meteoro · +22% Área e +16% Amp · Ativa: Cataclismo',
     color: '#c43c35',
     icon: 'flame',
     activeSkill: {
@@ -727,7 +734,8 @@ export const CLASSES: Record<ClassId, ClassDefinition> = {
       color: '#c43c35',
     },
     apply: (stats) => {
-      stats.sizeMultiplier += 0.20;
+      stats.attackAmplify += 0.16;
+      stats.sizeMultiplier += 0.22;
     },
   },
 
@@ -795,24 +803,24 @@ export const CLASSES: Record<ClassId, ClassDefinition> = {
     startingSpell: 'aegis_ward',
     description: 'Celestial defender wielding holy projectiles, wings, healing light, and barriers.',
     descriptionPt: 'Guardião celestial com luz sagrada, asas, cura contínua e barreiras divinas.',
-    perkText: 'Holy Barrier (+60 Shield) & +2.5 Regen/s · Active: Seraphic Aegis',
-    perkTextPt: 'Barreira Sagrada (+60 Escudo) e +2.5 Regen/s · Ativa: Égide Seráfica',
+    perkText: 'Holy Barrier (+50 Shield) & +1.4 Regen/s · Active: Seraphic Aegis',
+    perkTextPt: 'Barreira Sagrada (+50 Escudo) e +1.4 Regen/s · Ativa: Égide Seráfica',
     color: '#fef08a',
     icon: 'shield',
     activeSkill: {
       id: 'seraphic_barrier',
       name: 'Seraphic Barrier',
       namePt: 'Barreira Seráfica',
-      description: 'Grants +110 Barrier Shield, heals 18% Max HP, and calls down Celestial Punishment.',
-      descriptionPt: 'Concede +110 Escudo, cura 18% HP e invoca Punição Celestial.',
+      description: 'Grants +80 Barrier Shield, heals 12% Max HP, and calls down Celestial Punishment.',
+      descriptionPt: 'Concede +80 Escudo, cura 12% HP e invoca Punição Celestial.',
       cooldown: 13,
       icon: 'shield',
       color: '#fef08a',
     },
     apply: (stats) => {
-      stats.maxShield += 60;
-      stats.shield = Math.min(stats.maxShield, stats.shield + 60);
-      stats.hpRegen += 2.5;
+      stats.maxShield += 50;
+      stats.shield = Math.min(stats.maxShield, stats.shield + 50);
+      stats.hpRegen += 1.4;
       stats.moveSpeed += 12;
     },
   },
@@ -878,8 +886,8 @@ export const CLASSES: Record<ClassId, ClassDefinition> = {
     startingSpell: 'chain_arc',
     description: 'Dimensional nomad manipulating void portals, blinks, and chaining arcs.',
     descriptionPt: 'Nômade dimensional que dobra portais do vazio e arcos em cadeia.',
-    perkText: '+10% Evasion & +15% Move Speed · Active: Phase Blink',
-    perkTextPt: '+10% Esquiva e +15% Velocidade · Ativa: Salto Dimensional',
+    perkText: '+10% Evasion, +15% Move Speed & +10% CDR · Active: Phase Blink',
+    perkTextPt: '+10% Esquiva, +15% Velocidade e +10% Recarga · Ativa: Salto Dimensional',
     color: '#c084fc',
     icon: 'orbit',
     activeSkill: {
@@ -893,8 +901,10 @@ export const CLASSES: Record<ClassId, ClassDefinition> = {
       color: '#c084fc',
     },
     apply: (stats) => {
-      stats.evasionRate = Math.min(0.5, stats.evasionRate + 0.10);
+      stats.attack += 12;
+      stats.evasionRate = Math.min(0.36, stats.evasionRate + 0.10);
       stats.moveSpeed += 20;
+      stats.cooldownReduction = Math.min(0.58, stats.cooldownReduction + 0.10);
     },
   },
   sky: {
@@ -1083,8 +1093,8 @@ export const CLASSES: Record<ClassId, ClassDefinition> = {
       id: 'miasma_flask',
       name: 'Miasma Flask',
       namePt: 'Frasco de Miasma',
-      description: 'Hurls corrosive flasks onto dense swarms and restores 12% Max HP.',
-      descriptionPt: 'Arremessa frascos corrosivos nos enxames mais densos e restaura 12% HP.',
+      description: 'Hurls corrosive flasks onto dense swarms and restores 10% Max HP.',
+      descriptionPt: 'Arremessa frascos corrosivos nos enxames mais densos e restaura 10% HP.',
       cooldown: 10,
       icon: 'flask-conical',
       color: '#84cc16',
@@ -1092,8 +1102,8 @@ export const CLASSES: Record<ClassId, ClassDefinition> = {
     apply: (stats) => {
       stats.sizeMultiplier += 0.25;
       stats.durationMultiplier += 0.25;
-      stats.killHealAmount += 0.4;
-      stats.hpRegen += 1.5;
+      stats.killHealAmount += 0.25;
+      stats.hpRegen += 1.0;
     },
   },
   blood_mage: {
@@ -1103,8 +1113,8 @@ export const CLASSES: Record<ClassId, ClassDefinition> = {
     startingSpell: 'incineration',
     description: 'Channels boiling vital essence into ferocious crimson incineration.',
     descriptionPt: 'Canaliza essência sanguínea em chamas escarlates vorazes e cura por abate.',
-    perkText: 'Starts with Incineration · +60 HP & +0.5 Kill Heal · Active: Crimson Ritual',
-    perkTextPt: 'Inicia com Incineração · +60 HP e +0,5 Cura/Abate · Ativa: Ritual Carmesim',
+    perkText: 'Starts with Incineration · +55 HP & +0.3 Kill Heal · Active: Crimson Ritual',
+    perkTextPt: 'Inicia com Incineração · +55 HP e +0,3 Cura/Abate · Ativa: Ritual Carmesim',
     color: '#e11d48',
     icon: 'flame',
     activeSkill: {
@@ -1119,10 +1129,10 @@ export const CLASSES: Record<ClassId, ClassDefinition> = {
     },
     apply: (stats) => {
       stats.attack += 25;
-      stats.attackAmplify += 0.18;
-      stats.maxHp += 60;
-      stats.hp += 60;
-      stats.killHealAmount += 0.5;
+      stats.attackAmplify += 0.16;
+      stats.maxHp += 55;
+      stats.hp += 55;
+      stats.killHealAmount += 0.30;
     },
   },
   spellblade: {
@@ -1219,28 +1229,28 @@ export const CLASSES: Record<ClassId, ClassDefinition> = {
     startingSpell: 'chronos_rift',
     description: 'Apex sovereign of the Abyss wielding temporal rifts, barriers, and void rays.',
     descriptionPt: 'Soberano máximo do Abismo que domina fendas temporais, barreiras e raios do vazio.',
-    perkText: '+28% Amp, +80 Shield, +10% Evasion & +25% Boss Dmg · Active: Void Cataclysm',
-    perkTextPt: '+28% Amp, +80 Escudo, +10% Esquiva e +25% Chefe · Ativa: Cataclismo do Vazio',
+    perkText: '+20% Amp, +65 Shield, +8% Evasion & +18% Boss Dmg · Active: Void Cataclysm',
+    perkTextPt: '+20% Amp, +65 Escudo, +8% Esquiva e +18% Chefe · Ativa: Cataclismo do Vazio',
     color: '#c084fc',
     icon: 'crown',
     activeSkill: {
       id: 'void_cataclysm',
       name: 'Void Cataclysm',
       namePt: 'Cataclismo do Vazio',
-      description: 'Grants +90 Shield, brief phase invulnerability, slows foes, and fires 10 void bolts.',
-      descriptionPt: 'Concede +90 Escudo, fase dimensional, retarda hordas e lança 10 raios do vazio.',
+      description: 'Grants +70 Shield, brief phase invulnerability, slows foes, and fires 10 void bolts.',
+      descriptionPt: 'Concede +70 Escudo, fase dimensional, retarda hordas e lança 10 raios do vazio.',
       cooldown: 11,
       icon: 'crown',
       color: '#c084fc',
     },
     apply: (stats) => {
-      stats.attack += 32;
-      stats.attackAmplify += 0.28;
-      stats.cooldownReduction = Math.min(0.65, stats.cooldownReduction + 0.14);
-      stats.evasionRate = Math.min(0.5, stats.evasionRate + 0.10);
-      stats.maxShield += 80;
-      stats.shield = Math.min(stats.maxShield, stats.shield + 80);
-      stats.eliteDamageBonus += 0.25;
+      stats.attack += 26;
+      stats.attackAmplify += 0.20;
+      stats.cooldownReduction = Math.min(0.58, stats.cooldownReduction + 0.11);
+      stats.evasionRate = Math.min(0.36, stats.evasionRate + 0.08);
+      stats.maxShield += 65;
+      stats.shield = Math.min(stats.maxShield, stats.shield + 65);
+      stats.eliteDamageBonus += 0.18;
     },
   },
   god_of_guardians: {

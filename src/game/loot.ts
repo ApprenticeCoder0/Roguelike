@@ -261,8 +261,8 @@ export const SUPPORT_ITEMS: LootItemDefinition[] = [
     id: 'ironclad_pauldrons',
     name: 'Ironclad Pauldrons',
     namePt: 'Ombreiras de Ferro',
-    description: '+5 Flat Armor and +5% Damage Reduction. Max 2 stacks.',
-    descriptionPt: '+5 de Armadura e +5% Redução de Dano. Máx. 2 acumulações.',
+    description: '+4 Flat Armor and +4% Damage Reduction. Max 2 stacks.',
+    descriptionPt: '+4 de Armadura e +4% Redução de Dano. Máx. 2 acumulações.',
     rarity: 'common',
     kind: 'support',
     category: 'defensive',
@@ -271,16 +271,16 @@ export const SUPPORT_ITEMS: LootItemDefinition[] = [
     maxStacks: 2,
     recycleValue: 10,
     apply: (s, lvl = 1) => {
-      s.armor += 5 + (lvl - 1) * 2;
-      s.damageTakenReduction = Math.min(0.62, s.damageTakenReduction + 0.05 + (lvl - 1) * 0.015);
+      s.armor += 4 + (lvl - 1) * 1.5;
+      s.damageTakenReduction = Math.min(0.56, s.damageTakenReduction + 0.04 + (lvl - 1) * 0.012);
     },
   },
   {
     id: 'wardens_aegis',
     name: "Warden's Wardstone",
     namePt: 'Pedra Protetora do Guardião',
-    description: 'Grants +42 Rechargeable Shield and +25 Max HP. Max 2 stacks.',
-    descriptionPt: 'Concede +42 de Escudo Protetor e +25 HP Máximo. Máx. 2 acumulações.',
+    description: 'Grants +36 Rechargeable Shield and +24 Max HP. Max 2 stacks.',
+    descriptionPt: 'Concede +36 de Escudo Protetor e +24 HP Máximo. Máx. 2 acumulações.',
     rarity: 'rare',
     kind: 'support',
     category: 'defensive',
@@ -289,19 +289,19 @@ export const SUPPORT_ITEMS: LootItemDefinition[] = [
     maxStacks: 2,
     recycleValue: 18,
     apply: (s, lvl = 1) => {
-      const bonusShield = 42 + (lvl - 1) * 14;
+      const bonusShield = 36 + (lvl - 1) * 15;
       s.maxShield += bonusShield;
       s.shield = Math.min(s.maxShield, s.shield + bonusShield);
-      s.maxHp += 25 + (lvl - 1) * 8;
-      s.hp = Math.min(s.maxHp, s.hp + 25);
+      s.maxHp += 24 + (lvl - 1) * 8;
+      s.hp = Math.min(s.maxHp, s.hp + 24);
     },
   },
   {
     id: 'bloodmoss_vial',
     name: 'Bloodmoss Vial',
     namePt: 'Frasco de Musgo Sanguíneo',
-    description: '+0.75 HP Regen/sec (+0.30/lvl) and +12 Life Orb Healing. Max 2 stacks.',
-    descriptionPt: '+0.75 Regen HP/seg (+0.30/nv) e +12 Cura em Orbes. Máx. 2 acumulações.',
+    description: '+0.45 HP Regen/sec (+0.20/lvl) and +8 Life Orb Healing. Max 2 stacks.',
+    descriptionPt: '+0.45 Regen HP/seg (+0.20/nv) e +8 Cura em Orbes. Máx. 2 acumulações.',
     rarity: 'common',
     kind: 'support',
     category: 'defensive',
@@ -310,16 +310,16 @@ export const SUPPORT_ITEMS: LootItemDefinition[] = [
     maxStacks: 2,
     recycleValue: 12,
     apply: (s, lvl = 1) => {
-      s.hpRegen += 0.75 + (lvl - 1) * 0.30;
-      s.lifeOrbRecovery += 12 + (lvl - 1) * 4;
+      s.hpRegen += 0.45 + (lvl - 1) * 0.20;
+      s.lifeOrbRecovery += 8 + (lvl - 1) * 3;
     },
   },
   {
     id: 'phantom_cloak',
     name: 'Veil of Shadows',
     namePt: 'Véu das Sombras',
-    description: '+6% Evasion Rate and +7% Damage Reduction. Unique stack (1).',
-    descriptionPt: '+6% Esquiva e +7% Redução de Dano. Único (1/1).',
+    description: '+5% Evasion Rate and +6% Damage Reduction. Unique stack (1).',
+    descriptionPt: '+5% Esquiva e +6% Redução de Dano. Único (1/1).',
     rarity: 'epic',
     kind: 'support',
     category: 'defensive',
@@ -328,8 +328,8 @@ export const SUPPORT_ITEMS: LootItemDefinition[] = [
     maxStacks: 1,
     recycleValue: 24,
     apply: (s, lvl = 1) => {
-      s.evasionRate = Math.min(0.42, s.evasionRate + 0.06 + (lvl - 1) * 0.015);
-      s.damageTakenReduction = Math.min(0.62, s.damageTakenReduction + 0.07);
+      s.evasionRate = Math.min(0.36, s.evasionRate + 0.05 + (lvl - 1) * 0.012);
+      s.damageTakenReduction = Math.min(0.56, s.damageTakenReduction + 0.06);
     },
   },
 
@@ -485,8 +485,8 @@ export const SUPPORT_ITEMS: LootItemDefinition[] = [
     id: 'sanguine_tooth',
     name: 'Sanguine Fang',
     namePt: 'Presa Sanguínea',
-    description: 'Restores +0.20 HP per kill (+0.08/lvl) & +8 Attack. Max 2 stacks.',
-    descriptionPt: 'Restaura +0.20 HP por abate (+0.08/nv) e +8 Ataque. Máx. 2 acumulações.',
+    description: 'Restores +0.12 HP per kill (+0.05/lvl) & +8 Attack. Max 2 stacks.',
+    descriptionPt: 'Restaura +0.12 HP por abate (+0.05/nv) e +8 Ataque. Máx. 2 acumulações.',
     rarity: 'rare',
     kind: 'support',
     category: 'special',
@@ -495,7 +495,7 @@ export const SUPPORT_ITEMS: LootItemDefinition[] = [
     maxStacks: 2,
     recycleValue: 18,
     apply: (s, lvl = 1) => {
-      s.killHealAmount += 0.20 + (lvl - 1) * 0.08;
+      s.killHealAmount += 0.12 + (lvl - 1) * 0.05;
       s.attack += 8 + (lvl - 1) * 3;
     },
   },
@@ -509,8 +509,8 @@ export const RELIC_ITEMS: LootItemDefinition[] = [
     id: 'philosophers_stone',
     name: "Philosopher's Stone",
     namePt: 'Pedra Filosofal',
-    description: '+40 Max HP (+12/lvl), +1.0 HP Regen/s (+0.30/lvl), +15% Mana Gain. Unique Relic (1).',
-    descriptionPt: '+40 HP Máximo (+12/nv), +1.0 Regen HP/seg (+0.30/nv), +15% Mana. Relíquia Única (1/1).',
+    description: '+35 Max HP (+10/lvl), +0.65 HP Regen/s (+0.20/lvl), +15% Mana Gain. Unique Relic (1).',
+    descriptionPt: '+35 HP Máximo (+10/nv), +0.65 Regen HP/seg (+0.20/nv), +15% Mana. Relíquia Única (1/1).',
     rarity: 'rare',
     kind: 'relic',
     category: 'defensive',
@@ -519,10 +519,10 @@ export const RELIC_ITEMS: LootItemDefinition[] = [
     maxStacks: 1,
     recycleValue: 35,
     apply: (s, lvl = 1) => {
-      const hpAdd = 40 + (lvl - 1) * 12;
+      const hpAdd = 35 + (lvl - 1) * 10;
       s.maxHp += hpAdd;
       s.hp = Math.min(s.maxHp, s.hp + hpAdd);
-      s.hpRegen += 1.0 + (lvl - 1) * 0.30;
+      s.hpRegen += 0.65 + (lvl - 1) * 0.20;
       s.manaGainMultiplier += 0.15;
     },
   },
@@ -601,8 +601,8 @@ export const RELIC_ITEMS: LootItemDefinition[] = [
     id: 'aegis_of_immortals',
     name: 'Aegis of Immortals',
     namePt: 'Égide dos Imortais',
-    description: '+15% Damage Reduction, +90 Barrier Shield, +7% Evasion. Unique Relic (1).',
-    descriptionPt: '+15% Redução de Dano, +90 Escudo, +7% Esquiva. Relíquia Única (1/1).',
+    description: '+12% Damage Reduction, +70 Barrier Shield, +6% Evasion. Unique Relic (1).',
+    descriptionPt: '+12% Redução de Dano, +70 Escudo, +6% Esquiva. Relíquia Única (1/1).',
     rarity: 'legendary',
     kind: 'relic',
     category: 'defensive',
@@ -611,11 +611,11 @@ export const RELIC_ITEMS: LootItemDefinition[] = [
     maxStacks: 1,
     recycleValue: 60,
     apply: (s, lvl = 1) => {
-      s.damageTakenReduction = Math.min(0.62, s.damageTakenReduction + 0.15);
-      const bonus = 90 + (lvl - 1) * 22;
+      s.damageTakenReduction = Math.min(0.56, s.damageTakenReduction + 0.12);
+      const bonus = 70 + (lvl - 1) * 18;
       s.maxShield += bonus;
       s.shield = Math.min(s.maxShield, s.shield + bonus);
-      s.evasionRate = Math.min(0.42, s.evasionRate + 0.07);
+      s.evasionRate = Math.min(0.36, s.evasionRate + 0.06);
     },
   },
   {
@@ -684,8 +684,8 @@ export const DIVINE_ARTIFACTS: LootItemDefinition[] = [
     id: 'divine_seraphic_bastion',
     name: 'Seraphic Bastion',
     namePt: 'Bastião Seráfico',
-    description: 'DIVINE: +180 Barrier Shield, +130 Max HP, +2.0 Regen/s, +12 Armor. Unique (1).',
-    descriptionPt: 'DIVINO: +180 Escudo, +130 HP Máximo, +2.0 Regen/s, +12 Armadura. Único (1/1).',
+    description: 'DIVINE: +140 Barrier Shield, +110 Max HP, +1.2 Regen/s, +10 Armor. Unique (1).',
+    descriptionPt: 'DIVINO: +140 Escudo, +110 HP Máximo, +1.2 Regen/s, +10 Armadura. Único (1/1).',
     rarity: 'divine',
     kind: 'divine_artifact',
     category: 'defensive',
@@ -694,13 +694,13 @@ export const DIVINE_ARTIFACTS: LootItemDefinition[] = [
     maxStacks: 1,
     recycleValue: 120,
     apply: (s, lvl = 1) => {
-      const sh = 180 + (lvl - 1) * 35;
+      const sh = 140 + (lvl - 1) * 28;
       s.maxShield += sh;
       s.shield = Math.min(s.maxShield, s.shield + sh);
-      s.maxHp += 130 + (lvl - 1) * 20;
-      s.hp = Math.min(s.maxHp, s.hp + 130);
-      s.hpRegen += 2.0 + (lvl - 1) * 0.5;
-      s.armor += 12;
+      s.maxHp += 110 + (lvl - 1) * 18;
+      s.hp = Math.min(s.maxHp, s.hp + 110);
+      s.hpRegen += 1.2 + (lvl - 1) * 0.35;
+      s.armor += 10;
     },
   },
   {
@@ -745,8 +745,8 @@ export const DIVINE_ARTIFACTS: LootItemDefinition[] = [
     id: 'divine_crimson_heart',
     name: 'Heart of the Primordial',
     namePt: 'Coração Primordial',
-    description: 'DIVINE: +65 Attack, +45% Crit Damage, +0.9 HP Heal per kill. Unique (1).',
-    descriptionPt: 'DIVINO: +65 Ataque, +45% Dano Crítico, +0.9 Cura por Abate. Único (1/1).',
+    description: 'DIVINE: +55 Attack, +38% Crit Damage, +0.55 HP Heal per kill. Unique (1).',
+    descriptionPt: 'DIVINO: +55 Ataque, +38% Dano Crítico, +0.55 Cura por Abate. Único (1/1).',
     rarity: 'divine',
     kind: 'divine_artifact',
     category: 'special',
@@ -755,9 +755,9 @@ export const DIVINE_ARTIFACTS: LootItemDefinition[] = [
     maxStacks: 1,
     recycleValue: 120,
     apply: (s, lvl = 1) => {
-      s.attack += 65 + (lvl - 1) * 16;
-      s.critDamage += 0.45 + (lvl - 1) * 0.08;
-      s.killHealAmount += 0.9;
+      s.attack += 55 + (lvl - 1) * 14;
+      s.critDamage += 0.38 + (lvl - 1) * 0.08;
+      s.killHealAmount += 0.55;
     },
   },
 ];
@@ -790,10 +790,10 @@ export const CHEST_COMPENSATORY_REWARD_CONFIG: Record<
   ChestTier,
   { bonusShards: number; healRatio: number; shieldBonus: number }
 > = {
-  common: { bonusShards: 28, healRatio: 0.15, shieldBonus: 12 },
-  rare: { bonusShards: 48, healRatio: 0.25, shieldBonus: 22 },
-  epic: { bonusShards: 78, healRatio: 0.35, shieldBonus: 35 },
-  divine: { bonusShards: 125, healRatio: 0.50, shieldBonus: 60 },
+  common: { bonusShards: 28, healRatio: 0.10, shieldBonus: 8 },
+  rare: { bonusShards: 48, healRatio: 0.16, shieldBonus: 16 },
+  epic: { bonusShards: 78, healRatio: 0.22, shieldBonus: 24 },
+  divine: { bonusShards: 125, healRatio: 0.30, shieldBonus: 40 },
 };
 
 export function computeCompensatoryChestReward(
@@ -1189,36 +1189,36 @@ export const BLACK_MARKET_SERVICES: Record<BlackMarketServiceId, BlackMarketServ
   heal_potion: {
     id: 'heal_potion',
     namePt: 'Poção de Sangue Carmesim',
-    descriptionPt: 'Restaura 32% do HP Máximo imediatamente.',
-    baseCost: 22,
-    waveIncrement: 2.0,
-    maxUsesPerWave: 2,
+    descriptionPt: 'Restaura 22% do HP Máximo imediatamente.',
+    baseCost: 26,
+    waveIncrement: 2.8,
+    maxUsesPerWave: 1,
     color: '#22c55e',
   },
   shield_temper: {
     id: 'shield_temper',
     namePt: 'Têmpera Rúnica',
-    descriptionPt: 'Forja +75 de Escudo Protetor na barreira.',
-    baseCost: 26,
-    waveIncrement: 2.2,
-    maxUsesPerWave: 2,
+    descriptionPt: 'Forja +55 de Escudo Protetor na barreira.',
+    baseCost: 30,
+    waveIncrement: 3.0,
+    maxUsesPerWave: 1,
     color: '#38bdf8',
   },
   abyssal_pact: {
     id: 'abyssal_pact',
     namePt: 'Pacto Abissal de Sangue',
     descriptionPt: 'Sacrifica 10% do HP atual por +18% de Dano por 25s.',
-    baseCost: 30,
-    waveIncrement: 2.5,
+    baseCost: 34,
+    waveIncrement: 3.2,
     maxUsesPerWave: 1,
     color: '#f43f5e',
   },
   purify_elixir: {
     id: 'purify_elixir',
     namePt: 'Elixir Temporal',
-    descriptionPt: 'Reduz recarga da Habilidade Ativa em 50% e cura +18% HP.',
-    baseCost: 28,
-    waveIncrement: 2.4,
+    descriptionPt: 'Reduz recarga da Habilidade Ativa em 35% e cura +12% HP.',
+    baseCost: 34,
+    waveIncrement: 3.4,
     maxUsesPerWave: 1,
     color: '#a855f7',
   },
@@ -1233,6 +1233,51 @@ export function getBlackMarketServiceCost(
   const waveScale = Math.max(0, currentWave - 1) * def.waveIncrement;
   const repeatMult = 1 + Math.max(0, usesThisWave) * 0.35;
   return Math.round((def.baseCost + waveScale) * repeatMult);
+}
+
+export interface BlackMarketServiceEffectResult {
+  hp: number;
+  shield: number;
+  maxShield: number;
+  abyssalPactTimer: number;
+  activeSkillCooldown: number;
+  playerSlowTimer: number;
+  playerInvulnTimer: number;
+}
+
+export function resolveBlackMarketServiceEffect(
+  service: BlackMarketServiceId,
+  current: {
+    hp: number;
+    maxHp: number;
+    shield: number;
+    maxShield: number;
+    abyssalPactTimer: number;
+    activeSkillCooldown: number;
+    playerSlowTimer: number;
+    playerInvulnTimer: number;
+  }
+): BlackMarketServiceEffectResult {
+  const next: BlackMarketServiceEffectResult = { ...current };
+  if (service === 'heal_potion') {
+    const heal = Math.round(current.maxHp * 0.22);
+    next.hp = Math.min(current.maxHp, current.hp + heal);
+  } else if (service === 'shield_temper') {
+    next.maxShield = Math.max(current.maxShield, 55);
+    next.shield = Math.min(next.maxShield, current.shield + 55);
+  } else if (service === 'abyssal_pact') {
+    const sacrifice = Math.min(Math.max(0, current.hp - 1), Math.round(current.hp * 0.1));
+    next.hp = Math.max(1, current.hp - sacrifice);
+    next.abyssalPactTimer = 25;
+  } else if (service === 'purify_elixir') {
+    next.playerSlowTimer = 0;
+    next.playerInvulnTimer = Math.max(current.playerInvulnTimer, 0.8);
+    next.activeSkillCooldown = Math.max(0, current.activeSkillCooldown * 0.65);
+    next.hp = Math.min(current.maxHp, current.hp + Math.round(current.maxHp * 0.12));
+    next.maxShield = Math.max(current.maxShield, 40);
+    next.shield = Math.min(next.maxShield, current.shield + 28);
+  }
+  return next;
 }
 
 export function getUpgradeCost(item: InventoryItem, currentWave: number = 1): number {

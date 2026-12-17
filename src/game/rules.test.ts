@@ -555,21 +555,21 @@ test('Expansion: 22 Receptacles (6 starter + 16 superior) configure unique stats
   }
 
   const vampire = createInitialStats('vampire', 'wizard');
-  assert.ok(vampire.killHealAmount >= 0.4);
+  assert.ok(vampire.killHealAmount >= 0.2);
   assert.ok(vampire.moveSpeed > 155);
 
   const golem = createInitialStats('golem', 'wizard');
-  assert.ok(golem.maxHp >= 290);
+  assert.ok(golem.maxHp >= 280);
   assert.ok(golem.armor >= 8);
-  assert.ok(golem.maxShield >= 40);
+  assert.ok(golem.maxShield >= 35);
 
   const seraph = createInitialStats('seraph_vessel', 'wizard');
-  assert.ok(seraph.maxShield >= 55);
-  assert.ok(seraph.eliteDamageBonus >= 0.15);
+  assert.ok(seraph.maxShield >= 45);
+  assert.ok(seraph.eliteDamageBonus >= 0.12);
 
   const wraith = createInitialStats('void_wraith', 'wizard');
-  assert.ok(wraith.evasionRate >= 0.15);
-  assert.ok(wraith.critRate >= 0.15);
+  assert.ok(wraith.evasionRate >= 0.09);
+  assert.ok(wraith.critRate >= 0.13);
 
   const frost = createInitialStats('frost_revenant', 'wizard');
   assert.ok(frost.durationMultiplier >= 1.25);
@@ -603,19 +603,19 @@ test('Magic Survival Basic Passive Magics scale core stats and integrate into le
     { id: 'arcane_ward', level: 2 },
   ]);
 
-  assert.ok(stats.attackAmplify >= 0.30 - 0.001);
-  assert.equal(stats.maxHp, baseHp + Math.round(220 * 0.12 * 2));
-  assert.ok(stats.hpRegen >= 1.6 - 0.001);
-  assert.ok(stats.cooldownReduction >= 0.10 - 0.001);
+  assert.ok(stats.attackAmplify >= 0.27 - 0.001);
+  assert.equal(stats.maxHp, baseHp + Math.round(220 * 0.11 * 2));
+  assert.ok(stats.hpRegen >= 1.26 - 0.001);
+  assert.ok(stats.cooldownReduction >= 0.09 - 0.001);
   assert.ok(stats.sizeMultiplier >= 1.18 - 0.001);
   assert.equal(stats.moveSpeed, baseSpeed + Math.round(155 * 0.05 * 2));
-  assert.ok(stats.critRate >= 0.14 - 0.001);
-  assert.ok(stats.critDamage >= 2.24 - 0.001);
+  assert.ok(stats.critRate >= 0.13 - 0.001);
+  assert.ok(stats.critDamage >= 2.22 - 0.001);
   assert.ok(stats.durationMultiplier >= 1.20 - 0.001);
   assert.equal(stats.itemPickupRange, Math.round(basePickup * 1.44));
   assert.ok(stats.manaGainMultiplier >= 1.22 - 0.001);
-  assert.ok(stats.armor >= 5);
-  assert.ok(stats.maxShield >= 36);
+  assert.ok(stats.armor >= 4);
+  assert.ok(stats.maxShield >= 28);
 
   // Level-up pool includes Magic Survival passive magics and stops offering maxed ones
   const spells: ActiveSpell[] = [{ id: 'fireball', level: 2, lastCastTime: 0, cooldownTimer: 0 }];
@@ -760,11 +760,11 @@ test('Damage Calculation: 7 isolated scenarios prevent double-crit & runaway >20
   assert.equal(d2.critMultiplier, 2.0);
   assert.equal(d2.finalDamage, 200);
 
-  // 3. Attack Power + Spell Level scaling (attack=150, lv4 => 1.5 * 1.54 = 2.31x => 231)
+  // 3. Attack Power + Spell Level scaling (attack=150, lv4 => 1.5 * 1.525 = 2.2875x => 229)
   const s3 = neutralStats();
   s3.attack = 150;
   const d3 = calculateDamageBreakdown({ baseDamage: 100, stats: s3, spellLevel: 4, forceCrit: false });
-  assert.equal(d3.finalDamage, 231);
+  assert.equal(d3.finalDamage, 229);
 
   // 4. Diminishing returns & hard caps on stacked AttackAmplify + CritDamage
   const s4 = neutralStats();
@@ -1087,7 +1087,7 @@ test('Bestiary & Waves include all 15 Monster Races and 24 Enemy Archetypes with
 test('Arenas Rebalance: Basalt Ruins stays 1.0 baseline while Foundry & Grove scale difficulty cleanly', async () => {
   const { INFINITE_ARENAS, INFINITE_ARENA_LIST } = await import('./arenas');
 
-  assert.equal(INFINITE_ARENA_LIST.length, 4);
+  assert.equal(INFINITE_ARENA_LIST.length, 7);
 
   const basalt = INFINITE_ARENAS.basalt_ruins;
   assert.equal(basalt.xpMultiplier, 1.0);
@@ -1097,7 +1097,13 @@ test('Arenas Rebalance: Basalt Ruins stays 1.0 baseline while Foundry & Grove sc
   assert.equal(basalt.bossHpMult, 1.0);
   assert.equal(basalt.hazardKind, 'none');
 
-  for (const arenaId of ['molten_foundry', 'fungal_grove'] as const) {
+  for (const arenaId of [
+    'molten_foundry',
+    'fungal_grove',
+    'obsidian_citadel',
+    'eclipse_cathedral',
+    'abyssal_throne',
+  ] as const) {
     const arena = INFINITE_ARENAS[arenaId];
     assert.ok(arena.xpMultiplier >= 1.05);
     assert.ok(arena.shardMultiplier >= 1.05);
@@ -1109,6 +1115,12 @@ test('Arenas Rebalance: Basalt Ruins stays 1.0 baseline while Foundry & Grove sc
     assert.ok(arena.bossHpMult > 1.15);
     assert.notEqual(arena.hazardKind, 'none');
   }
+
+  assert.ok(
+    INFINITE_ARENAS.abyssal_throne.bossHpMult > INFINITE_ARENAS.eclipse_cathedral.bossHpMult &&
+      INFINITE_ARENAS.eclipse_cathedral.bossHpMult > INFINITE_ARENAS.obsidian_citadel.bossHpMult &&
+      INFINITE_ARENAS.obsidian_citadel.bossHpMult > INFINITE_ARENAS.chaos.bossHpMult
+  );
 
   const chaos = INFINITE_ARENAS.chaos;
   assert.equal(chaos.doubleBaseStats, true);
@@ -1150,7 +1162,7 @@ test('CHAOS Arena: doubles ONLY Race+Class base deltas without doubling passives
   // Applying passives afterwards adds flat normal increments without being doubled
   const ampBeforePassive = chaosStats.attackAmplify;
   applyPassiveMagics(chaosStats, [{ id: 'intelligence', level: 2 }]);
-  assert.ok(Math.abs(chaosStats.attackAmplify - (ampBeforePassive + 0.20)) < 0.001);
+  assert.ok(Math.abs(chaosStats.attackAmplify - (ampBeforePassive + 0.18)) < 0.001);
 
   // Mulberry32 PRNG determinism & factor bounds
   const rngA = createMulberry32(987654321);
@@ -1429,6 +1441,48 @@ test('Account Persistence Round-Trip: achievements, dungeon save, progression, a
   });
   assert.equal(prog.dungeonClears, 3);
   assert.equal(prog.achievementsUnlocked, achPayload.unlockedIds.length);
+});
+
+test('resolveBlackMarketServiceEffect aligns heal, shield, abyssal pact sacrifice/duration, and purify cooldown reduction with BLACK_MARKET_SERVICES', async () => {
+  const { BLACK_MARKET_SERVICES, resolveBlackMarketServiceEffect } = await import('./loot');
+
+  assert.ok(BLACK_MARKET_SERVICES.heal_potion.descriptionPt.includes('22%'));
+  assert.ok(BLACK_MARKET_SERVICES.shield_temper.descriptionPt.includes('+55'));
+  assert.ok(BLACK_MARKET_SERVICES.abyssal_pact.descriptionPt.includes('10%') && BLACK_MARKET_SERVICES.abyssal_pact.descriptionPt.includes('25s'));
+  assert.ok(BLACK_MARKET_SERVICES.purify_elixir.descriptionPt.includes('35%') && BLACK_MARKET_SERVICES.purify_elixir.descriptionPt.includes('12%'));
+
+  const base = {
+    hp: 100,
+    maxHp: 200,
+    shield: 10,
+    maxShield: 20,
+    abyssalPactTimer: 0,
+    activeSkillCooldown: 12,
+    playerSlowTimer: 3,
+    playerInvulnTimer: 0,
+  };
+
+  const healed = resolveBlackMarketServiceEffect('heal_potion', base);
+  assert.equal(healed.hp, 144); // 100 + 22% of 200 (44)
+
+  const shielded = resolveBlackMarketServiceEffect('shield_temper', base);
+  assert.equal(shielded.maxShield, 55);
+  assert.equal(shielded.shield, 55);
+
+  const pact = resolveBlackMarketServiceEffect('abyssal_pact', base);
+  assert.equal(pact.hp, 90); // 100 - 10% current HP
+  assert.equal(pact.abyssalPactTimer, 25);
+
+  // Sacrifice never self-kills even at 1 HP
+  const lowHpPact = resolveBlackMarketServiceEffect('abyssal_pact', { ...base, hp: 1 });
+  assert.equal(lowHpPact.hp, 1);
+  assert.equal(lowHpPact.abyssalPactTimer, 25);
+
+  const purified = resolveBlackMarketServiceEffect('purify_elixir', base);
+  assert.equal(purified.playerSlowTimer, 0);
+  assert.ok(Math.abs(purified.activeSkillCooldown - 7.8) < 1e-6); // 35% cooldown reduction
+  assert.equal(purified.hp, 124); // 100 + 12% of 200 (24)
+  assert.ok(purified.playerInvulnTimer >= 0.8);
 });
 
 

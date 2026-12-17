@@ -98,19 +98,19 @@ export function getEnemyXpReward(
 }
 
 export const STAT_CAPS = {
-  maxHpRegen: 8.5,
-  attackAmplifySoftStart: 0.90,
-  maxAttackAmplify: 2.15,
-  maxCritRate: 0.85,
-  critDamageSoftStart: 2.65,
-  maxCritDamage: 3.25,
-  maxDamageTakenReduction: 0.62,
-  maxEvasionRate: 0.42,
-  maxCooldownReduction: 0.65,
-  maxEliteDamageBonus: 0.85,
-  maxSizeMultiplier: 2.4,
-  maxDurationMultiplier: 2.2,
-  maxKillHealAmount: 2.0,
+  maxHpRegen: 5.5,
+  attackAmplifySoftStart: 0.78,
+  maxAttackAmplify: 1.85,
+  maxCritRate: 0.80,
+  critDamageSoftStart: 2.40,
+  maxCritDamage: 2.95,
+  maxDamageTakenReduction: 0.56,
+  maxEvasionRate: 0.36,
+  maxCooldownReduction: 0.58,
+  maxEliteDamageBonus: 0.70,
+  maxSizeMultiplier: 2.35,
+  maxDurationMultiplier: 2.15,
+  maxKillHealAmount: 1.2,
 } as const;
 
 export function applyStatSoftCapsAndLimits(stats: PlayerStats): PlayerStats {
@@ -119,12 +119,12 @@ export function applyStatSoftCapsAndLimits(stats: PlayerStats): PlayerStats {
   const curvedAmp =
     amp <= softStart
       ? amp
-      : softStart + (amp - softStart) / (1 + (amp - softStart) * 0.85);
+      : softStart + (amp - softStart) / (1 + (amp - softStart) * 0.95);
 
   const cd = Math.max(1.0, stats.critDamage);
   const cdSoft = STAT_CAPS.critDamageSoftStart;
   const curvedCritDmg =
-    cd <= cdSoft ? cd : cdSoft + (cd - cdSoft) / (1 + (cd - cdSoft) * 0.9);
+    cd <= cdSoft ? cd : cdSoft + (cd - cdSoft) / (1 + (cd - cdSoft) * 1.0);
 
   return {
     ...stats,
@@ -143,9 +143,9 @@ export function applyStatSoftCapsAndLimits(stats: PlayerStats): PlayerStats {
 }
 
 export function computeCooldown(baseCooldown: number, stats: PlayerStats, spellLevel: number): number {
-  const levelBonus = Math.max(0, (spellLevel - 1) * 0.025);
+  const levelBonus = Math.max(0, (spellLevel - 1) * 0.024);
   const totalReduction = Math.min(STAT_CAPS.maxCooldownReduction, stats.cooldownReduction + levelBonus);
-  return Math.max(0.18, baseCooldown * (1 - totalReduction));
+  return Math.max(0.22, baseCooldown * (1 - totalReduction));
 }
 
 export function calculatePreCritSpellDamage(
@@ -156,7 +156,7 @@ export function calculatePreCritSpellDamage(
   const capped = applyStatSoftCapsAndLimits(stats);
   const attackRatio = Math.max(0.1, capped.attack / 100);
   const amplifyRatio = 1 + capped.attackAmplify;
-  const levelMult = 1 + Math.max(0, spellLevel - 1) * 0.18;
+  const levelMult = 1 + Math.max(0, spellLevel - 1) * 0.175;
   return baseDamage * attackRatio * amplifyRatio * levelMult;
 }
 
@@ -269,14 +269,14 @@ export function applyPassiveMagics(
 
     switch (p.id) {
       case 'intelligence':
-        stats.attackAmplify += 0.10 * lv;
+        stats.attackAmplify += 0.09 * lv;
         break;
       case 'vitality':
-        stats.maxHp += Math.round(220 * 0.12 * lv);
-        stats.hpRegen += 0.55 * lv;
+        stats.maxHp += Math.round(220 * 0.11 * lv);
+        stats.hpRegen += 0.38 * lv;
         break;
       case 'fast_casting':
-        stats.cooldownReduction = Math.min(STAT_CAPS.maxCooldownReduction, stats.cooldownReduction + 0.05 * lv);
+        stats.cooldownReduction = Math.min(STAT_CAPS.maxCooldownReduction, stats.cooldownReduction + 0.045 * lv);
         break;
       case 'arcane_effuse':
         stats.sizeMultiplier += 0.09 * lv;
@@ -286,7 +286,7 @@ export function applyPassiveMagics(
         break;
       case 'snipe':
         stats.critRate = Math.min(STAT_CAPS.maxCritRate, stats.critRate + 0.045 * lv);
-        stats.critDamage += 0.12 * lv;
+        stats.critDamage += 0.11 * lv;
         break;
       case 'concentration':
         stats.durationMultiplier += 0.10 * lv;
@@ -296,8 +296,8 @@ export function applyPassiveMagics(
         stats.manaGainMultiplier += 0.11 * lv;
         break;
       case 'arcane_ward':
-        stats.armor += 2.5 * lv;
-        stats.maxShield += 18 * lv;
+        stats.armor += 2.2 * lv;
+        stats.maxShield += 14 * lv;
         break;
     }
   }
@@ -553,8 +553,8 @@ export function generateUpgradeOptions(
       type: 'stat_boon',
       title: 'Arcane Power',
       titlePt: 'Poder Arcano',
-      description: '+15% Attack Amplification.',
-      descriptionPt: '+15% Amplificação de Ataque.',
+      description: '+12% Attack Amplification.',
+      descriptionPt: '+12% Amplificação de Ataque.',
       color: '#f43f5e',
       icon: 'flame',
       levelBadge: 'BOON',
@@ -563,8 +563,8 @@ export function generateUpgradeOptions(
       type: 'stat_boon',
       title: 'Haste Aura',
       titlePt: 'Aura da Rapidez',
-      description: '+8% Movement Speed and +6% Cooldown Reduction.',
-      descriptionPt: '+8% Velocidade de Movimento e +6% Redução de Recarga.',
+      description: '+8% Movement Speed and +5% Cooldown Reduction.',
+      descriptionPt: '+8% Velocidade de Movimento e +5% Redução de Recarga.',
       color: '#38bdf8',
       icon: 'wind',
       levelBadge: 'BOON',
@@ -573,8 +573,8 @@ export function generateUpgradeOptions(
       type: 'stat_boon',
       title: 'Colossal Expansion',
       titlePt: 'Expansão Colossal',
-      description: '+15% All Magics Size and Area.',
-      descriptionPt: '+15% Tamanho e Área de Todas as Magias.',
+      description: '+12% All Magics Size and Area.',
+      descriptionPt: '+12% Tamanho e Área de Todas as Magias.',
       color: '#a855f7',
       icon: 'maximize',
       levelBadge: 'BOON',
@@ -583,8 +583,8 @@ export function generateUpgradeOptions(
       type: 'stat_boon',
       title: 'Deadly Precision',
       titlePt: 'Precisão Mortal',
-      description: '+8% Critical Strike Rate, +25% Critical Strike Damage.',
-      descriptionPt: '+8% Chance Crítica, +25% Dano Crítico.',
+      description: '+6% Critical Strike Rate, +18% Critical Strike Damage.',
+      descriptionPt: '+6% Chance Crítica, +18% Dano Crítico.',
       color: '#eab308',
       icon: 'crosshair',
       levelBadge: 'BOON',
@@ -603,8 +603,8 @@ export function generateUpgradeOptions(
       type: 'stat_boon',
       title: 'Vitality Blessing',
       titlePt: 'Bênção de Vitalidade',
-      description: '+40 Max HP, +1.0 HP Regen/sec.',
-      descriptionPt: '+40 HP Máximo, +1.0 Regeneração de HP/seg.',
+      description: '+30 Max HP, +0.6 HP Regen/sec.',
+      descriptionPt: '+30 HP Máximo, +0.6 Regeneração de HP/seg.',
       color: '#22c55e',
       icon: 'heart',
       levelBadge: 'BOON',

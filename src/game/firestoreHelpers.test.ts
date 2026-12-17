@@ -307,3 +307,66 @@ test('sanitizeUserAchievementsPayload & sanitizeUserDungeonSavePayload enforce F
   assert.deepEqual(parsedDungeon?.regionsCleared.sort(), ['abyssal_forge', 'buried_catacombs']);
 });
 
+test('resolveDungeonClearsAdd awards clears exclusively for victorious dungeon runs', async () => {
+  const { resolveDungeonClearsAdd } = await import('./firestoreHelpers');
+  assert.equal(resolveDungeonClearsAdd('dungeon', true), 1);
+  assert.equal(resolveDungeonClearsAdd('dungeon', false), 0);
+  assert.equal(resolveDungeonClearsAdd('dungeon', undefined), 0);
+  assert.equal(resolveDungeonClearsAdd('infinite', true), 0);
+  assert.equal(resolveDungeonClearsAdd(undefined, undefined), 0);
+});
+
+test('UX selectedGameSpeed and FeaturedRunPayload gameSpeed sanitize strictly to 1 | 2 | 3', async () => {
+  const { sanitizeGameSpeed, sanitizeUxSettings } = await import('./uxSettings');
+
+  assert.equal(sanitizeGameSpeed(1), 1);
+  assert.equal(sanitizeGameSpeed(2), 2);
+  assert.equal(sanitizeGameSpeed(3), 3);
+  assert.equal(sanitizeGameSpeed(99), 1);
+  assert.equal(sanitizeGameSpeed('2'), 1);
+
+  const ux = sanitizeUxSettings({ selectedGameSpeed: 3 });
+  assert.equal(ux.selectedGameSpeed, 3);
+  const uxBad = sanitizeUxSettings({ selectedGameSpeed: 5 as never });
+  assert.equal(uxBad.selectedGameSpeed, 1);
+
+  const featWithSpeed = sanitizeFeaturedRunPayload('uid_speed', 'latest', {
+    runId: 'run_speed_3',
+    monstersSlain: 300,
+    totalDamageDealt: 120_000,
+    bestWave: 8,
+    durationSeconds: 180,
+    mode: 'infinite',
+    matchDetails: {
+      characterClass: 'wizard',
+      subject: 'human',
+      gameSpeed: 3,
+      activeSpells: [],
+      fusedSpells: [],
+      items: [],
+      activePassives: [],
+    },
+  });
+  assert.equal(featWithSpeed.gameSpeed, 3);
+
+  const featInvalidSpeed = sanitizeFeaturedRunPayload('uid_speed_bad', 'latest', {
+    runId: 'run_speed_bad',
+    monstersSlain: 300,
+    totalDamageDealt: 120_000,
+    bestWave: 8,
+    durationSeconds: 180,
+    mode: 'infinite',
+    matchDetails: {
+      characterClass: 'wizard',
+      subject: 'human',
+      gameSpeed: 9 as never,
+      activeSpells: [],
+      fusedSpells: [],
+      items: [],
+      activePassives: [],
+    },
+  });
+  assert.equal(featInvalidSpeed.gameSpeed, undefined);
+});
+
+

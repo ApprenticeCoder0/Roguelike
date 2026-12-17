@@ -233,6 +233,10 @@
         "deathWavesSurvived": {
           "type": "number"
         },
+        "gameSpeed": {
+          "type": "number",
+          "enum": [1, 2, 3]
+        },
         "activeSpells": {
           "type": "array"
         },

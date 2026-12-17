@@ -11,10 +11,10 @@ const DIFFICULTY_PRESET: Record<
   DungeonDifficultyId,
   { hpMult: number; dmgMult: number; countMult: number; eliteBonus: number; labelPt: string }
 > = {
-  normal: { hpMult: 1.0, dmgMult: 1.0, countMult: 1.0, eliteBonus: 0, labelPt: 'Normal' },
-  veteran: { hpMult: 1.28, dmgMult: 1.18, countMult: 1.15, eliteBonus: 0.08, labelPt: 'Veterano' },
-  nightmare: { hpMult: 1.62, dmgMult: 1.38, countMult: 1.3, eliteBonus: 0.16, labelPt: 'Pesadelo' },
-  abyssal: { hpMult: 2.05, dmgMult: 1.62, countMult: 1.45, eliteBonus: 0.25, labelPt: 'Abissal' },
+  normal: { hpMult: 1.02, dmgMult: 1.0, countMult: 1.0, eliteBonus: 0.02, labelPt: 'Normal' },
+  veteran: { hpMult: 1.42, dmgMult: 1.25, countMult: 1.20, eliteBonus: 0.12, labelPt: 'Veterano' },
+  nightmare: { hpMult: 1.86, dmgMult: 1.48, countMult: 1.36, eliteBonus: 0.22, labelPt: 'Pesadelo' },
+  abyssal: { hpMult: 2.28, dmgMult: 1.72, countMult: 1.52, eliteBonus: 0.30, labelPt: 'Abissal' },
 };
 
 const REGION_PRESET: Record<DungeonRegionId, number> = {
@@ -179,13 +179,13 @@ export function freezeEncounterDifficulty(params: {
       : 1.0;
 
   const hpMultiplier = Number(
-    (diff.hpMult * regMult * depthFactor * partyHpFactor * roomTypeBonus * (1 + powerDelta * 0.42)).toFixed(3)
+    (diff.hpMult * regMult * depthFactor * partyHpFactor * roomTypeBonus * (1 + powerDelta * 0.54)).toFixed(3)
   );
   const damageMultiplier = Number(
-    (diff.dmgMult * (0.95 + regMult * 0.08) * (1 + params.depth * 0.045) * partyDamageFactor * (1 + powerDelta * 0.16)).toFixed(3)
+    (diff.dmgMult * (0.95 + regMult * 0.08) * (1 + params.depth * 0.045) * partyDamageFactor * (1 + powerDelta * 0.22)).toFixed(3)
   );
   const enemyCountMultiplier = Number((diff.countMult * partyCountFactor).toFixed(3));
-  const eliteChance = Math.min(0.65, 0.08 + params.depth * 0.045 + diff.eliteBonus);
+  const eliteChance = Math.min(0.68, 0.09 + params.depth * 0.048 + diff.eliteBonus);
 
   return {
     roomId: params.roomId,

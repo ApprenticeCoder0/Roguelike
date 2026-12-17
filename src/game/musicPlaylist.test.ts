@@ -550,3 +550,87 @@ test('Playlist back/forward history, direct track selection, and search filterin
   player.destroy();
   assert.equal(active.size, 0);
 });
+
+test('SoundEngine detaches gesture-unlock hooks asynchronously after autoplay unlock resolves and prevents double play() fade reset', async () => {
+  const originalWindow = (globalThis as { window?: unknown }).window;
+  const listeners = new Map<string, Set<() => void>>();
+  let addCalls = 0;
+  let removeCalls = 0;
+
+  (globalThis as { window?: unknown }).window = {
+    addEventListener(type: string, fn: () => void) {
+      addCalls += 1;
+      let set = listeners.get(type);
+      if (!set) {
+        set = new Set();
+        listeners.set(type, set);
+      }
+      set.add(fn);
+    },
+    removeEventListener(type: string, fn: () => void) {
+      if (listeners.get(type)?.delete(fn)) {
+        removeCalls += 1;
+      }
+    },
+  };
+
+  let blocked = true;
+  let playInvocationCount = 0;
+  let pendingResolve: (() => void) | null = null;
+  const created: FakeAudioElement[] = [];
+
+  try {
+    const player = new BackgroundMusicPlayer({
+      fadeInMs: 40,
+      fadeOutMs: 0,
+      fadeTickMs: 10,
+      rng: createSeededRng(15),
+      createAudio: (url) => {
+        const el = new FakeAudioElement(url, {
+          onPlay: () => {
+            playInvocationCount += 1;
+            if (blocked) {
+              const err = new Error('Autoplay blocked');
+              (err as { name: string }).name = 'NotAllowedError';
+              return Promise.reject(err);
+            }
+            return new Promise<void>((resolve) => {
+              pendingResolve = resolve;
+            });
+          },
+        });
+        created.push(el);
+        return el;
+      },
+    });
+
+    const engine = new SoundEngine(player);
+    engine.startMusic();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(engine.getMusicState().status, 'awaiting_unlock');
+    assert.equal(addCalls, 3);
+    assert.equal(removeCalls, 0);
+
+    // Trigger unlock via simulated pointerdown -> play() is async pending
+    blocked = false;
+    for (const fn of Array.from(listeners.get('pointerdown') || [])) fn();
+    const resolveUnlock = pendingResolve as (() => void) | null;
+    assert.ok(resolveUnlock, 'Expected async play() promise in flight');
+    const playsAfterUnlock = playInvocationCount;
+
+    // Resolve async play() -> gesture hooks must detach automatically via subscription
+    resolveUnlock();
+    await new Promise((r) => setTimeout(r, 65));
+    assert.equal(engine.getMusicState().status, 'playing');
+    assert.equal(removeCalls, 3);
+    assert.equal(listeners.get('pointerdown')?.size || 0, 0);
+
+    // Extra startMusic() while already playing does not trigger extra play() or fade reset
+    engine.startMusic();
+    assert.equal(playInvocationCount, playsAfterUnlock);
+
+    player.destroy();
+  } finally {
+    (globalThis as { window?: unknown }).window = originalWindow;
+  }
+});

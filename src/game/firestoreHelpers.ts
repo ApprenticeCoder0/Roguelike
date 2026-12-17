@@ -1,4 +1,4 @@
-import type { ClassId, SubjectId } from './types';
+import type { ClassId, GameSpeed, SubjectId } from './types';
 import {
   EMPTY_RACE_PROGRESS,
   getUnlockedClassIds,
@@ -116,6 +116,7 @@ export interface ClientRunSubmissionInput {
     chestsOpened?: number;
     deathWavesSurvived?: number;
     achievementsUnlocked?: number;
+    gameSpeed?: GameSpeed;
     activeSpells?: ClientMatchSpellPayload[];
     fusedSpells?: string[];
     items?: ClientMatchItemPayload[];
@@ -144,6 +145,7 @@ export interface SanitizedFeaturedRunData {
   levelReached: number;
   chestsOpened: number;
   deathWavesSurvived: number;
+  gameSpeed?: GameSpeed;
   activeSpells: ClientMatchSpellPayload[];
   fusedSpells: string[];
   items: ClientMatchItemPayload[];
@@ -466,6 +468,10 @@ export function sanitizeFeaturedRunPayload(
     activePassives,
   };
 
+  if (d.gameSpeed === 1 || d.gameSpeed === 2 || d.gameSpeed === 3) {
+    base.gameSpeed = d.gameSpeed;
+  }
+
   if (d.activeSkill && typeof d.activeSkill === 'object') {
     base.activeSkill = {
       id: sanitizeShortLabelClient(d.activeSkill.id, 'skill', 36),
@@ -509,6 +515,13 @@ export function mergeProgressionMetricsSafe(
     sanitizedIncoming.bestWave = current.bestWave;
   }
   return clampProgressionToFirestoreBounds(mergeRaceProgressMax(current, sanitizedIncoming));
+}
+
+export function resolveDungeonClearsAdd(
+  mode?: 'infinite' | 'dungeon',
+  dungeonVictory?: boolean
+): number {
+  return mode === 'dungeon' && dungeonVictory === true ? 1 : 0;
 }
 
 export function mergeRunOutcomeMetrics(

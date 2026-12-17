@@ -1,3 +1,5 @@
+import type { GameSpeed } from './types';
+
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 export type TouchHandedness = 'right' | 'left';
 export type InputMode = 'keyboard' | 'touch' | 'gamepad';
@@ -22,6 +24,7 @@ export interface UserUxSettings {
   compactHud: boolean;
   graphicsQuality: GraphicsQuality;
   reducedMotion: boolean;
+  selectedGameSpeed: GameSpeed;
   touchControls: TouchControlsSettings;
   gamepadSettings: GamepadCustomizationSettings;
 }
@@ -30,6 +33,7 @@ export const DEFAULT_UX_SETTINGS: UserUxSettings = {
   compactHud: false,
   graphicsQuality: 'high',
   reducedMotion: false,
+  selectedGameSpeed: 1,
   touchControls: {
     size: 1.0,
     opacity: 0.78,
@@ -55,6 +59,11 @@ function clampNumber(value: unknown, min: number, max: number, fallback: number,
   return Math.round(clamped * factor) / factor;
 }
 
+export function sanitizeGameSpeed(value: unknown, fallback: GameSpeed = 1): GameSpeed {
+  if (value === 1 || value === 2 || value === 3) return value;
+  return fallback === 1 || fallback === 2 || fallback === 3 ? fallback : 1;
+}
+
 export function isValidGraphicsQuality(value: unknown): value is GraphicsQuality {
   return value === 'low' || value === 'medium' || value === 'high';
 }
@@ -68,6 +77,7 @@ export function sanitizeUxSettings(
       compactHud: fallback.compactHud,
       graphicsQuality: fallback.graphicsQuality,
       reducedMotion: fallback.reducedMotion,
+      selectedGameSpeed: sanitizeGameSpeed(fallback.selectedGameSpeed, 1),
       touchControls: { ...fallback.touchControls },
       gamepadSettings: { ...fallback.gamepadSettings },
     };
@@ -85,6 +95,10 @@ export function sanitizeUxSettings(
       : fallback.graphicsQuality,
     reducedMotion:
       typeof raw.reducedMotion === 'boolean' ? raw.reducedMotion : fallback.reducedMotion,
+    selectedGameSpeed: sanitizeGameSpeed(
+      raw.selectedGameSpeed,
+      fallback.selectedGameSpeed
+    ),
     touchControls: {
       size: clampNumber(rawTouch.size, 0.75, 1.4, fallback.touchControls.size),
       opacity: clampNumber(rawTouch.opacity, 0.25, 0.95, fallback.touchControls.opacity),

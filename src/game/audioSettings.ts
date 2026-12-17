@@ -6,6 +6,9 @@ export type AudioBiome =
   | 'molten_foundry'
   | 'fungal_grove'
   | 'chaos'
+  | 'obsidian_citadel'
+  | 'eclipse_cathedral'
+  | 'abyssal_throne'
   | 'buried_catacombs'
   | 'abyssal_forge'
   | 'fungal_forest';
@@ -244,6 +247,78 @@ export function resolveBiomeSoundProfile(biome: AudioBiome): BiomeSoundProfile {
           cricket: 0.0,
           bird: 0.12,
           cosmicChime: 0.54,
+        },
+      };
+    case 'obsidian_citadel':
+      return {
+        biome,
+        droneBaseHz: 46.25, // F#1 deep citadel anvil
+        droneDetuneHz: 0.55,
+        droneFilterHz: 160,
+        droneLfoHz: 0.095,
+        droneLevel: 0.054,
+        windCenterHz: 350,
+        windQ: 1.7,
+        windLfoHz: 0.15,
+        windLevel: 0.04,
+        eventIntervalMinMs: 950,
+        eventIntervalMaxMs: 2100,
+        footstepSurface: 'ember',
+        weights: {
+          waterDrop: 0.06,
+          emberCrackle: 0.58,
+          leafRustle: 0.04,
+          cricket: 0.0,
+          bird: 0.04,
+          cosmicChime: 0.28,
+        },
+      };
+    case 'eclipse_cathedral':
+      return {
+        biome,
+        droneBaseHz: 58.27, // A#1 hollow cathedral choir drone
+        droneDetuneHz: 0.8,
+        droneFilterHz: 230,
+        droneLfoHz: 0.14,
+        droneLevel: 0.052,
+        windCenterHz: 680,
+        windQ: 2.3,
+        windLfoHz: 0.16,
+        windLevel: 0.042,
+        eventIntervalMinMs: 1150,
+        eventIntervalMaxMs: 2450,
+        footstepSurface: 'void',
+        weights: {
+          waterDrop: 0.16,
+          emberCrackle: 0.08,
+          leafRustle: 0.06,
+          cricket: 0.0,
+          bird: 0.08,
+          cosmicChime: 0.62,
+        },
+      };
+    case 'abyssal_throne':
+      return {
+        biome,
+        droneBaseHz: 43.65, // F1 ninth-circle sovereign hum
+        droneDetuneHz: 0.9,
+        droneFilterHz: 195,
+        droneLfoHz: 0.16,
+        droneLevel: 0.056,
+        windCenterHz: 520,
+        windQ: 2.2,
+        windLfoHz: 0.19,
+        windLevel: 0.044,
+        eventIntervalMinMs: 900,
+        eventIntervalMaxMs: 2050,
+        footstepSurface: 'void',
+        weights: {
+          waterDrop: 0.08,
+          emberCrackle: 0.34,
+          leafRustle: 0.04,
+          cricket: 0.0,
+          bird: 0.04,
+          cosmicChime: 0.50,
         },
       };
     case 'buried_catacombs':

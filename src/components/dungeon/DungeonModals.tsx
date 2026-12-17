@@ -357,7 +357,7 @@ export const DungeonRoomInteractionModal: React.FC<{
             >
               <div className="font-pixel-title text-[9px] text-[#7ac78f]">BÊNÇÃO DA RELÍQUIA</div>
               <div className="font-pixel text-lg text-[#e8dcc8] mt-1">
-                Receba um Equipamento aleatório compatível e cure 30% HP.
+                Receba um Equipamento aleatório compatível e cure 20% HP.
               </div>
             </button>
           </div>
@@ -373,7 +373,7 @@ export const DungeonRoomInteractionModal: React.FC<{
               onClick={() => onAction('rest_heal')}
               className="w-full py-3 pixel-btn-crimson font-pixel-title text-[10px] cursor-pointer"
             >
-              DESCANSAR (+65% HP · ESCUDO MÁXIMO · RECURSO)
+              DESCANSAR (+45% HP · ESCUDO MÁXIMO · RECURSO)
             </button>
           </div>
         )}
@@ -391,7 +391,7 @@ export const DungeonEndModal: React.FC<{
   return (
     <GrimoireFolio
       title={victory ? 'EXPEDIÇÃO CONCLUÍDA!' : 'EXPEDIÇÃO FRACASSADA'}
-      subtitle={`Tempo: ${Math.floor(snapshot.elapsedTime)}s · Dificuldade: ${snapshot.difficulty.toUpperCase()}`}
+      subtitle={`Tempo: ${Math.floor(snapshot.elapsedTime)}s · Dificuldade: ${snapshot.difficulty.toUpperCase()} · Velocidade: ${snapshot.sessionMode === 'coop' ? 1 : snapshot.gameSpeed || 1}X`}
       icon={
         victory ? (
           <Trophy className="w-5 h-5 text-[#f3d078]" />

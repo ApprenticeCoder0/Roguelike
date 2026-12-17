@@ -132,8 +132,8 @@ test('7. Baú divino com TODAS as raridades esgotadas ativa fallback compensató
 
   const comp = computeCompensatoryChestReward('divine', 300, 100, payload.bonusShards);
   assert.ok(comp.shards >= 125);
-  assert.equal(comp.healAmount, 150);
-  assert.equal(comp.shieldAmount, 60);
+  assert.equal(comp.healAmount, 90);
+  assert.equal(comp.shieldAmount, 40);
 
   // Even at full HP, shards are strictly > 0 and beneficial
   const fullHpComp = computeCompensatoryChestReward('divine', 220, 0, payload.bonusShards);

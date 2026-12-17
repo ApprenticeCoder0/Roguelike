@@ -12,6 +12,7 @@ import {
   Gamepad2,
   Maximize2,
   Minimize2,
+  Lock,
 } from 'lucide-react';
 import { CLASS_EVOLUTIONS, DUNGEON_ARCHETYPES } from '../../game/dungeon/archetypes';
 import { DUNGEON_REGIONS } from '../../game/dungeon/regions';
@@ -182,8 +183,28 @@ export const DungeonHUD: React.FC<DungeonHUDProps> = ({
           {/* Center: Room Objective & Boss Bar */}
           <div className="flex flex-col items-center gap-1 min-w-0 shrink mx-auto">
             <div className={`pixel-box text-center max-w-full ${compact ? 'px-2 py-1' : 'px-3 py-1'}`}>
-              <div className="font-pixel-title text-[7px] sm:text-[8px] text-[#c89d54] truncate">
-                {compact ? `SALA ${(currentRoom?.depth || 0) + 1}/7` : `${region.namePt} · SALA ${(currentRoom?.depth || 0) + 1}/7`}
+              <div className="font-pixel-title text-[7px] sm:text-[8px] text-[#c89d54] truncate flex items-center justify-center gap-1.5">
+                <span className="truncate">
+                  {compact ? `SALA ${(currentRoom?.depth || 0) + 1}/7` : `${region.namePt} · SALA ${(currentRoom?.depth || 0) + 1}/7`}
+                </span>
+                <span
+                  data-testid="dungeon-hud-game-speed"
+                  title={
+                    snapshot.sessionMode === 'coop'
+                      ? 'Velocidade fixada em 1x no Co-op'
+                      : `Velocidade fixada em ${snapshot.gameSpeed || 1}x`
+                  }
+                  className={`inline-flex items-center gap-0.5 px-1 py-0.5 border text-[7px] leading-none shrink-0 ${
+                    (snapshot.gameSpeed || 1) >= 3
+                      ? 'bg-[#4f1412] border-[#ef4444] text-[#fecaca]'
+                      : (snapshot.gameSpeed || 1) === 2
+                      ? 'bg-[#2b1a10] border-[#f3d078] text-[#f3d078]'
+                      : 'bg-[#16110d] border-[#3d2e24] text-[#9e8f7a]'
+                  }`}
+                >
+                  <Lock className="w-2 h-2" />
+                  <span>{snapshot.sessionMode === 'coop' ? 1 : snapshot.gameSpeed || 1}X</span>
+                </span>
               </div>
               <div className="font-pixel text-xs sm:text-base text-[#f3d078] leading-tight truncate max-w-[170px] sm:max-w-[320px]">
                 {snapshot.objectivePt}

@@ -523,18 +523,62 @@ function drawInteractiveNode(
 }
 
 function drawEnemyTelegraph(ctx: CanvasRenderingContext2D, e: DungeonEnemyState): void {
-  const pct = 1 - e.telegraphTimer / Math.max(0.01, e.telegraphMax);
+  const pct = Math.max(0.05, 1 - e.telegraphTimer / Math.max(0.01, e.telegraphMax));
   ctx.save();
-  ctx.fillStyle = 'rgba(239, 68, 68, 0.22)';
-  ctx.strokeStyle = '#ef4444';
-  ctx.lineWidth = 2;
-  if (e.telegraphKind === 'line') {
+  if (e.telegraphKind === 'line' || e.telegraphKind === 'forge_beam') {
+    const isBeam = e.telegraphKind === 'forge_beam';
+    const len = isBeam ? 360 : 300;
+    const halfW = isBeam ? 24 : 18;
+    ctx.fillStyle = isBeam ? 'rgba(251, 146, 60, 0.24)' : 'rgba(239, 68, 68, 0.20)';
+    ctx.strokeStyle = isBeam ? '#fb923c' : '#ef4444';
+    ctx.lineWidth = isBeam ? 2.5 : 2;
     ctx.translate(e.x, e.y);
     ctx.rotate(e.targetAngle);
-    ctx.fillRect(0, -18, 300 * pct, 36);
-    ctx.strokeRect(0, -18, 300, 36);
+    ctx.fillRect(0, -halfW, len * pct, halfW * 2);
+    ctx.strokeRect(0, -halfW, len, halfW * 2);
+  } else if (e.telegraphKind === 'cone') {
+    const r = 230;
+    const halfSpread = 0.45;
+    ctx.fillStyle = 'rgba(245, 158, 11, 0.20)';
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(e.x, e.y);
+    ctx.arc(e.x, e.y, r * pct, e.targetAngle - halfSpread, e.targetAngle + halfSpread);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(e.x, e.y);
+    ctx.arc(e.x, e.y, r, e.targetAngle - halfSpread, e.targetAngle + halfSpread);
+    ctx.closePath();
+    ctx.stroke();
+  } else if (e.telegraphKind === 'poison_barrage') {
+    const r = 72;
+    ctx.fillStyle = 'rgba(74, 222, 128, 0.20)';
+    ctx.strokeStyle = '#4ade80';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(e.targetX, e.targetY, r * pct, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(e.targetX, e.targetY, r, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (e.telegraphKind === 'summon') {
+    const r = 92;
+    ctx.fillStyle = 'rgba(168, 85, 247, 0.20)';
+    ctx.strokeStyle = '#c084fc';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, r * pct, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, r, 0, Math.PI * 2);
+    ctx.stroke();
   } else {
     const r = e.role === 'exploder' ? 95 : 135;
+    ctx.fillStyle = 'rgba(239, 68, 68, 0.20)';
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(e.x, e.y, r * pct, 0, Math.PI * 2);
     ctx.fill();

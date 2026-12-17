@@ -37,6 +37,7 @@ export class SoundEngine {
   private listeners = new Set<(settings: AudioSettingsState) => void>();
   private musicPlayer: BackgroundMusicPlayer;
   private gestureUnlockAttached = false;
+  private gestureUnlockUnsub: (() => void) | null = null;
   private previewPauseTimer: ReturnType<typeof setTimeout> | null = null;
 
   // Master & category gain buses
@@ -355,22 +356,47 @@ export class SoundEngine {
     if (typeof window === 'undefined' || this.gestureUnlockAttached) return;
     this.gestureUnlockAttached = true;
 
-    const handleGesture = () => {
-      if (this.ctx && this.ctx.state === 'suspended') {
-        this.ctx.resume().catch(() => {});
-      }
-      this.musicPlayer.unlockFromUserGesture();
-      if (this.musicPlayer.getSnapshot().status !== 'awaiting_unlock') {
-        detach();
-      }
+    const shouldKeepHooksForAudio = () => {
+      const musicStatus = this.musicPlayer.getSnapshot().status;
+      const ctxSuspended = Boolean(this.ctx && this.ctx.state === 'suspended');
+      return musicStatus === 'awaiting_unlock' || ctxSuspended;
     };
 
     const detach = () => {
       window.removeEventListener('pointerdown', handleGesture, true);
       window.removeEventListener('keydown', handleGesture, true);
       window.removeEventListener('touchstart', handleGesture, true);
+      this.gestureUnlockUnsub?.();
+      this.gestureUnlockUnsub = null;
       this.gestureUnlockAttached = false;
     };
+
+    const handleGesture = () => {
+      let unlockingCtx = false;
+      if (this.ctx && this.ctx.state === 'suspended') {
+        unlockingCtx = true;
+        this.ctx
+          .resume()
+          .then(() => {
+            if (!shouldKeepHooksForAudio()) {
+              detach();
+            }
+          })
+          .catch(() => {});
+      }
+      this.musicPlayer.unlockFromUserGesture();
+      if (!unlockingCtx && this.musicPlayer.getSnapshot().status === 'playing') {
+        detach();
+      }
+    };
+
+    this.gestureUnlockUnsub = this.musicPlayer.subscribe((snap) => {
+      if (snap.status === 'playing' || snap.status === 'exhausted_silence') {
+        if (!this.ctx || this.ctx.state === 'running') {
+          detach();
+        }
+      }
+    });
 
     window.addEventListener('pointerdown', handleGesture, { capture: true, passive: true });
     window.addEventListener('keydown', handleGesture, { capture: true, passive: true });
@@ -1146,6 +1172,31 @@ export class SoundEngine {
         osc.stop(now + 0.7);
       });
       this.playNoise(0.45, 0.16, 360);
+    } catch {}
+  }
+
+  public playBossTelegraphCue(isSpecial: boolean = false) {
+    if (!this.canPlayChannel('sfx')) return;
+    this.init();
+    const dest = this.getChannelDestination('sfx');
+    if (!this.ctx || !dest) return;
+
+    try {
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = isSpecial ? 'sawtooth' : 'triangle';
+      const startFreq = isSpecial ? 320 : 210;
+      const endFreq = isSpecial ? 640 : 340;
+      osc.frequency.setValueAtTime(startFreq, now);
+      osc.frequency.exponentialRampToValueAtTime(endFreq, now + (isSpecial ? 0.22 : 0.14));
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(isSpecial ? 0.11 : 0.06, now + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + (isSpecial ? 0.26 : 0.16));
+      osc.connect(gain);
+      gain.connect(dest);
+      osc.start(now);
+      osc.stop(now + 0.28);
     } catch {}
   }
 

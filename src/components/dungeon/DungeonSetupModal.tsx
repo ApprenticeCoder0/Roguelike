@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Swords, Compass, Shield, Lock, ShieldCheck } from 'lucide-react';
+import { Swords, Compass, Shield, Lock, ShieldCheck, FastForward } from 'lucide-react';
 import {
   DungeonArchetypeId,
   DungeonDifficultyId,
   DungeonPermanentSave,
   DungeonRegionId,
+  DungeonSessionMode,
 } from '../../game/dungeon/types';
 import { CLASS_EVOLUTIONS, DUNGEON_ARCHETYPE_LIST, DUNGEON_ARCHETYPES } from '../../game/dungeon/archetypes';
 import { DUNGEON_REGION_LIST, DUNGEON_REGIONS } from '../../game/dungeon/regions';
@@ -17,7 +18,7 @@ import {
   type RaceProgressSnapshot,
 } from '../../game/raceProgression';
 import { SUBJECTS } from '../../game/subjects';
-import type { ClassId, SubjectId } from '../../game/types';
+import type { ClassId, GameSpeed, SubjectId } from '../../game/types';
 import { GrimoireFolio, triggerUiTick } from '../grimoire/AbyssalPrimitives';
 
 interface DungeonSetupModalProps {
@@ -28,21 +29,25 @@ interface DungeonSetupModalProps {
   unlockedAchievementIds?: readonly string[];
   isAdminAuthorized?: boolean;
   dungeonSave: DungeonPermanentSave;
+  sessionMode?: DungeonSessionMode;
+  selectedGameSpeed?: GameSpeed;
+  onSelectGameSpeed?: (speed: GameSpeed) => void;
   onStartSolo: (config: {
     playerName: string;
     subjectId: SubjectId;
     archetypeId: DungeonArchetypeId;
     regionId: DungeonRegionId;
     difficulty: DungeonDifficultyId;
+    gameSpeed: GameSpeed;
   }) => void;
   onClose: () => void;
 }
 
 const DIFFICULTIES: Array<{ id: DungeonDifficultyId; labelPt: string; descPt: string }> = [
   { id: 'normal', labelPt: 'Normal', descPt: 'Curva padrão equilibrada.' },
-  { id: 'veteran', labelPt: 'Veterano', descPt: '+28% HP · Mais Elites.' },
-  { id: 'nightmare', labelPt: 'Pesadelo', descPt: '+62% HP · Alta pressão.' },
-  { id: 'abyssal', labelPt: 'Abissal', descPt: '+105% HP · Desafio máximo.' },
+  { id: 'veteran', labelPt: 'Veterano', descPt: '+42% HP · Requer sinergias.' },
+  { id: 'nightmare', labelPt: 'Pesadelo', descPt: '+86% HP · Alta pressão.' },
+  { id: 'abyssal', labelPt: 'Abissal', descPt: '+128% HP · Escudo & fúria Fase 2.' },
 ];
 
 const WEAPON_CATEGORY_PT: Record<string, string> = {
@@ -65,6 +70,9 @@ export const DungeonSetupModal: React.FC<DungeonSetupModalProps> = ({
   unlockedAchievementIds = [],
   isAdminAuthorized = false,
   dungeonSave,
+  sessionMode = 'solo',
+  selectedGameSpeed = 1,
+  onSelectGameSpeed,
   onStartSolo,
   onClose,
 }) => {
@@ -87,6 +95,8 @@ export const DungeonSetupModal: React.FC<DungeonSetupModalProps> = ({
   const [subjectId, setSubjectId] = useState<SubjectId>(effectiveInitialSubject);
   const [regionId, setRegionId] = useState<DungeonRegionId>('buried_catacombs');
   const [difficulty, setDifficulty] = useState<DungeonDifficultyId>('normal');
+  const [localSpeed, setLocalSpeed] = useState<GameSpeed>(selectedGameSpeed);
+  const activeSpeed: GameSpeed = sessionMode === 'coop' ? 1 : (onSelectGameSpeed ? selectedGameSpeed : localSpeed);
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
@@ -156,6 +166,7 @@ export const DungeonSetupModal: React.FC<DungeonSetupModalProps> = ({
                 archetypeId,
                 regionId,
                 difficulty,
+                gameSpeed: activeSpeed,
               });
             }}
             className="px-4 sm:px-6 py-2 sm:py-2.5 pixel-btn-crimson font-pixel-title text-[9px] sm:text-[10px] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2"
@@ -415,6 +426,48 @@ export const DungeonSetupModal: React.FC<DungeonSetupModalProps> = ({
                   </button>
                 );
               })}
+            </div>
+
+            <div className="mt-2.5 grimoire-recess p-2.5" data-testid="dungeon-speed-selector">
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <span className="font-pixel-title text-[8px] text-[#f3d078] flex items-center gap-1">
+                  <FastForward className="w-3 h-3 text-[#c89d54]" />
+                  <span>VELOCIDADE</span>
+                </span>
+                <span className="font-pixel text-xs text-[#9e8f7a] inline-flex items-center gap-1">
+                  <Lock className="w-2.5 h-2.5" />
+                  {sessionMode === 'coop' ? 'Co-op fixado em 1x' : 'Fixa na partida (Co-op: 1x)'}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {([1, 2, 3] as GameSpeed[]).map((spd) => {
+                  const isLockedCoop = sessionMode === 'coop';
+                  const active = activeSpeed === spd;
+                  return (
+                    <button
+                      key={spd}
+                      type="button"
+                      data-testid={`dungeon-speed-${spd}x`}
+                      disabled={isLockedCoop && spd !== 1}
+                      onClick={() => {
+                        if (isLockedCoop) return;
+                        triggerUiTick('select');
+                        setLocalSpeed(spd);
+                        onSelectGameSpeed?.(spd);
+                      }}
+                      className={`py-1.5 border-2 font-pixel-title text-[8px] transition-colors ${
+                        isLockedCoop && spd !== 1
+                          ? 'bg-[#0b0806] border-[#261d17] text-[#6b5d4d] cursor-not-allowed opacity-50'
+                          : active
+                          ? 'bg-[#4f1412] border-[#f3d078] text-[#fff8eb] cursor-pointer'
+                          : 'bg-[#120d0a] border-[#3d2e24] text-[#c4b59e] hover:border-[#8c6626] cursor-pointer'
+                      }`}
+                    >
+                      {spd}X
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>

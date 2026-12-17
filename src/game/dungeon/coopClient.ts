@@ -13,7 +13,7 @@ import type {
   DungeonRegionId,
   DungeonRunSnapshot,
 } from './types';
-import type { SubjectId } from '../types';
+import type { GameSpeed, SubjectId } from '../types';
 
 export interface CoopClientCallbacks {
   onWelcome?: (playerId: string, reconnectToken: string) => void;
@@ -154,6 +154,7 @@ export class DungeonCanvasController {
   public coopClient: CoopSocketClient | null = null;
   public localPlayerId = 'solo_player';
   public paused = false;
+  private gameSpeed: GameSpeed = 1;
   private endedSoundPlayed = false;
 
   private keysDown = new Set<string>();
@@ -307,13 +308,34 @@ export class DungeonCanvasController {
     this.touchMove.vy = Number.isFinite(vy) ? vy : 0;
   }
 
+  public getGameSpeed(): GameSpeed {
+    if (this.coopClient) return 1;
+    return this.soloSim?.state.gameSpeed ?? this.gameSpeed;
+  }
+
+  public setGameSpeed(speed: GameSpeed): void {
+    // Speed is strictly pre-match / locked once a Solo run or Co-op session is active.
+    if (this.coopClient) {
+      this.gameSpeed = 1;
+      return;
+    }
+    if (this.soloSim && this.soloSim.state.status === 'playing') {
+      return;
+    }
+    this.gameSpeed = speed === 2 || speed === 3 ? speed : 1;
+  }
+
   public startSolo(params: {
     subjectId: SubjectId;
     archetypeId: DungeonArchetypeId;
     regionId: DungeonRegionId;
     difficulty: DungeonDifficultyId;
     playerName?: string;
+    gameSpeed?: GameSpeed;
   }): void {
+    const requestedSpeed: GameSpeed =
+      params.gameSpeed === 2 || params.gameSpeed === 3 ? params.gameSpeed : this.gameSpeed;
+    this.gameSpeed = requestedSpeed;
     this.coopClient = null;
     this.localPlayerId = 'solo_player';
     this.paused = false;
@@ -325,6 +347,7 @@ export class DungeonCanvasController {
       sessionMode: 'solo',
       regionId: params.regionId,
       difficulty: params.difficulty,
+      gameSpeed: requestedSpeed,
       players: [
         {
           id: 'solo_player',
@@ -342,6 +365,7 @@ export class DungeonCanvasController {
   }
 
   public attachCoop(client: CoopSocketClient): void {
+    this.gameSpeed = 1;
     this.soloSim = null;
     this.coopClient = client;
     this.localPlayerId = client.playerId;
@@ -447,7 +471,25 @@ export class DungeonCanvasController {
     if (this.soloSim) {
       if (!this.paused) {
         this.soloSim.setPlayerInput(this.localPlayerId, input);
-        this.soloSim.step(dt);
+        const speed = this.soloSim.state.gameSpeed || 1;
+        const STEP_MAX = 0.025;
+        let remaining = dt * speed;
+        while (remaining > 1e-6 && this.soloSim.state.status === 'playing') {
+          const p =
+            this.soloSim.state.players.find((pl) => pl.id === this.localPlayerId) ||
+            this.soloSim.state.players[0];
+          const modalBlocking = Boolean(
+            p &&
+              (p.pendingLevelUps.length > 0 ||
+                p.pendingChestModal ||
+                (p.pendingAscensionModal && p.pendingAscensionModal.length > 0) ||
+                p.pendingRoomModal)
+          );
+          if (modalBlocking) break;
+          const stepDt = Math.min(STEP_MAX, remaining);
+          this.soloSim.step(stepDt);
+          remaining -= stepDt;
+        }
       }
       activeSnap = this.soloSim.state;
       this.hudTimer += dt;

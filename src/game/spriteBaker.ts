@@ -146,14 +146,17 @@ export class SpriteBaker {
     return tile;
   }
 
-  public static createThemedFloorTile(palette: {
-    base: string;
-    slab: string;
-    bevel: string;
-    crack: string;
-    fleckA: string;
-    fleckB: string;
-  }): HTMLCanvasElement {
+  public static createThemedFloorTile(
+    palette: {
+      base: string;
+      slab: string;
+      bevel: string;
+      crack: string;
+      fleckA: string;
+      fleckB: string;
+    },
+    style: string = 'generic'
+  ): HTMLCanvasElement {
     const tile = document.createElement('canvas');
     tile.width = 96;
     tile.height = 96;
@@ -165,6 +168,115 @@ export class SpriteBaker {
     ctx.fillRect(0, 0, 96, 96);
 
     const p = 3;
+
+    if (style === 'obsidian_citadel') {
+      // Interlocking dark obsidian bastion plates with glowing amber forge seams
+      ctx.fillStyle = palette.slab;
+      ctx.fillRect(p, p, 42, 42);
+      ctx.fillRect(48 + p, p, 42, 42);
+      ctx.fillRect(p, 48 + p, 42, 42);
+      ctx.fillRect(48 + p, 48 + p, 42, 42);
+
+      // Chamfered corner dark notches
+      ctx.fillStyle = palette.base;
+      for (const [cx, cy] of [[0, 0], [48, 0], [0, 48], [48, 48]]) {
+        ctx.fillRect(cx + p, cy + p, p, p);
+        ctx.fillRect(cx + 42, cy + 42, p, p);
+      }
+
+      // Chiseled obsidian highlight
+      ctx.fillStyle = palette.bevel;
+      ctx.fillRect(p * 2, p, 36, p);
+      ctx.fillRect(48 + p * 2, 48 + p, 36, p);
+      ctx.fillRect(p, p * 2, p, 30);
+
+      // Subtle ember seams & weathered cracks
+      ctx.globalAlpha = 0.65;
+      ctx.fillStyle = palette.crack;
+      ctx.fillRect(21, 24, p * 3, p);
+      ctx.fillRect(24, 27, p, p * 2);
+      ctx.fillRect(66, 66, p * 3, p);
+      ctx.fillRect(45, 24, p, p * 2);
+
+      // Iron rivets & muted amber flecks
+      ctx.globalAlpha = 0.55;
+      ctx.fillStyle = palette.fleckA;
+      ctx.fillRect(12, 12, p, p);
+      ctx.fillRect(81, 12, p, p);
+      ctx.fillRect(12, 81, p, p);
+      ctx.fillStyle = palette.fleckB;
+      ctx.fillRect(60, 27, p * 2, p);
+      ctx.fillRect(27, 72, p * 2, p);
+      ctx.globalAlpha = 1;
+      return tile;
+    }
+
+    if (style === 'eclipse_cathedral') {
+      // Ornate cathedral flagstones with muted astral inlay
+      ctx.fillStyle = palette.slab;
+      ctx.fillRect(p, p, 90, 90);
+      ctx.fillStyle = palette.base;
+      ctx.fillRect(45, 0, 6, 96);
+      ctx.fillRect(0, 45, 96, 6);
+
+      ctx.fillStyle = palette.bevel;
+      ctx.fillRect(p, p, 42, p);
+      ctx.fillRect(51, p, 42, p);
+      ctx.fillRect(p, 51, 42, p);
+      ctx.fillRect(51, 51, 42, p);
+
+      // Subtle center astral medallion & muted corner runes
+      ctx.globalAlpha = 0.65;
+      ctx.fillStyle = palette.crack;
+      ctx.fillRect(42, 39, 12, p);
+      ctx.fillRect(42, 54, 12, p);
+      ctx.fillRect(39, 42, p, 12);
+      ctx.fillRect(54, 42, p, 12);
+
+      ctx.globalAlpha = 0.5;
+      ctx.fillStyle = palette.fleckA;
+      ctx.fillRect(21, 21, p, p);
+      ctx.fillRect(72, 72, p, p);
+      ctx.fillStyle = palette.fleckB;
+      ctx.fillRect(72, 21, p, p);
+      ctx.fillRect(21, 72, p, p);
+      ctx.globalAlpha = 1;
+      return tile;
+    }
+
+    if (style === 'abyssal_throne') {
+      // 9th-Circle crimson-onyx ritual flagstones with understated dark cracks
+      ctx.fillStyle = palette.slab;
+      ctx.fillRect(p, p, 42, 42);
+      ctx.fillRect(48 + p, p, 42, 42);
+      ctx.fillRect(p, 48 + p, 42, 42);
+      ctx.fillRect(48 + p, 48 + p, 42, 42);
+
+      ctx.fillStyle = palette.bevel;
+      ctx.fillRect(p, p, 42, p);
+      ctx.fillRect(48 + p, 48 + p, 42, p);
+      ctx.fillRect(p, p, p, 24);
+      ctx.fillRect(48 + p, p, 24, p);
+
+      // Muted ritual fractures & stone wear
+      ctx.globalAlpha = 0.7;
+      ctx.fillStyle = palette.crack;
+      ctx.fillRect(18, 24, p * 2, p);
+      ctx.fillRect(21, 27, p, p);
+      ctx.fillRect(66, 18, p, p * 2);
+      ctx.fillRect(60, 72, p * 3, p);
+
+      ctx.globalAlpha = 0.55;
+      ctx.fillStyle = palette.fleckA;
+      ctx.fillRect(24, 60, p * 2, p);
+      ctx.fillRect(69, 30, p, p);
+      ctx.fillStyle = palette.fleckB;
+      ctx.fillRect(15, 15, p, p);
+      ctx.fillRect(78, 78, p, p);
+      ctx.globalAlpha = 1;
+      return tile;
+    }
+
     ctx.fillStyle = palette.slab;
     ctx.fillRect(p, p, 42, 42);
     ctx.fillRect(48 + p, p, 42, 42);

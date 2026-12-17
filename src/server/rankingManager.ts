@@ -106,6 +106,7 @@ export interface FeaturedMatchSnapshot {
   levelReached: number;
   chestsOpened: number;
   deathWavesSurvived: number;
+  gameSpeed?: 1 | 2 | 3;
   activeSpells: FeaturedMatchSpellSnapshot[];
   fusedSpells: string[];
   items: FeaturedMatchItemSnapshot[];
@@ -180,6 +181,7 @@ export interface MatchBuildDetailsInput {
   levelReached?: number;
   chestsOpened?: number;
   deathWavesSurvived?: number;
+  gameSpeed?: 1 | 2 | 3;
   activeSpells?: unknown[];
   fusedSpells?: unknown[];
   items?: unknown[];
@@ -200,6 +202,7 @@ export interface MatchSubmissionInput {
   bestWave: number;
   durationSeconds: number;
   mode?: 'infinite' | 'dungeon';
+  dungeonVictory?: boolean;
   matchDetails?: MatchBuildDetailsInput;
 }
 
@@ -319,6 +322,7 @@ export function sanitizeFeaturedMatchSnapshot(
     levelReached: clampInt(d.levelReached ?? 1, 1, 2000),
     chestsOpened: clampInt(d.chestsOpened, 0, 5000),
     deathWavesSurvived: clampInt(d.deathWavesSurvived, 0, 1000),
+    ...(d.gameSpeed === 1 || d.gameSpeed === 2 || d.gameSpeed === 3 ? { gameSpeed: d.gameSpeed } : {}),
     activeSpells,
     fusedSpells,
     items,

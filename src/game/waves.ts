@@ -132,9 +132,9 @@ export const BOSS_DEFINITIONS: Record<BossArchetype, BossDefinition> = {
     color: '#52525b',
     glowColor: '#d96b27',
     auraColor: 'rgba(217, 107, 39, 0.25)',
-    primaryNamePt: 'Impacto Sísmico Telegrafado',
-    specialNamePt: 'Investida Blindada',
-    descPt: 'Colosso de Ferro • Golpe sísmico em área e investida com janela de vulnerabilidade.',
+    primaryNamePt: 'Impacto Sísmico & Bigorna',
+    specialNamePt: 'Investida Blindada + Terremoto',
+    descPt: 'Colosso de Ferro • Barragem pesada, impacto sísmico telegrafado e investida blindada seguida de onda de choque.',
     rewardChestTier: 'epic',
   },
 
@@ -172,9 +172,9 @@ export const BOSS_DEFINITIONS: Record<BossArchetype, BossDefinition> = {
     color: '#3f6212',
     glowColor: '#84cc16',
     auraColor: 'rgba(132, 204, 22, 0.25)',
-    primaryNamePt: 'Ovos de Prole Venenosa',
-    specialNamePt: 'Nova de Esporos Tóxicos',
-    descPt: 'Mãe do Enxame • Gera casulos que eclodem saltadores e dispara anéis de esporos.',
+    primaryNamePt: 'Casulos Venenosos & Rajada Ácida',
+    specialNamePt: 'Bote + Nova de Esporos Tóxicos',
+    descPt: 'Mãe do Enxame • Gera casulos que eclodem, dispara rajadas ácidas e detona anéis de esporos com teias.',
     rewardChestTier: 'epic',
   },
   arachne: {
@@ -210,9 +210,9 @@ export const BOSS_DEFINITIONS: Record<BossArchetype, BossDefinition> = {
     color: '#1e3a8a',
     glowColor: '#facc15',
     auraColor: 'rgba(250, 204, 21, 0.26)',
-    primaryNamePt: 'Descarga de Relâmpagos',
-    specialNamePt: 'Leque Voltaico',
-    descPt: 'Senhor dos Raios • Invoca raios telegrafados e rajadas elétricas concentradas.',
+    primaryNamePt: 'Prisão de Relâmpagos & Leque Voltaico',
+    specialNamePt: 'Tempestade em Cruz + Raios em Vetor',
+    descPt: 'Senhor dos Raios • Cercos de relâmpagos telegrafados, raios perseguidores na rota e cruz voltaica.',
     rewardChestTier: 'epic',
   },
   glacier: {
@@ -248,9 +248,9 @@ export const BOSS_DEFINITIONS: Record<BossArchetype, BossDefinition> = {
     color: '#312e81',
     glowColor: '#34d399',
     auraColor: 'rgba(52, 211, 153, 0.26)',
-    primaryNamePt: 'Zona Profana + Guarda Ossuária',
-    specialNamePt: 'Leque Necrótico',
-    descPt: 'Rei dos Caídos • Ergue sentinelas blindadas e amaldiçoa o solo.',
+    primaryNamePt: 'Zona Profana & Leque Necrótico',
+    specialNamePt: 'Pilares da Cripta + Colheita de Almas',
+    descPt: 'Rei dos Caídos • Ergue sentinelas blindadas, fecha a arena com erupções da cripta e drena almas em anel.',
     rewardChestTier: 'divine',
   },
 
@@ -288,9 +288,9 @@ export const BOSS_DEFINITIONS: Record<BossArchetype, BossDefinition> = {
     color: '#4c1d95',
     glowColor: '#c084fc',
     auraColor: 'rgba(192, 132, 252, 0.28)',
-    primaryNamePt: 'Salto Dimensional',
-    specialNamePt: 'Nova do Vazio',
-    descPt: 'Caçador Dimensional • Dobra o espaço para emboscar e irradia orbes do vazio.',
+    primaryNamePt: 'Salto Dimensional & Corte em Tesoura',
+    specialNamePt: 'F2: Ecos da Fenda & Singularidade',
+    descPt: 'Caçador Dimensional (2 Fases) • Emboscadas telegrafadas em tesoura e colapso gravitacional na Fase II.',
     rewardChestTier: 'divine',
   },
   bloodlord: {
@@ -326,9 +326,9 @@ export const BOSS_DEFINITIONS: Record<BossArchetype, BossDefinition> = {
     color: '#7f1d1d',
     glowColor: '#f97316',
     auraColor: 'rgba(249, 115, 22, 0.28)',
-    primaryNamePt: 'Rastro de Magma',
-    specialNamePt: 'Sopro das Brasas',
-    descPt: 'Devorador Ígneo • Incendeia a arena deixando zonas em chamas e projéteis vulcânicos.',
+    primaryNamePt: 'Sopro Cônico & Rastro de Magma',
+    specialNamePt: 'F2: Crateras Dracônicas & Mergulho Ígneo',
+    descPt: 'Devorador Ígneo (2 Fases) • Sopro em cone, investida com chamas persistentes e chuva de meteoros na Fase II.',
     rewardChestTier: 'divine',
   },
 
@@ -366,9 +366,9 @@ export const BOSS_DEFINITIONS: Record<BossArchetype, BossDefinition> = {
     color: '#312a5c',
     glowColor: '#d957c8',
     auraColor: 'rgba(217, 87, 200, 0.32)',
-    primaryNamePt: 'Feixes Estelares Convergentes',
-    specialNamePt: 'Buraco Negro Gravitacional',
-    descPt: 'Entidade Suprema • Cria singularidades que puxam o jogador antes do colapso cósmico.',
+    primaryNamePt: 'Feixes Estelares & Mísseis Orbitais',
+    specialNamePt: '3 Fases: Buraco Negro & Supernova',
+    descPt: 'Entidade Suprema (3 Fases) • Alterna dobras táticas, singularidades gravitacionais e Colapso Cósmico na Fase III.',
     rewardChestTier: 'divine',
   },
 
@@ -495,8 +495,8 @@ export const BOSS_DEFINITIONS: Record<BossArchetype, BossDefinition> = {
     glowColor: '#ff387d',
     auraColor: 'rgba(255, 42, 122, 0.38)',
     primaryNamePt: 'Estrela do Juízo & Lâminas do Eclipse',
-    specialNamePt: '9º Círculo: Runas de Detonação & Chuva de Monólitos',
-    descPt: 'APEX SUPREMO • Arquimago do 9º Círculo: conjura 9 círculos concêntricos, Estrela do Juízo de 8 pontas, Lâminas do Eclipse em leque, Runas de Detonação e Chuva de Monólitos.',
+    specialNamePt: 'Runas de Detonação, Chuva de Monólitos & Eclipse Total (4 Fases)',
+    descPt: 'APEX SUPREMO (4 Fases) • Arquimago do 9º Círculo: alterna 9 círculos, Selo Carmesim, Convergência Imperial e Juízo Final.',
     rewardChestTier: 'divine',
   },
 };
@@ -565,7 +565,8 @@ export function isScheduledBossWave(
 export function selectBossEncounterForWave(
   wave: number,
   recentHistory: BossArchetype[] = [],
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  preferredBosses?: string[]
 ): { primary: BossArchetype; secondary?: BossArchetype } {
   const w = Math.max(1, Math.floor(wave));
 
@@ -603,8 +604,13 @@ export function selectBossEncounterForWave(
     ];
   }
 
-  const nonRecent = pool.filter((b) => !recentHistory.slice(-2).includes(b));
-  const eligible = nonRecent.length > 0 ? nonRecent : pool;
+  const biased =
+    preferredBosses && preferredBosses.length > 0 && w >= 10
+      ? pool.filter((b) => preferredBosses.includes(b))
+      : [];
+  const activePool = biased.length > 0 && rng() < 0.65 ? biased : pool;
+  const nonRecent = activePool.filter((b) => !recentHistory.slice(-2).includes(b));
+  const eligible = nonRecent.length > 0 ? nonRecent : activePool;
   const primary = eligible[Math.floor(rng() * eligible.length)] || BOSS_ORDER_BY_TIER[0];
 
   let secondary: BossArchetype | undefined;
@@ -742,6 +748,7 @@ export function getWaveDifficultyProfile(
   bossInterval: number = BOSS_WAVE_INTERVAL
 ): WaveDifficultyProfile {
   const w = Math.max(1, Math.floor(wave));
+  const extraW = Math.max(0, w - 30);
 
   const hpMultiplier =
     1 +
@@ -749,33 +756,62 @@ export function getWaveDifficultyProfile(
     Math.min(1.70, Math.max(0, w - 5) * 0.34) +
     Math.min(3.84, Math.max(0, w - 10) * 0.48) +
     Math.pow(Math.max(0, w - 12), 1.12) * 0.08 +
-    Math.pow(Math.max(0, w - 18), 1.15) * 0.36;
+    Math.pow(Math.max(0, w - 18), 1.15) * 0.36 +
+    (extraW > 0 ? Math.pow(extraW, 1.38) * 1.45 : 0);
 
   const damageMultiplier =
     1 +
     Math.min(0.68, (w - 1) * 0.068) +
     Math.min(0.45, Math.max(0, w - 11) * 0.045) +
-    Math.pow(Math.max(0, w - 21), 0.85) * 0.045;
+    Math.pow(Math.max(0, w - 21), 0.85) * 0.045 +
+    (extraW > 0 ? Math.pow(extraW, 1.02) * 0.16 : 0);
 
-  const speedMultiplier = Math.min(1.42, 1 + (w - 1) * 0.022);
-  const attackCadenceMultiplier = Math.max(0.62, 1 - (w - 1) * 0.020);
-  const projectileSpeedMultiplier = Math.min(1.42, 1 + (w - 1) * 0.022);
-  const enemyArmorBonus = Math.min(0.14, Math.max(0, w - 7) * 0.008);
+  const speedMultiplier =
+    w <= 30
+      ? Math.min(1.42, 1 + (w - 1) * 0.022)
+      : Math.min(1.92, 1.42 + extraW * 0.011);
+  const attackCadenceMultiplier =
+    w <= 30
+      ? Math.max(0.62, 1 - (w - 1) * 0.020)
+      : Math.max(0.42, 0.62 - extraW * 0.005);
+  const projectileSpeedMultiplier =
+    w <= 30
+      ? Math.min(1.42, 1 + (w - 1) * 0.022)
+      : Math.min(1.88, 1.42 + extraW * 0.010);
+  const enemyArmorBonus =
+    w <= 30
+      ? Math.min(0.14, Math.max(0, w - 7) * 0.008)
+      : Math.min(0.28, 0.14 + extraW * 0.004);
 
-  // Bosses already carry strong baseHp jumps across tiers in BOSS_DEFINITIONS; keep wave scale bounded
+  // Preserve fair Basalt W1..W30 curve, then ramp hard in endless endgame (W31..W100+)
   const bossHpScale =
     1 +
     Math.max(0, w / bossInterval - 1) * 0.24 +
-    Math.pow(Math.max(0, w - 15), 1.05) * 0.02;
+    Math.pow(Math.max(0, w - 15), 1.05) * 0.02 +
+    (extraW > 0 ? Math.pow(extraW, 1.50) * 0.195 : 0);
 
-  const spawnInterval = Math.max(
-    0.42,
-    0.96 - Math.min(0.32, (w - 1) * 0.032) - Math.min(0.22, Math.max(0, w - 11) * 0.018)
-  );
-  const packSize = Math.min(11, 4 + Math.floor(w * 0.36));
-  const maxConcurrentEnemies = Math.min(165, 48 + w * 5);
-  const eliteChance = w < 2 ? 0 : Math.min(0.26, 0.04 + (w - 2) * 0.016);
-  const maxEliteModifiers = w >= 14 ? 3 : w >= 6 ? 2 : 1;
+  const spawnInterval =
+    w <= 30
+      ? Math.max(
+          0.42,
+          0.96 - Math.min(0.32, (w - 1) * 0.032) - Math.min(0.22, Math.max(0, w - 11) * 0.018)
+        )
+      : Math.max(0.25, 0.42 - extraW * 0.004);
+  const packSize =
+    w <= 30
+      ? Math.min(11, 4 + Math.floor(w * 0.36))
+      : Math.min(19, 11 + Math.floor(extraW / 5));
+  const maxConcurrentEnemies =
+    w <= 30
+      ? Math.min(165, 48 + w * 5)
+      : Math.min(205, 165 + Math.floor(extraW * 0.9));
+  const eliteChance =
+    w < 2
+      ? 0
+      : w <= 30
+      ? Math.min(0.26, 0.04 + (w - 2) * 0.016)
+      : Math.min(0.52, 0.26 + extraW * 0.006);
+  const maxEliteModifiers = w >= 45 ? 4 : w >= 14 ? 3 : w >= 6 ? 2 : 1;
 
   const archetypePool: EnemyArchetype[] = ['crawler', 'stalker'];
   if (w >= 2) archetypePool.push('spitter', 'leaper', 'blood_thrall');
@@ -811,14 +847,14 @@ export function getWaveDifficultyProfile(
     bossHpScale,
     spawnInterval,
     packSize,
-    maxConcurrentEnemies: isBossWave ? Math.max(30, Math.round(maxConcurrentEnemies * 0.70)) : maxConcurrentEnemies,
+    maxConcurrentEnemies: isBossWave ? Math.max(30, Math.round(maxConcurrentEnemies * (w >= 45 ? 0.82 : 0.70))) : maxConcurrentEnemies,
     eliteChance,
     maxEliteModifiers,
     archetypePool,
     isBossWave,
     bossArchetype,
     secondaryBossArchetype,
-    bossMinionThrottle: isBossWave ? 0.56 : 1.0,
+    bossMinionThrottle: isBossWave ? (w >= 45 ? 0.72 : 0.56) : 1.0,
   };
 }
 
@@ -836,7 +872,6 @@ export interface ResolvedEnemySpawnStats {
 
 /**
  * Pure single source of truth for normal, elite, and miniboss stats used by GameEngine & tests.
- * Eliminates double-compounding powerClass HP multipliers and bounds armor mitigation <= 48%.
  */
 export function resolveEnemySpawnStats(params: {
   type: EnemyArchetype;
@@ -846,6 +881,7 @@ export function resolveEnemySpawnStats(params: {
   enemyDamageMult?: number;
   enemySpeedMult?: number;
   chaosEnemyHpMult?: number;
+  arenaEndgameRamp?: number;
   deathEventAggressionMult?: number;
   eliteModifiers?: EliteModifier[];
   speedJitterRoll?: number;
@@ -861,16 +897,27 @@ export function resolveEnemySpawnStats(params: {
   const arenaSpdMult = params.enemySpeedMult ?? 1.0;
   const chaosMult = params.chaosEnemyHpMult ?? 1.0;
   const aggMult = params.deathEventAggressionMult ?? 1.0;
+  const ramp = params.arenaEndgameRamp ?? 0;
+  const arenaRampMult =
+    ramp > 0 && params.wave > 15
+      ? Math.pow(1 + (params.wave - 15) * 0.024, Math.max(0.7, ramp * 0.65))
+      : 1.0;
 
   // Normalize promoted archetype elites so a promoted crawler isn't 7x weaker than a native elite
   const effectiveBaseHp =
     params.tier === 'elite' ? Math.max(spec.baseHp, 175) : spec.baseHp;
-  const tierHpMult = params.tier === 'elite' ? 2.1 : 1.0;
-  const hp = Math.round(effectiveBaseHp * profile.hpMultiplier * arenaHpMult * chaosMult * tierHpMult);
+  const tierHpMult = params.tier === 'elite' ? 2.2 : 1.0;
+  const hp = Math.round(
+    effectiveBaseHp * profile.hpMultiplier * arenaHpMult * arenaRampMult * chaosMult * tierHpMult
+  );
 
   const rawArmor =
-    spec.armorRatio + (raceDef?.bonusArmorRatio || 0) * 0.75 + profile.enemyArmorBonus;
-  const armorRatio = Math.min(0.48, Math.max(0, rawArmor));
+    spec.armorRatio +
+    (raceDef?.bonusArmorRatio || 0) * 0.75 +
+    profile.enemyArmorBonus +
+    (ramp > 0 ? Math.min(0.10, ramp * 0.05) : 0);
+  const armorCap = params.wave > 30 || ramp > 0 ? 0.58 : 0.48;
+  const armorRatio = Math.min(armorCap, Math.max(0, rawArmor));
 
   let shieldHp =
     race === 'frostkin'
@@ -879,10 +926,10 @@ export function resolveEnemySpawnStats(params: {
       ? Math.round(hp * 0.14)
       : 0;
   if (params.tier === 'elite' && params.eliteModifiers?.includes('temp_shield')) {
-    shieldHp = Math.max(shieldHp, Math.round(hp * 0.26));
+    shieldHp = Math.max(shieldHp, Math.round(hp * 0.28));
   }
 
-  const tierDmgMult = params.tier === 'elite' ? 1.05 : 1.0;
+  const tierDmgMult = params.tier === 'elite' ? 1.12 : 1.0;
   const damage = Math.max(
     1,
     Math.round(spec.damage * profile.damageMultiplier * arenaDmgMult * aggMult * tierDmgMult)
@@ -909,14 +956,15 @@ export function resolveEnemySpawnStats(params: {
 
 export interface ResolvedBossSpawnStats {
   hp: number;
+  shieldHp: number;
   armorRatio: number;
   damage: number;
   speed: number;
 }
 
 /**
- * Pure single source of truth for Boss stats: respects BOSS_DEFINITIONS tiered baseHp/damage
- * without double-stacking powerFactor HP multipliers or runaway damageMultiplier compounding.
+ * Pure single source of truth for Boss stats: preserves Basalt W1..W30 fairness while
+ * scaling Chaos W60+ (40M..80M EHP) and apex endgame maps (300M..500M EHP).
  */
 export function resolveBossSpawnStats(params: {
   archetype: BossArchetype;
@@ -925,34 +973,64 @@ export function resolveBossSpawnStats(params: {
   bossDamageMult?: number;
   enemySpeedMult?: number;
   chaosEnemyHpMult?: number;
+  arenaEndgameRamp?: number;
 }): ResolvedBossSpawnStats {
   const def = BOSS_DEFINITIONS[params.archetype];
   const profile = getWaveDifficultyProfile(params.wave, BOSS_WAVE_INTERVAL);
   const raceDef = RACE_DEFINITIONS[def.race];
 
+  const w = Math.max(1, Math.floor(params.wave));
+  const extraW = Math.max(0, w - 30);
   const arenaBossHpMult = params.bossHpMult ?? 1.0;
   const arenaBossDmgMult = params.bossDamageMult ?? 1.0;
   const arenaSpdMult = params.enemySpeedMult ?? 1.0;
   const chaosMult = params.chaosEnemyHpMult ?? 1.0;
+  const bossChaosMult = chaosMult > 1 ? Math.pow(chaosMult, 0.75) : chaosMult;
+  const ramp = params.arenaEndgameRamp ?? 0;
 
-  const hp = Math.round(def.baseHp * profile.bossHpScale * arenaBossHpMult * chaosMult);
-  const armorRatio = Math.min(
-    0.28,
-    (raceDef?.bonusArmorRatio || 0) * 0.65 + (def.ultraHard ? 0.10 : 0.04)
+  const effectiveBaseHp =
+    extraW > 0 ? Math.max(def.baseHp, 20000 + Math.min(34000, extraW * 1100)) : def.baseHp;
+  const arenaRampMult =
+    ramp > 0 && w > 15 ? Math.pow(1 + (w - 15) * 0.032, ramp) : 1.0;
+
+  const hp = Math.round(
+    effectiveBaseHp * profile.bossHpScale * arenaBossHpMult * arenaRampMult * bossChaosMult
   );
 
-  // Dedicated gentle boss damage curve since def.damage already encodes Tier I..Apex Supremo (30..118)
-  const w = Math.max(1, Math.floor(params.wave));
-  const bossDamageWaveScale = 1 + Math.max(0, w - 5) * 0.036;
+  const armorCap = extraW > 0 || ramp > 0 ? 0.48 : 0.28;
+  const post30Armor = extraW > 0 ? Math.min(0.22, extraW * 0.0065) : 0;
+  const endgameArmor = ramp > 0 ? Math.min(0.14, ramp * 0.07) : 0;
+  const armorRatio = Math.min(
+    armorCap,
+    (raceDef?.bonusArmorRatio || 0) * 0.65 + (def.ultraHard ? 0.10 : 0.04) + post30Armor + endgameArmor
+  );
+
+  const shieldRatio =
+    extraW > 0
+      ? Math.min(0.45, 0.12 + extraW * 0.010)
+      : ramp > 0 && w >= 10
+      ? Math.min(0.25, ramp * 0.12)
+      : 0;
+  const shieldHp = Math.round(hp * shieldRatio);
+
+  const bossDamageWaveScale =
+    w <= 30
+      ? 1 + Math.max(0, w - 5) * 0.036
+      : 1.90 + Math.pow(extraW, 0.92) * 0.065;
   const damage = Math.max(
     12,
     Math.round(def.damage * bossDamageWaveScale * arenaBossDmgMult * (def.ultraHard ? 1.08 : 1.0))
   );
 
-  const speed = def.speed * Math.min(1.26, 1 + Math.max(0, w - 5) * 0.01) * arenaSpdMult;
+  const speedWaveScale =
+    w <= 30
+      ? Math.min(1.26, 1 + Math.max(0, w - 5) * 0.01)
+      : Math.min(1.52, 1.26 + extraW * 0.005);
+  const speed = def.speed * speedWaveScale * arenaSpdMult;
 
   return {
     hp,
+    shieldHp,
     armorRatio,
     damage,
     speed,

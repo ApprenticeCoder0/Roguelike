@@ -108,6 +108,7 @@ export class BackgroundMusicPlayer {
   private activeSlot: ActiveAudioSlot | null = null;
   private fadeTimer: ReturnType<typeof setInterval> | null = null;
   private abortRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  private inFlightPlayToken: number | null = null;
   private listeners = new Set<(state: MusicPlaybackSnapshot) => void>();
 
   constructor(config: MusicPlayerConfig = {}) {
@@ -231,8 +232,12 @@ export class BackgroundMusicPlayer {
     this.clearFadeTimer();
     this.clearAbortRetryTimer();
     const slot = this.activeSlot;
-    if (!slot) return;
+    if (!slot) {
+      this.inFlightPlayToken = null;
+      return;
+    }
     this.activeSlot = null;
+    this.inFlightPlayToken = null;
     try {
       slot.cleanupListeners();
     } catch {}
@@ -283,6 +288,7 @@ export class BackgroundMusicPlayer {
     this.desiredPlaying = false;
     this.clearFadeTimer();
     this.clearAbortRetryTimer();
+    this.inFlightPlayToken = null;
     if (!this.activeSlot) {
       if (this.status !== 'exhausted_silence') {
         this.status = 'stopped';
@@ -403,7 +409,7 @@ export class BackgroundMusicPlayer {
       this.playNextTrack(this.fadeInMs, 0);
       return;
     }
-    this.attemptSlotPlayback(this.activeSlot, this.fadeInMs, 0);
+    this.attemptSlotPlayback(this.activeSlot, this.fadeInMs, 0, 0, true);
   }
 
   private playNextTrack(fadeInMs: number, retryDepth: number): boolean {
@@ -515,9 +521,17 @@ export class BackgroundMusicPlayer {
     slot: ActiveAudioSlot,
     fadeInMs: number,
     retryDepth: number,
-    abortRetryCount: number = 0
+    abortRetryCount: number = 0,
+    forceUserGestureAttempt: boolean = false
   ): void {
     const { token, track, audio } = slot;
+    if (!forceUserGestureAttempt && this.inFlightPlayToken === token) {
+      return;
+    }
+    if (this.status === 'playing' && !audio.paused) {
+      return;
+    }
+
     if (fadeInMs > 0) {
       this.fadeFactor = 0;
     } else {
@@ -526,9 +540,13 @@ export class BackgroundMusicPlayer {
     this.applyVolumeToSlot(slot);
 
     let playResult: Promise<void> | void;
+    this.inFlightPlayToken = token;
     try {
       playResult = audio.play();
     } catch (err) {
+      if (this.inFlightPlayToken === token) {
+        this.inFlightPlayToken = null;
+      }
       this.handlePlayRejection(token, track.id, err, fadeInMs, retryDepth, abortRetryCount);
       return;
     }
@@ -536,6 +554,9 @@ export class BackgroundMusicPlayer {
     if (playResult && typeof (playResult as Promise<void>).then === 'function') {
       (playResult as Promise<void>)
         .then(() => {
+          if (this.inFlightPlayToken === token) {
+            this.inFlightPlayToken = null;
+          }
           if (this.activeSlot?.token !== token) return;
           if (!this.desiredPlaying) {
             try {
@@ -548,9 +569,15 @@ export class BackgroundMusicPlayer {
           this.emitState();
         })
         .catch((err) => {
+          if (this.inFlightPlayToken === token) {
+            this.inFlightPlayToken = null;
+          }
           this.handlePlayRejection(token, track.id, err, fadeInMs, retryDepth, abortRetryCount);
         });
     } else {
+      if (this.inFlightPlayToken === token) {
+        this.inFlightPlayToken = null;
+      }
       if (this.activeSlot?.token !== token) return;
       this.status = 'playing';
       this.startFade(this.fadeFactor, 1, fadeInMs);

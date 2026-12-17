@@ -550,7 +550,7 @@ export const CONSUMABLE_CATALOG: Record<string, ConsumableDef> = {
   con_crimson_flask: {
     id: 'con_crimson_flask',
     namePt: 'Elixir Carmesim',
-    descriptionPt: 'Restaura imediatamente 45% do HP máximo e limpa queimadura/veneno.',
+    descriptionPt: 'Restaura imediatamente 30% do HP máximo e limpa queimadura/veneno.',
     color: '#ef4444',
     charges: 2,
     effect: 'heal_burst',
@@ -558,7 +558,7 @@ export const CONSUMABLE_CATALOG: Record<string, ConsumableDef> = {
   con_aegis_scroll: {
     id: 'con_aegis_scroll',
     namePt: 'Pergaminho da Muralha',
-    descriptionPt: 'Concede +90 Escudo temporário ao herói e aliados próximos.',
+    descriptionPt: 'Concede +65 Escudo temporário ao herói e aliados próximos.',
     color: '#38bdf8',
     charges: 2,
     effect: 'shield_wall',
@@ -566,7 +566,7 @@ export const CONSUMABLE_CATALOG: Record<string, ConsumableDef> = {
   con_frenzy_tonic: {
     id: 'con_frenzy_tonic',
     namePt: 'Tônico de Fúria',
-    descriptionPt: 'Reduz recargas ativas pela metade e recupera 60 do Recurso de Classe.',
+    descriptionPt: 'Reduz recargas ativas pela metade e recupera 50 do Recurso de Classe.',
     color: '#f59e0b',
     charges: 2,
     effect: 'frenzy_tonic',
@@ -574,7 +574,7 @@ export const CONSUMABLE_CATALOG: Record<string, ConsumableDef> = {
   con_purify_amber: {
     id: 'con_purify_amber',
     namePt: 'Âmbar Purificador',
-    descriptionPt: 'Cura 35% do HP e concede 2.5s de invulnerabilidade.',
+    descriptionPt: 'Cura 24% do HP e concede 1.4s de invulnerabilidade.',
     color: '#facc15',
     charges: 1,
     effect: 'purify_amber',
@@ -778,9 +778,9 @@ export function recomputeDungeonPlayerStats(params: {
   }
 
   // Clamp sensible bounds
-  stats.cooldownReduction = Math.min(0.6, Math.max(0, stats.cooldownReduction));
+  stats.cooldownReduction = Math.min(0.52, Math.max(0, stats.cooldownReduction));
   stats.critChance = Math.min(0.85, Math.max(0.02, stats.critChance));
-  stats.lifesteal = Math.min(0.35, Math.max(0, stats.lifesteal));
+  stats.lifesteal = Math.min(0.18, Math.max(0, stats.lifesteal));
   stats.attackSpeed = Math.min(3.5, Math.max(0.5, stats.attackSpeed));
   stats.moveSpeed = Math.min(360, Math.max(120, stats.moveSpeed));
 

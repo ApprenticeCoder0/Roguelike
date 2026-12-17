@@ -19,6 +19,7 @@ import {
   EnemyProjectile,
   EnemyTier,
   FloatingText,
+  GameSpeed,
   GameState,
   HazardZone,
   InventoryItem,
@@ -48,6 +49,7 @@ import {
 } from './responsiveLayout';
 import { isEffectiveReducedMotion, type GraphicsQuality } from './uxSettings';
 import {
+  STAT_CAPS,
   applyPassiveMagics,
   applyStatSoftCapsAndLimits,
   calculateDamage,
@@ -74,6 +76,7 @@ import {
   createChestOpeningId,
   enforceInventoryStackCaps,
   getBlackMarketServiceCost,
+  resolveBlackMarketServiceEffect,
   rollChestPayload,
   stepBerserkerInstinct,
   toLegacyArtifact,
@@ -99,6 +102,15 @@ import {
   RACE_DEFINITIONS,
   RANK_LABELS_PT,
 } from './bestiary';
+import {
+  clampBossHpAtPhaseGate,
+  evaluateBossPhaseTransition,
+  getBossCombatProfile,
+  getBossMaxPhases,
+  getBossPhaseConfig,
+  resolveBossTelegraphDuration,
+  selectNextBossPattern,
+} from './bossCombat';
 import { sound } from './audio';
 import { ParticleSystem, SpellImpactElement } from './particles';
 import { EnemyAnimationController, SpriteSheetManager } from './animation';
@@ -128,6 +140,7 @@ interface Projectile {
   explosionRadius?: number;
   isHoming?: boolean;
   targetEnemyId?: number;
+  hitEnemyIds?: Set<number>;
 }
 
 interface ActiveZone {
@@ -192,6 +205,7 @@ export interface HudSnapshot {
   sandboxTainted?: boolean;
   marketServiceUses?: Record<BlackMarketServiceId, number>;
   arenaId: InfiniteArenaId;
+  gameSpeed: GameSpeed;
   chaos: ChaosHudState;
 }
 
@@ -201,6 +215,7 @@ export class GameEngine {
 
   // Running State
   public gameState: GameState = 'title';
+  private gameSpeed: GameSpeed = 1;
   private animFrameId: number | null = null;
   private lastTime: number = 0;
   private cameraShake: number = 0;
@@ -486,14 +501,28 @@ export class GameEngine {
     this.selectedClass = classId;
   }
 
+  public getGameSpeed(): GameSpeed {
+    return this.gameSpeed;
+  }
+
+  public setGameSpeed(speed: GameSpeed) {
+    // Strictly locked while a match is running or paused
+    if (this.gameState === 'playing' || this.gameState === 'paused') return;
+    if (speed === 1 || speed === 2 || speed === 3) {
+      this.gameSpeed = speed;
+    }
+  }
+
   public setArena(arenaId: InfiniteArenaId) {
     this.selectedArenaId = arenaId;
     const arena = INFINITE_ARENAS[arenaId] || INFINITE_ARENAS.basalt_ruins;
+    const style = arena.floorStyle || arenaId;
     const tile =
-      arenaId === 'basalt_ruins'
+      style === 'basalt_ruins'
         ? SpriteBaker.createBasaltFloorTile()
-        : SpriteBaker.createThemedFloorTile(arena.floorPalette);
+        : SpriteBaker.createThemedFloorTile(arena.floorPalette, style);
     this.groundPattern = this.ctx.createPattern(tile, 'repeat');
+    this.needsStaticRender = true;
     sound.setAmbientBiome(arenaId);
   }
 
@@ -784,9 +813,12 @@ export class GameEngine {
     subjectId: SubjectId = this.selectedSubject,
     classId: ClassId = this.selectedClass,
     bonusShards: number = this.startingBonusShards,
-    options?: { usedAdminBypass?: boolean }
+    options?: { usedAdminBypass?: boolean; gameSpeed?: GameSpeed }
   ) {
     this.handleResize();
+    if (options?.gameSpeed === 1 || options?.gameSpeed === 2 || options?.gameSpeed === 3) {
+      this.gameSpeed = options.gameSpeed;
+    }
     this.selectedSubject = subjectId;
     // Block selecting god_of_guardians directly unless verified admin
     if (classId === 'god_of_guardians' && !this.isAdminAuthorizedForGod) {
@@ -989,9 +1021,9 @@ export class GameEngine {
     // Level-up stat boons
     next.attackAmplify += this.runStatBoons.attackAmplify;
     next.moveSpeed += this.runStatBoons.moveSpeed;
-    next.cooldownReduction = Math.min(0.7, next.cooldownReduction + this.runStatBoons.cooldownReduction);
+    next.cooldownReduction = Math.min(STAT_CAPS.maxCooldownReduction, next.cooldownReduction + this.runStatBoons.cooldownReduction);
     next.sizeMultiplier += this.runStatBoons.sizeMultiplier;
-    next.critRate = Math.min(0.95, next.critRate + this.runStatBoons.critRate);
+    next.critRate = Math.min(STAT_CAPS.maxCritRate, next.critRate + this.runStatBoons.critRate);
     next.critDamage += this.runStatBoons.critDamage;
     next.itemPickupRange = Math.round(next.itemPickupRange * this.runStatBoons.itemPickupRangeMult);
     next.manaGainMultiplier += this.runStatBoons.manaGainMultiplier;
@@ -1279,24 +1311,30 @@ export class GameEngine {
     this.abyssalShards -= cost;
     this.marketServiceUsesThisWave[service] = used + 1;
 
-    if (service === 'heal_potion') {
-      const heal = Math.round(this.stats.maxHp * 0.35);
-      this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + heal);
+    const applied = resolveBlackMarketServiceEffect(service, {
+      hp: this.stats.hp,
+      maxHp: this.stats.maxHp,
+      shield: this.stats.shield,
+      maxShield: this.stats.maxShield,
+      abyssalPactTimer: this.abyssalPactTimer,
+      activeSkillCooldown: this.activeSkillCooldown,
+      playerSlowTimer: this.playerSlowTimer,
+      playerInvulnTimer: this.playerInvulnTimer,
+    });
+    this.stats.hp = applied.hp;
+    this.stats.shield = applied.shield;
+    this.stats.maxShield = applied.maxShield;
+    this.abyssalPactTimer = applied.abyssalPactTimer;
+    this.activeSkillCooldown = applied.activeSkillCooldown;
+    this.playerSlowTimer = applied.playerSlowTimer;
+    this.playerInvulnTimer = applied.playerInvulnTimer;
+
+    if (service === 'heal_potion' || service === 'purify_elixir') {
       sound.playHealthPickup();
     } else if (service === 'shield_temper') {
-      this.stats.maxShield = Math.max(this.stats.maxShield, 90);
-      this.stats.shield = Math.min(this.stats.maxShield, this.stats.shield + 90);
       sound.playPowerup();
     } else if (service === 'abyssal_pact') {
-      this.abyssalPactTimer = 45;
       sound.playSpecialAbility();
-    } else if (service === 'purify_elixir') {
-      this.playerSlowTimer = 0;
-      this.playerInvulnTimer = Math.max(this.playerInvulnTimer, 0.8);
-      this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + Math.round(this.stats.maxHp * 0.18));
-      this.stats.maxShield = Math.max(this.stats.maxShield, 45);
-      this.stats.shield = Math.min(this.stats.maxShield, this.stats.shield + 35);
-      sound.playHealthPickup();
     }
 
     this.emitAchievementMetric({ black_market_trades: { add: 1 } });
@@ -2295,20 +2333,20 @@ export class GameEngine {
       this.recomputePlayerStats();
       sound.playPowerup();
     } else if (option.type === 'stat_boon') {
-      if (option.title.includes('Power')) this.runStatBoons.attackAmplify += 0.15;
+      if (option.title.includes('Power')) this.runStatBoons.attackAmplify += 0.12;
       else if (option.title.includes('Haste')) {
-        this.runStatBoons.moveSpeed += 15;
-        this.runStatBoons.cooldownReduction += 0.06;
-      } else if (option.title.includes('Colossal')) this.runStatBoons.sizeMultiplier += 0.15;
+        this.runStatBoons.moveSpeed += 12;
+        this.runStatBoons.cooldownReduction += 0.05;
+      } else if (option.title.includes('Colossal')) this.runStatBoons.sizeMultiplier += 0.12;
       else if (option.title.includes('Precision')) {
-        this.runStatBoons.critRate += 0.08;
-        this.runStatBoons.critDamage += 0.25;
+        this.runStatBoons.critRate += 0.06;
+        this.runStatBoons.critDamage += 0.18;
       } else if (option.title.includes('Essence')) {
         this.runStatBoons.itemPickupRangeMult *= 1.25;
         this.runStatBoons.manaGainMultiplier += 0.15;
       } else if (option.title.includes('Vitality')) {
-        this.runStatBoons.maxHp += 40;
-        this.runStatBoons.hpRegen += 1.0;
+        this.runStatBoons.maxHp += 30;
+        this.runStatBoons.hpRegen += 0.6;
       }
       this.recomputePlayerStats();
       sound.playPowerup();
@@ -2373,7 +2411,13 @@ export class GameEngine {
         this.needsStaticRender = false;
       }
     } else if (this.gameState === 'playing') {
-      this.updateSimulation(dt);
+      const STEP_MAX = 0.025;
+      let remaining = dt * this.gameSpeed;
+      while (remaining > 1e-6 && this.gameState === 'playing') {
+        const stepDt = Math.min(STEP_MAX, remaining);
+        this.updateSimulation(stepDt);
+        remaining -= stepDt;
+      }
       this.render();
       this.needsStaticRender = true;
     } else if (this.needsStaticRender) {
@@ -2737,11 +2781,16 @@ export class GameEngine {
     this.updateProjectiles(dt);
     this.updateZones(dt);
     this.updateDelayedDetonations(dt);
+    if (this.gameState !== 'playing') return;
     this.updateBossTelegraphs(dt);
+    if (this.gameState !== 'playing') return;
     this.updateHazardZones(dt);
+    if (this.gameState !== 'playing') return;
     this.updateLightning(dt);
     this.updateEnemies(dt);
+    if (this.gameState !== 'playing') return;
     this.updateEnemyProjectiles(dt);
+    if (this.gameState !== 'playing') return;
     this.updateOrbs(dt);
     this.particleSystem.update(dt);
     this.updateParticles(dt);
@@ -2872,10 +2921,16 @@ export class GameEngine {
         });
 
         const profile = getWaveDifficultyProfile(this.currentWave, BOSS_WAVE_INTERVAL);
+        const arena = INFINITE_ARENAS[this.selectedArenaId] || INFINITE_ARENAS.basalt_ruins;
         if (profile.isBossWave) {
           // Ensure non-overlapping: cancel any lingering non-boss Death Event cleanly
           this.activeDeathEvent = null;
-          const encounter = selectBossEncounterForWave(this.currentWave, this.recentBossHistory);
+          const encounter = selectBossEncounterForWave(
+            this.currentWave,
+            this.recentBossHistory,
+            undefined,
+            arena.bossOrderBias
+          );
           this.recentBossHistory.push(encounter.primary);
           if (encounter.secondary) this.recentBossHistory.push(encounter.secondary);
           if (this.recentBossHistory.length > 6) {
@@ -3017,6 +3072,7 @@ export class GameEngine {
       sandboxTainted: this.isSandboxTainted,
       marketServiceUses: { ...this.marketServiceUsesThisWave },
       arenaId: this.selectedArenaId,
+      gameSpeed: this.gameSpeed,
       chaos: {
         active: this.selectedArenaId === 'chaos',
         seed: this.chaosSeed,
@@ -3695,8 +3751,8 @@ export class GameEngine {
         this.spatialHash.queryRadius(this.player.x, this.player.y, radius, (enemy) => {
           this.damageEnemy(enemy, damage, isCrit, this.player.x, this.player.y, 90, spell.id);
         });
-        const shieldGain = 8 + spell.level * 3;
-        this.stats.maxShield = Math.max(this.stats.maxShield, 35 + spell.level * 8);
+        const shieldGain = 6 + spell.level * 2;
+        this.stats.maxShield = Math.max(this.stats.maxShield, 32 + spell.level * 6);
         this.stats.shield = Math.min(this.stats.maxShield, this.stats.shield + shieldGain);
         sound.playHealthPickup();
         break;
@@ -3854,8 +3910,8 @@ export class GameEngine {
           this.createExplosion(tx, ty, def.baseSize * sizeMult, preCritDmg, '#fde047', '#fff5e4', 'heavenly_wrath');
           if (target) this.applyShock(target, 1.4, preCritDmg * 0.3);
         }
-        this.stats.maxShield = Math.max(this.stats.maxShield, 45);
-        this.stats.shield = Math.min(this.stats.maxShield, this.stats.shield + 6 + spell.level * 2);
+        this.stats.maxShield = Math.max(this.stats.maxShield, 42);
+        this.stats.shield = Math.min(this.stats.maxShield, this.stats.shield + 4 + spell.level * 2);
         sound.playLightning();
         this.triggerCameraShake(7);
         break;
@@ -3960,8 +4016,8 @@ export class GameEngine {
             glowColor: def.glowColor,
           });
         }
-        this.stats.maxShield = Math.max(this.stats.maxShield, 40);
-        this.stats.shield = Math.min(this.stats.maxShield, this.stats.shield + 5);
+        this.stats.maxShield = Math.max(this.stats.maxShield, 38);
+        this.stats.shield = Math.min(this.stats.maxShield, this.stats.shield + 4);
         sound.playFlashShock();
         break;
       }
@@ -4201,9 +4257,9 @@ export class GameEngine {
           if (enemy.hp <= 0) return;
           this.damageEnemy(enemy, damage, isCrit, this.player.x, this.player.y, 110, 'seraphic_halo');
         });
-        this.stats.maxShield = Math.max(this.stats.maxShield, 50);
-        this.stats.shield = Math.min(this.stats.maxShield, this.stats.shield + 8);
-        const healAmt = Math.max(3, Math.round(this.stats.maxHp * 0.02));
+        this.stats.maxShield = Math.max(this.stats.maxShield, 45);
+        this.stats.shield = Math.min(this.stats.maxShield, this.stats.shield + 6);
+        const healAmt = Math.max(2, Math.round(this.stats.maxHp * 0.014));
         this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + healAmt);
         sound.playHealthPickup();
         break;
@@ -4536,7 +4592,12 @@ export class GameEngine {
       let hit = false;
       this.spatialHash.queryRadius(p.x, p.y, p.radius, (enemy) => {
         if (enemy.hp <= 0) return;
+        if (p.hitEnemyIds?.has(enemy.id)) return;
         hit = true;
+        if (p.pierce > 1) {
+          if (!p.hitEnemyIds) p.hitEnemyIds = new Set<number>();
+          p.hitEnemyIds.add(enemy.id);
+        }
         this.damageEnemy(enemy, p.damage, p.isCrit, p.x, p.y, 70, p.spellId);
 
         if (p.explosionRadius) {
@@ -4675,6 +4736,7 @@ export class GameEngine {
 
   private updateDelayedDetonations(dt: number) {
     for (let i = this.delayedDetonations.length - 1; i >= 0; i--) {
+      if (this.gameState !== 'playing') return;
       const d = this.delayedDetonations[i];
       d.timer -= dt;
       if (d.timer <= 0) {
@@ -4700,6 +4762,7 @@ export class GameEngine {
 
   private updateBossTelegraphs(dt: number) {
     for (let i = this.bossTelegraphs.length - 1; i >= 0; i--) {
+      if (this.gameState !== 'playing') return;
       const t = this.bossTelegraphs[i];
       t.timer -= dt;
       if (t.timer <= 0) {
@@ -4726,6 +4789,66 @@ export class GameEngine {
           color: t.color,
           sourceEnemyId: t.sourceBossId,
         });
+      } else if (t.effectOnDetonate === 'fire_patch') {
+        this.hazardZones.push({
+          id: this.nextHazardId++,
+          kind: 'fire_patch',
+          x: t.x,
+          y: t.y,
+          radius: t.radius || 50,
+          life: 3.6,
+          maxLife: 3.6,
+          warmupTimer: 0,
+          tickTimer: 0.25,
+          damage: t.damage,
+          color: t.color,
+          sourceEnemyId: t.sourceBossId,
+        });
+      } else if (t.effectOnDetonate === 'electric_zone') {
+        this.hazardZones.push({
+          id: this.nextHazardId++,
+          kind: 'electric_zone',
+          x: t.x,
+          y: t.y,
+          radius: t.radius || 54,
+          life: 3.0,
+          maxLife: 3.0,
+          warmupTimer: 0,
+          tickTimer: 0.28,
+          damage: t.damage,
+          color: t.color,
+          sourceEnemyId: t.sourceBossId,
+        });
+      } else if (t.effectOnDetonate === 'cursed_zone') {
+        this.hazardZones.push({
+          id: this.nextHazardId++,
+          kind: 'cursed_zone',
+          x: t.x,
+          y: t.y,
+          radius: t.radius || 60,
+          life: 4.0,
+          maxLife: 4.0,
+          warmupTimer: 0,
+          tickTimer: 0.35,
+          damage: Math.max(6, Math.round(t.damage * 0.65)),
+          color: t.color,
+          sourceEnemyId: t.sourceBossId,
+        });
+      } else if (t.effectOnDetonate === 'egg_zone') {
+        this.hazardZones.push({
+          id: this.nextHazardId++,
+          kind: 'egg_zone',
+          x: t.x,
+          y: t.y,
+          radius: t.radius || 28,
+          life: 1.8,
+          maxLife: 1.8,
+          warmupTimer: 1.2,
+          tickTimer: 0.4,
+          damage: Math.max(6, Math.round(t.damage * 0.45)),
+          color: t.color,
+          sourceEnemyId: t.sourceBossId,
+        });
       } else if (t.effectOnDetonate === 'web_snare') {
         this.hazardZones.push({
           id: this.nextHazardId++,
@@ -4741,10 +4864,10 @@ export class GameEngine {
           color: t.color,
           sourceEnemyId: t.sourceBossId,
         });
-      } else if (t.effectOnDetonate === 'slow_field') {
+      } else if (t.effectOnDetonate === 'slow_field' || t.effectOnDetonate === 'ice_prison') {
         this.hazardZones.push({
           id: this.nextHazardId++,
-          kind: 'slow_field',
+          kind: t.effectOnDetonate === 'ice_prison' ? 'ice_prison' : 'slow_field',
           x: t.x,
           y: t.y,
           radius: t.radius || 110,
@@ -4790,7 +4913,7 @@ export class GameEngine {
           this.damagePlayer(t.damage);
           const srcBoss = this.enemies.find((e) => e.id === t.sourceBossId && e.hp > 0 && !e.isDying);
           if (srcBoss) {
-            const heal = Math.round(t.damage * 6);
+            const heal = Math.min(Math.round(srcBoss.maxHp * 0.03), Math.round(t.damage * 6));
             srcBoss.hp = Math.min(srcBoss.maxHp, srcBoss.hp + heal);
             this.floatingTexts.push({
               id: this.nextTextId++,
@@ -4866,11 +4989,47 @@ export class GameEngine {
           this.damagePlayer(t.damage);
         }
       }
+    } else if (t.type === 'CONE') {
+      const r = t.radius || 250;
+      const ang = t.angle || 0;
+      const halfSpread = (t.coneSpread || 0.72) * 0.5;
+      const dx = this.player.x - t.x;
+      const dy = this.player.y - t.y;
+      const d = Math.hypot(dx, dy);
+      if (d <= r + this.player.radius) {
+        const pAng = Math.atan2(dy, dx);
+        let diff = pAng - ang;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        if (Math.abs(diff) <= halfSpread + 0.08) {
+          this.damagePlayer(t.damage);
+        }
+      }
+      for (let s = -2; s <= 2; s++) {
+        const rayA = ang + (s / 2) * halfSpread * 0.85;
+        const rx = t.x + Math.cos(rayA) * (r * 0.62);
+        const ry = t.y + Math.sin(rayA) * (r * 0.62);
+        this.hazardZones.push({
+          id: this.nextHazardId++,
+          kind: 'eruption',
+          x: rx,
+          y: ry,
+          radius: 26,
+          life: 0.4,
+          maxLife: 0.4,
+          warmupTimer: 0,
+          tickTimer: 99,
+          damage: Math.round(t.damage * 0.7),
+          color: t.color,
+          sourceEnemyId: t.sourceBossId,
+        });
+      }
     }
   }
 
   private updateHazardZones(dt: number) {
     for (let i = this.hazardZones.length - 1; i >= 0; i--) {
+      if (this.gameState !== 'playing') return;
       const hz = this.hazardZones[i];
       hz.life -= dt;
       const dist = Math.hypot(this.player.x - hz.x, this.player.y - hz.y);
@@ -5055,10 +5214,17 @@ export class GameEngine {
     this.enemyAiTick = (this.enemyAiTick + 1) % 120;
 
     for (let i = this.enemies.length - 1; i >= 0; i--) {
+      if (this.gameState !== 'playing') return;
       const enemy = this.enemies[i];
 
       if (enemy.hitFlashTimer > 0) enemy.hitFlashTimer -= dt;
       if (enemy.slowTimer > 0) enemy.slowTimer -= dt;
+      if (enemy.bossDamageWindowTimer && enemy.bossDamageWindowTimer > 0) {
+        enemy.bossDamageWindowTimer = Math.max(0, enemy.bossDamageWindowTimer - dt);
+        if (enemy.bossDamageWindowTimer <= 0) {
+          enemy.bossDamageWindowTaken = 0;
+        }
+      }
 
       if (enemy.frozenTimer > 0) {
         enemy.frozenTimer -= dt;
@@ -5654,742 +5820,1585 @@ export class GameEngine {
     }
   }
 
-  private startMirrorBossTelegraph(boss: Enemy, dt: number) {
-    const def = boss.bossArchetype ? BOSS_DEFINITIONS[boss.bossArchetype] : null;
+  private startBossPatternTelegraph(boss: Enemy) {
+    const arch = boss.bossArchetype;
+    if (!arch) return;
+    const def = BOSS_DEFINITIONS[arch];
     if (!def) return;
 
-    const phaseMult = (boss.bossPhase || 1) === 2 ? 0.80 : 1.0;
-    const telegraphDur = Math.max(0.62, (1.0 - Math.min(0.30, this.currentWave * 0.012)) * phaseMult);
+    const dist = Math.hypot(this.player.x - boss.x, this.player.y - boss.y);
+    const phase = boss.bossPhase || 1;
+    const { pattern, nextAttacksSinceSpecial } = selectNextBossPattern({
+      archetype: arch,
+      phase,
+      distToPlayer: dist,
+      lastPatternId: boss.bossCurrentPatternId,
+      attacksSinceSpecial: boss.bossAttacksSinceSpecial || 0,
+      queuedComboId: boss.bossQueuedComboId,
+      patternCooldowns: boss.bossPatternCooldowns,
+    });
 
-    boss.bossAttacksSinceSpecial = (boss.bossAttacksSinceSpecial || 0) + 1;
-    const specialThreshold = this.currentWave >= 12 || (boss.bossPhase || 1) === 2 ? 2 : 3;
-    const kind: 'PRIMARY' | 'SPECIAL' =
-      boss.bossAttacksSinceSpecial >= specialThreshold ? 'SPECIAL' : 'PRIMARY';
-    if (kind === 'SPECIAL') boss.bossAttacksSinceSpecial = 0;
-
-    boss.bossPatternKind = kind;
+    boss.bossQueuedComboId = undefined;
+    boss.bossCurrentPatternId = pattern.id;
+    boss.bossAttacksSinceSpecial = nextAttacksSinceSpecial;
+    boss.bossPatternKind = pattern.kind;
     boss.bossState = 'TELEGRAPH';
+    const telegraphDur = resolveBossTelegraphDuration(pattern, phase, this.currentWave);
     boss.bossStateTimer = telegraphDur;
-    boss.bossLastAttackLabel = kind === 'SPECIAL' ? def.specialNamePt : def.primaryNamePt;
+    boss.bossLastAttackLabel = pattern.namePt;
+    boss.bossDashVx = 0;
+    boss.bossDashVy = 0;
+
+    boss.bossPatternCooldowns = boss.bossPatternCooldowns || {};
+    boss.bossPatternCooldowns[pattern.id] = pattern.cooldown;
+
+    sound.playBossTelegraphCue(pattern.kind === 'SPECIAL');
 
     const pred = this.getPredictedPlayerPos(0.42);
     const aimToPlayer = Math.atan2(this.player.y - boss.y, this.player.x - boss.x);
     const aimToPred = Math.atan2(pred.y - boss.y, pred.x - boss.x);
-    const baseDmg = Math.max(18, Math.round(boss.damage * 0.75));
-    const arch = boss.bossArchetype!;
+    const baseDmg = Math.max(18, Math.round(boss.damage * (pattern.kind === 'SPECIAL' ? 0.85 : 0.72)));
 
-    const pushTelegraph = (t: Omit<BossTelegraph, 'id' | 'timer' | 'maxTimer' | 'sourceBossId' | 'sourceBossArchetype' | 'patternKind' | 'damage'> & { damage?: number }) => {
+    const pushTelegraph = (
+      t: Omit<
+        BossTelegraph,
+        'id' | 'timer' | 'maxTimer' | 'sourceBossId' | 'sourceBossArchetype' | 'patternKind' | 'damage'
+      > & { damage?: number }
+    ) => {
       this.bossTelegraphs.push({
         id: this.nextTelegraphId++,
         timer: telegraphDur,
         maxTimer: telegraphDur,
         sourceBossId: boss.id,
         sourceBossArchetype: arch,
-        patternKind: kind,
+        patternKind: pattern.kind,
         damage: t.damage ?? baseDmg,
         ...t,
       });
     };
 
-    switch (arch) {
-      case 'wraith': {
-        if (kind === 'PRIMARY') {
-          [-0.25, 0, 0.25].forEach((off) =>
-            pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred + off, length: 400, width: 20, color: '#47c98a' })
-          );
-        } else {
-          pushTelegraph({ type: 'LINE', x: pred.x - 160, y: pred.y - 160, angle: Math.PI / 4, length: 450, width: 26, color: '#a8ffcf' });
-          pushTelegraph({ type: 'LINE', x: pred.x + 160, y: pred.y - 160, angle: (3 * Math.PI) / 4, length: 450, width: 26, color: '#a8ffcf' });
+    const blinkFlank = (radiusDist: number, burstColor: string) => {
+      const side = Math.random() < 0.5 ? 1 : -1;
+      const flankAng = aimToPlayer + side * (Math.PI * 0.55);
+      const nx = this.player.x + Math.cos(flankAng) * radiusDist;
+      const ny = this.player.y + Math.sin(flankAng) * radiusDist;
+      this.particleSystem.emitDeathExplosion(boss.x, boss.y, 'crawler', burstColor);
+      boss.x = nx;
+      boss.y = ny;
+      this.particleSystem.emitDeathExplosion(boss.x, boss.y, 'crawler', '#ffffff');
+    };
+
+    switch (pattern.id) {
+      // --- EARLY BOSSES ---
+      case 'wraith_boomerang_scythes': {
+        [-0.25, 0, 0.25].forEach((off) =>
+          pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred + off, length: 400, width: 20, color: '#47c98a' })
+        );
+        break;
+      }
+      case 'wraith_spectral_step': {
+        blinkFlank(155, '#47c98a');
+        const newAim = Math.atan2(pred.y - boss.y, pred.x - boss.x);
+        pushTelegraph({ type: 'CIRCLE', x: boss.x, y: boss.y, radius: 52, color: '#47c98a' });
+        pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: newAim, length: 340, width: 22, color: '#a8ffcf' });
+        break;
+      }
+      case 'wraith_reap_arc': {
+        pushTelegraph({
+          type: 'CONE',
+          x: boss.x,
+          y: boss.y,
+          angle: aimToPred,
+          radius: 175,
+          coneSpread: Math.PI * 0.68,
+          color: '#47c98a',
+        });
+        break;
+      }
+      case 'wraith_guillotine_x': {
+        pushTelegraph({ type: 'LINE', x: pred.x - 160, y: pred.y - 160, angle: Math.PI / 4, length: 450, width: 26, color: '#a8ffcf' });
+        pushTelegraph({ type: 'LINE', x: pred.x + 160, y: pred.y - 160, angle: (3 * Math.PI) / 4, length: 450, width: 26, color: '#a8ffcf' });
+        break;
+      }
+
+      case 'seraph_solar_cross': {
+        pushTelegraph({ type: 'LINE', x: pred.x - 240, y: pred.y, angle: 0, length: 480, width: 28, color: '#f3d078' });
+        pushTelegraph({ type: 'LINE', x: pred.x, y: pred.y - 240, angle: Math.PI / 2, length: 480, width: 28, color: '#f3d078' });
+        break;
+      }
+      case 'seraph_golden_fan': {
+        pushTelegraph({
+          type: 'CONE',
+          x: boss.x,
+          y: boss.y,
+          angle: aimToPred,
+          radius: 280,
+          coneSpread: 0.62,
+          color: '#f3d078',
+        });
+        break;
+      }
+      case 'seraph_halo_repulse': {
+        pushTelegraph({ type: 'RING', x: boss.x, y: boss.y, radius: 135, color: '#ffe46b' });
+        pushTelegraph({ type: 'CIRCLE', x: boss.x, y: boss.y, radius: 95, color: '#d9a74a' });
+        break;
+      }
+      case 'seraph_divine_judgment': {
+        [0, Math.PI / 4, Math.PI / 2, (3 * Math.PI) / 4].forEach((ang) =>
+          pushTelegraph({
+            type: 'LINE',
+            x: this.player.x - Math.cos(ang) * 230,
+            y: this.player.y - Math.sin(ang) * 230,
+            angle: ang,
+            length: 460,
+            width: 24,
+            color: '#ff8c42',
+          })
+        );
+        break;
+      }
+
+      case 'colossus_seismic_slam': {
+        pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 82, color: '#d96b27' });
+        pushTelegraph({ type: 'RING', x: pred.x, y: pred.y, radius: 130, color: '#fb923c' });
+        break;
+      }
+      case 'colossus_anvil_barrage': {
+        pushTelegraph({
+          type: 'CONE',
+          x: boss.x,
+          y: boss.y,
+          angle: aimToPred,
+          radius: 260,
+          coneSpread: 0.72,
+          color: '#f97316',
+        });
+        break;
+      }
+      case 'colossus_armored_charge': {
+        boss.bossDashVx = Math.cos(aimToPred) * 430;
+        boss.bossDashVy = Math.sin(aimToPred) * 430;
+        pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred, length: 340, width: 54, color: '#d96b27' });
+        break;
+      }
+      case 'colossus_forge_quake': {
+        pushTelegraph({ type: 'RING', x: boss.x, y: boss.y, radius: 175, color: '#ffe07d' });
+        pushTelegraph({ type: 'CIRCLE', x: boss.x, y: boss.y, radius: 96, color: '#d96b27' });
+        break;
+      }
+
+      case 'pontiff_escape_pillars': {
+        for (let step = 0; step < 4; step++) {
+          const px = this.player.x + this.player.vx * (step * 0.22);
+          const py = this.player.y + this.player.vy * (step * 0.22);
+          pushTelegraph({ type: 'CIRCLE', x: px, y: py, radius: 42, color: '#5ce1f2' });
         }
         break;
       }
-      case 'seraph': {
-        if (kind === 'PRIMARY') {
-          pushTelegraph({ type: 'LINE', x: pred.x - 240, y: pred.y, angle: 0, length: 480, width: 28, color: '#f3d078' });
-          pushTelegraph({ type: 'LINE', x: pred.x, y: pred.y - 240, angle: Math.PI / 2, length: 480, width: 28, color: '#f3d078' });
-        } else {
-          [0, Math.PI / 4, Math.PI / 2, (3 * Math.PI) / 4].forEach((ang) =>
-            pushTelegraph({
-              type: 'LINE',
-              x: this.player.x - Math.cos(ang) * 230,
-              y: this.player.y - Math.sin(ang) * 230,
-              angle: ang,
-              length: 460,
-              width: 24,
-              color: '#ff8c42',
-            })
-          );
-        }
+      case 'pontiff_inquisition_ring': {
+        [-0.28, 0, 0.28].forEach((off) =>
+          pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred + off, length: 420, width: 20, color: '#5ce1f2' })
+        );
         break;
       }
-      case 'pontiff': {
-        if (kind === 'PRIMARY') {
-          for (let step = 0; step < 4; step++) {
-            const px = this.player.x + this.player.vx * (step * 0.22);
-            const py = this.player.y + this.player.vy * (step * 0.22);
-            pushTelegraph({ type: 'CIRCLE', x: px, y: py, radius: 42, color: '#5ce1f2' });
-          }
-        } else {
-          const perp = aimToPlayer + Math.PI / 2;
-          [-95, 95].forEach((side) => {
-            const sx = this.player.x + Math.cos(perp) * side - Math.cos(aimToPlayer) * 200;
-            const sy = this.player.y + Math.sin(perp) * side - Math.sin(aimToPlayer) * 200;
-            pushTelegraph({ type: 'LINE', x: sx, y: sy, angle: aimToPlayer, length: 440, width: 26, color: '#5ce1f2' });
+      case 'pontiff_closed_cathedral': {
+        const perp = aimToPlayer + Math.PI / 2;
+        [-95, 95].forEach((side) => {
+          const sx = this.player.x + Math.cos(perp) * side - Math.cos(aimToPlayer) * 200;
+          const sy = this.player.y + Math.sin(perp) * side - Math.sin(aimToPlayer) * 200;
+          pushTelegraph({ type: 'LINE', x: sx, y: sy, angle: aimToPlayer, length: 440, width: 26, color: '#5ce1f2' });
+        });
+        pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 56, color: '#e0fbff', effectOnDetonate: 'slow_field' });
+        break;
+      }
+
+      // --- INTERMEDIATE BOSSES ---
+      case 'behemoth_brutal_rush': {
+        boss.bossDashVx = Math.cos(aimToPred) * 440;
+        boss.bossDashVy = Math.sin(aimToPred) * 440;
+        pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred, length: 360, width: 54, color: '#f27d24' });
+        break;
+      }
+      case 'behemoth_magma_slam': {
+        pushTelegraph({ type: 'CIRCLE', x: boss.x, y: boss.y, radius: 92, color: '#f27d24', effectOnDetonate: 'fire_patch' });
+        pushTelegraph({ type: 'RING', x: boss.x, y: boss.y, radius: 155, color: '#ffe07d' });
+        break;
+      }
+      case 'behemoth_shard_cone': {
+        pushTelegraph({ type: 'CONE', x: boss.x, y: boss.y, angle: aimToPred, radius: 280, coneSpread: 0.78, color: '#fb923c' });
+        break;
+      }
+      case 'behemoth_volcanic_rain': {
+        for (let k = 0; k < 4; k++) {
+          const a = (Math.PI / 2) * k + Math.PI / 4;
+          pushTelegraph({
+            type: 'CIRCLE',
+            x: pred.x + Math.cos(a) * 105,
+            y: pred.y + Math.sin(a) * 105,
+            radius: 56,
+            color: '#f27d24',
+            effectOnDetonate: 'fire_patch',
           });
-          pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 52, color: '#e0fbff' });
+        }
+        pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 74, color: '#ffe07d' });
+        break;
+      }
+
+      case 'matriarch_brood_cocoons': {
+        [-65, 65].forEach((off) =>
+          pushTelegraph({
+            type: 'CIRCLE',
+            x: boss.x + off,
+            y: boss.y + 34,
+            radius: 36,
+            color: '#84cc16',
+            effectOnDetonate: 'egg_zone',
+          })
+        );
+        pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred, length: 340, width: 22, color: '#bef264' });
+        break;
+      }
+      case 'matriarch_acid_volley': {
+        pushTelegraph({ type: 'CONE', x: boss.x, y: boss.y, angle: aimToPred, radius: 265, coneSpread: 0.7, color: '#84cc16' });
+        break;
+      }
+      case 'matriarch_hive_surge': {
+        boss.bossDashVx = Math.cos(aimToPred) * 350;
+        boss.bossDashVy = Math.sin(aimToPred) * 350;
+        pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred, length: 280, width: 42, color: '#84cc16' });
+        pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 54, color: '#bef264', effectOnDetonate: 'web_snare' });
+        break;
+      }
+      case 'matriarch_spore_nova': {
+        pushTelegraph({ type: 'RING', x: boss.x, y: boss.y, radius: 160, color: '#84cc16' });
+        pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 58, color: '#a3e635', effectOnDetonate: 'poison_pool' });
+        break;
+      }
+
+      case 'arachne_acid_nests': {
+        pushTelegraph({ type: 'CIRCLE', x: this.player.x, y: this.player.y, radius: 50, color: '#6ce856', effectOnDetonate: 'poison_pool' });
+        pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 50, color: '#c4ff9e', effectOnDetonate: 'poison_pool' });
+        break;
+      }
+      case 'arachne_brood_spit': {
+        pushTelegraph({ type: 'CONE', x: boss.x, y: boss.y, angle: aimToPred, radius: 260, coneSpread: 0.58, color: '#6ce856' });
+        break;
+      }
+      case 'arachne_fang_lunge': {
+        boss.bossDashVx = Math.cos(aimToPred) * 430;
+        boss.bossDashVy = Math.sin(aimToPred) * 430;
+        pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred, length: 300, width: 38, color: '#6ce856' });
+        break;
+      }
+      case 'arachne_widow_ambush': {
+        for (let k = 0; k < 6; k++) {
+          const a = ((Math.PI * 2) / 6) * k;
+          pushTelegraph({
+            type: 'CIRCLE',
+            x: this.player.x + Math.cos(a) * 105,
+            y: this.player.y + Math.sin(a) * 105,
+            radius: 40,
+            color: '#6ce856',
+            effectOnDetonate: 'web_snare',
+          });
+        }
+        pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 48, color: '#c4ff9e', effectOnDetonate: 'poison_pool' });
+        break;
+      }
+
+      case 'tyrant_thunder_cage': {
+        for (let k = 0; k < 4; k++) {
+          const a = (Math.PI / 2) * k;
+          pushTelegraph({
+            type: 'CIRCLE',
+            x: pred.x + Math.cos(a) * 95,
+            y: pred.y + Math.sin(a) * 95,
+            radius: 46,
+            color: '#facc15',
+            effectOnDetonate: 'electric_zone',
+          });
         }
         break;
       }
-      case 'behemoth': {
-        boss.bossDashVx = Math.cos(aimToPred) * (kind === 'SPECIAL' ? 480 : 390);
-        boss.bossDashVy = Math.sin(aimToPred) * (kind === 'SPECIAL' ? 480 : 390);
+      case 'tyrant_voltaic_fan': {
+        [-0.25, 0, 0.25].forEach((off) =>
+          pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred + off, length: 420, width: 20, color: '#facc15' })
+        );
+        break;
+      }
+      case 'tyrant_arc_pursuit': {
+        for (let step = 0; step < 4; step++) {
+          const px = this.player.x + this.player.vx * (step * 0.2);
+          const py = this.player.y + this.player.vy * (step * 0.2);
+          pushTelegraph({ type: 'CIRCLE', x: px, y: py, radius: 44, color: '#fde047', effectOnDetonate: step === 3 ? 'electric_zone' : undefined });
+        }
+        break;
+      }
+      case 'tyrant_storm_cross': {
+        [0, Math.PI / 2, Math.PI / 4, (3 * Math.PI) / 4].forEach((ang) =>
+          pushTelegraph({
+            type: 'LINE',
+            x: pred.x - Math.cos(ang) * 210,
+            y: pred.y - Math.sin(ang) * 210,
+            angle: ang,
+            length: 420,
+            width: 24,
+            color: '#facc15',
+          })
+        );
+        pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 64, color: '#fef08a', effectOnDetonate: 'electric_zone' });
+        break;
+      }
+
+      case 'glacier_ice_lances': {
+        [-0.18, 0, 0.18].forEach((off) =>
+          pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred + off, length: 440, width: 18, color: '#90e0ef' })
+        );
+        break;
+      }
+      case 'glacier_permafrost_cross': {
+        pushTelegraph({ type: 'LINE', x: boss.x - 200, y: boss.y, angle: 0, length: 400, width: 26, color: '#90e0ef' });
+        pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y - 200, angle: Math.PI / 2, length: 400, width: 26, color: '#90e0ef' });
+        pushTelegraph({ type: 'CIRCLE', x: boss.x, y: boss.y, radius: 85, color: '#4ea8de', effectOnDetonate: 'slow_field' });
+        break;
+      }
+      case 'glacier_glacial_prison': {
+        pushTelegraph({ type: 'RING', x: pred.x, y: pred.y, radius: 125, color: '#caf0f8' });
+        pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 60, color: '#4ea8de', effectOnDetonate: 'ice_prison' });
+        break;
+      }
+      case 'glacier_shatter_nova': {
+        pushTelegraph({ type: 'RING', x: boss.x, y: boss.y, radius: 175, color: '#caf0f8' });
+        pushTelegraph({ type: 'CIRCLE', x: boss.x, y: boss.y, radius: 75, color: '#90e0ef' });
+        break;
+      }
+
+      case 'grave_unholy_guard': {
+        pushTelegraph({ type: 'CIRCLE', x: this.player.x, y: this.player.y, radius: 64, color: '#34d399', effectOnDetonate: 'cursed_zone' });
+        pushTelegraph({ type: 'RING', x: boss.x, y: boss.y, radius: 90, color: '#10b981' });
+        break;
+      }
+      case 'grave_necrotic_fan': {
+        [-0.25, 0, 0.25].forEach((off) =>
+          pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred + off, length: 410, width: 22, color: '#34d399' })
+        );
+        break;
+      }
+      case 'grave_crypt_pillars': {
+        for (let k = 0; k < 3; k++) {
+          const a = aimToPlayer + (k * Math.PI * 2) / 3;
+          pushTelegraph({
+            type: 'CIRCLE',
+            x: pred.x + Math.cos(a) * 85,
+            y: pred.y + Math.sin(a) * 85,
+            radius: 48,
+            color: '#34d399',
+            effectOnDetonate: 'cursed_zone',
+          });
+        }
+        break;
+      }
+      case 'grave_soul_harvest': {
+        pushTelegraph({ type: 'RING', x: boss.x, y: boss.y, radius: 150, color: '#34d399' });
+        pushTelegraph({ type: 'CIRCLE', x: boss.x, y: boss.y, radius: 88, color: '#6ee7b7', effectOnDetonate: 'cursed_zone' });
+        break;
+      }
+
+      // --- ADVANCED BOSSES (2 PHASES) ---
+      case 'tempest_predictive_thunder': {
+        pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 48, color: '#ffe64d' });
         pushTelegraph({
           type: 'LINE',
           x: boss.x,
           y: boss.y,
           angle: aimToPred,
-          length: kind === 'SPECIAL' ? 410 : 340,
-          width: kind === 'SPECIAL' ? 62 : 52,
-          color: kind === 'SPECIAL' ? '#ffe07d' : '#f27d24',
+          length: Math.max(140, Math.hypot(pred.x - boss.x, pred.y - boss.y)),
+          width: 22,
+          color: '#4dd2ff',
         });
-        if (kind === 'SPECIAL') {
-          pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 82, color: '#f27d24' });
-        }
         break;
       }
-      case 'arachne': {
-        if (kind === 'PRIMARY') {
-          pushTelegraph({ type: 'CIRCLE', x: this.player.x, y: this.player.y, radius: 50, color: '#6ce856', effectOnDetonate: 'poison_pool' });
-          pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 50, color: '#c4ff9e', effectOnDetonate: 'poison_pool' });
-        } else {
-          for (let k = 0; k < 6; k++) {
-            const a = ((Math.PI * 2) / 6) * k;
-            pushTelegraph({
-              type: 'CIRCLE',
-              x: this.player.x + Math.cos(a) * 105,
-              y: this.player.y + Math.sin(a) * 105,
-              radius: 40,
-              color: '#6ce856',
-              effectOnDetonate: 'web_snare',
-            });
-          }
-          pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 48, color: '#c4ff9e', effectOnDetonate: 'poison_pool' });
-        }
+      case 'tempest_blink_flank': {
+        blinkFlank(150, '#ffe64d');
+        const newAim = Math.atan2(pred.y - boss.y, pred.x - boss.x);
+        [-0.3, 0, 0.3].forEach((off) =>
+          pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: newAim + off, length: 390, width: 24, color: '#ffe64d' })
+        );
         break;
       }
-      case 'glacier': {
-        if (kind === 'PRIMARY') {
-          [-0.18, 0, 0.18].forEach((off) =>
-            pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred + off, length: 440, width: 18, color: '#90e0ef' })
-          );
-        } else {
-          pushTelegraph({ type: 'RING', x: pred.x, y: pred.y, radius: 125, color: '#caf0f8' });
-          pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 55, color: '#4ea8de' });
-        }
+      case 'tempest_voltaic_burst': {
+        pushTelegraph({ type: 'CONE', x: boss.x, y: boss.y, angle: aimToPred, radius: 290, coneSpread: 0.55, color: '#ffe64d' });
         break;
       }
-      case 'tempest': {
-        if (kind === 'PRIMARY') {
-          pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 48, color: '#ffe64d' });
+      case 'tempest_double_crossfire': {
+        blinkFlank(165, '#38bdf8');
+        [0, Math.PI / 2].forEach((ang) =>
           pushTelegraph({
             type: 'LINE',
-            x: boss.x,
-            y: boss.y,
-            angle: aimToPred,
-            length: Math.max(120, Math.hypot(pred.x - boss.x, pred.y - boss.y)),
-            width: 22,
-            color: '#4dd2ff',
-          });
-        } else {
-          const newX = this.player.x + Math.cos(aimToPlayer) * 145;
-          const newY = this.player.y + Math.sin(aimToPlayer) * 145;
-          this.particleSystem.emitDeathExplosion(boss.x, boss.y, 'crawler', '#ffe64d');
-          boss.x = newX;
-          boss.y = newY;
-          this.particleSystem.emitDeathExplosion(boss.x, boss.y, 'crawler', '#4dd2ff');
-          const newAim = Math.atan2(pred.y - boss.y, pred.x - boss.x);
-          [-0.32, 0, 0.32].forEach((off) =>
-            pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: newAim + off, length: 390, width: 24, color: '#ffe64d' })
-          );
-        }
+            x: pred.x - Math.cos(ang) * 210,
+            y: pred.y - Math.sin(ang) * 210,
+            angle: ang,
+            length: 420,
+            width: 24,
+            color: '#38bdf8',
+          })
+        );
+        pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 64, color: '#ffe64d', effectOnDetonate: 'electric_zone' });
         break;
       }
-      case 'bloodlord': {
-        if (kind === 'PRIMARY') {
-          pushTelegraph({ type: 'CIRCLE', x: boss.x, y: boss.y, radius: 70, color: '#ff5c6c' });
-        } else {
-          pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 92, color: '#b82535', effectOnDetonate: 'blood_siphon' });
-        }
-        break;
-      }
-      case 'warden': {
-        if (kind === 'PRIMARY') {
-          pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred, length: 460, width: 24, color: '#d9a74a' });
-          pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred + Math.PI / 2, length: 340, width: 20, color: '#58c4d6' });
-        } else {
-          pushTelegraph({ type: 'CIRCLE', x: this.player.x, y: this.player.y, radius: 112, color: '#58c4d6', effectOnDetonate: 'slow_field' });
-          pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred, length: 480, width: 26, color: '#fff3b0' });
-        }
-        break;
-      }
-      case 'chronos': {
-        if (kind === 'PRIMARY') {
-          [-0.36, 0, 0.36].forEach((off) =>
-            pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred + off, length: 500, width: 22, color: '#4dd2ff' })
-          );
-          pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 46, color: '#d957c8' });
-        } else {
-          pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 135, color: '#d957c8', effectOnDetonate: 'black_hole' });
-          pushTelegraph({ type: 'RING', x: boss.x, y: boss.y, radius: 220, color: '#fff3b0' });
-        }
-        break;
-      }
-      // --- 6 ULTRA HARD BOSS TELEGRAPHS ---
-      case 'obsidian_monarch': {
-        if (kind === 'PRIMARY') {
-          [-0.32, 0, 0.32].forEach((off) =>
-            pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred + off, length: 480, width: 28, color: '#e63946' })
-          );
-          pushTelegraph({ type: 'RING', x: boss.x, y: boss.y, radius: 135, color: '#d9a74a' });
-        } else {
-          [0, Math.PI / 4, Math.PI / 2, (3 * Math.PI) / 4].forEach((ang) =>
-            pushTelegraph({
-              type: 'LINE',
-              x: pred.x - Math.cos(ang) * 240,
-              y: pred.y - Math.sin(ang) * 240,
-              angle: ang,
-              length: 480,
-              width: 26,
-              color: '#ff7b54',
-            })
-          );
-          pushTelegraph({ type: 'CIRCLE', x: boss.x, y: boss.y, radius: 145, color: '#e63946' });
-        }
-        break;
-      }
-      case 'void_architect': {
-        if (kind === 'PRIMARY') {
-          [-100, 0, 100].forEach((off) => {
-            pushTelegraph({ type: 'LINE', x: pred.x - 240, y: pred.y + off, angle: 0, length: 480, width: 22, color: '#7b3fe4' });
-            pushTelegraph({ type: 'LINE', x: pred.x + off, y: pred.y - 240, angle: Math.PI / 2, length: 480, width: 22, color: '#38bdf8' });
-          });
-        } else {
-          pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 145, color: '#e879f9', effectOnDetonate: 'black_hole' });
-          pushTelegraph({ type: 'CIRCLE', x: this.player.x, y: this.player.y, radius: 75, color: '#38bdf8' });
-        }
-        break;
-      }
-      case 'scarlet_seraph': {
-        if (kind === 'PRIMARY') {
-          boss.bossDashVx = Math.cos(aimToPred) * 460;
-          boss.bossDashVy = Math.sin(aimToPred) * 460;
-          pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred, length: 420, width: 34, color: '#e11d48' });
-          pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 72, color: '#fda4af' });
-        } else {
-          [-95, 95].forEach((offset) => {
-            const px = pred.x + Math.cos(aimToPlayer + Math.PI / 2) * offset;
-            const py = pred.y + Math.sin(aimToPlayer + Math.PI / 2) * offset;
-            pushTelegraph({ type: 'CIRCLE', x: px, y: py, radius: 88, color: '#e11d48', effectOnDetonate: 'blood_siphon' });
-          });
-          pushTelegraph({ type: 'RING', x: boss.x, y: boss.y, radius: 175, color: '#f59e0b' });
-        }
-        break;
-      }
-      case 'abyssal_leviathan': {
-        if (kind === 'PRIMARY') {
-          [-0.24, 0, 0.24].forEach((off) =>
-            pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred + off, length: 500, width: 30, color: '#06b6d4' })
-          );
-          pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 64, color: '#67e8f9' });
-        } else {
-          pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 125, color: '#06b6d4', effectOnDetonate: 'slow_field' });
-          pushTelegraph({ type: 'RING', x: pred.x, y: pred.y, radius: 165, color: '#ecfeff' });
-        }
-        break;
-      }
-      case 'entropy_weaver': {
-        if (kind === 'PRIMARY') {
-          [-0.45, 0, 0.45].forEach((off) =>
-            pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred + off, length: 490, width: 22, color: '#a855f7' })
-          );
-        } else {
-          pushTelegraph({ type: 'CIRCLE', x: this.player.x, y: this.player.y, radius: 118, color: '#f43f5e', effectOnDetonate: 'slow_field' });
-          pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 108, color: '#d9a74a', effectOnDetonate: 'black_hole' });
-        }
-        break;
-      }
-      case 'eclipse_sovereign': {
-        const isPhase2 = (boss.bossPhase || 1) === 2;
-        if (kind === 'PRIMARY') {
-          for (let k = 0; k < 4; k++) {
-            const ang = (Math.PI / 4) * k + (isPhase2 ? Math.PI / 8 : 0);
-            pushTelegraph({
-              type: 'LINE',
-              x: boss.x - Math.cos(ang) * 280,
-              y: boss.y - Math.sin(ang) * 280,
-              angle: ang,
-              length: 560,
-              width: 26,
-              color: isPhase2 ? '#ff387d' : '#ffe46b',
-            });
-          }
-          if (isPhase2) {
-            pushTelegraph({
-              type: 'LINE',
-              x: boss.x,
-              y: boss.y,
-              angle: aimToPred,
-              length: 560,
-              width: 26,
-              color: '#ffe46b',
-            });
-          }
-        } else {
-          const runeCount = isPhase2 ? 8 : 6;
-          for (let k = 0; k < runeCount; k++) {
-            const a = ((Math.PI * 2) / runeCount) * k + Math.PI / 8;
-            pushTelegraph({
-              type: 'CIRCLE',
-              x: pred.x + Math.cos(a) * 112,
-              y: pred.y + Math.sin(a) * 112,
-              radius: 64,
-              color: k % 2 === 0 ? '#ff387d' : '#ffe46b',
-              effectOnDetonate:
-                isPhase2 && k === 0
-                  ? 'black_hole'
-                  : k === 1
-                  ? 'slow_field'
-                  : undefined,
-            });
-          }
+      case 'tempest_chain_overload': {
+        pushTelegraph({ type: 'RING', x: boss.x, y: boss.y, radius: 155, color: '#38bdf8' });
+        for (let k = 0; k < 4; k++) {
+          const a = (Math.PI / 2) * k + Math.PI / 4;
           pushTelegraph({
-            type: 'RING',
-            x: boss.x,
-            y: boss.y,
-            radius: 240,
-            color: '#c084fc',
+            type: 'CIRCLE',
+            x: boss.x + Math.cos(a) * 115,
+            y: boss.y + Math.sin(a) * 115,
+            radius: 44,
+            color: '#ffe64d',
+            effectOnDetonate: 'electric_zone',
           });
         }
+        break;
+      }
+
+      case 'rift_dimensional_leap': {
+        blinkFlank(148, '#c084fc');
+        const newAim = Math.atan2(pred.y - boss.y, pred.x - boss.x);
+        pushTelegraph({ type: 'CIRCLE', x: boss.x, y: boss.y, radius: 58, color: '#c084fc' });
+        pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: newAim, length: 300, width: 26, color: '#e879f9' });
+        break;
+      }
+      case 'rift_twin_slash': {
+        [-0.22, 0.22].forEach((off) =>
+          pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred + off, length: 380, width: 26, color: '#c084fc' })
+        );
+        break;
+      }
+      case 'rift_void_nova': {
+        pushTelegraph({ type: 'RING', x: boss.x, y: boss.y, radius: 175, color: '#c084fc' });
+        break;
+      }
+      case 'rift_echo_ambush': {
+        blinkFlank(140, '#e879f9');
+        pushTelegraph({ type: 'CIRCLE', x: this.player.x, y: this.player.y, radius: 60, color: '#e879f9' });
+        pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 64, color: '#c084fc' });
+        break;
+      }
+      case 'rift_singularity_pull': {
+        pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 120, color: '#e879f9', effectOnDetonate: 'black_hole' });
+        break;
+      }
+
+      case 'bloodlord_homing_swarm': {
+        pushTelegraph({ type: 'CIRCLE', x: boss.x, y: boss.y, radius: 74, color: '#ff5c6c' });
+        break;
+      }
+      case 'bloodlord_bat_dash': {
+        boss.bossDashVx = Math.cos(aimToPred) * 430;
+        boss.bossDashVy = Math.sin(aimToPred) * 430;
+        pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred, length: 360, width: 34, color: '#ff5c6c' });
+        break;
+      }
+      case 'bloodlord_crimson_siphon': {
+        pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 92, color: '#b82535', effectOnDetonate: 'blood_siphon' });
+        break;
+      }
+      case 'bloodlord_twin_siphon': {
+        [-88, 88].forEach((offset) => {
+          const px = pred.x + Math.cos(aimToPlayer + Math.PI / 2) * offset;
+          const py = pred.y + Math.sin(aimToPlayer + Math.PI / 2) * offset;
+          pushTelegraph({ type: 'CIRCLE', x: px, y: py, radius: 78, color: '#dc2626', effectOnDetonate: 'blood_siphon' });
+        });
+        pushTelegraph({ type: 'RING', x: boss.x, y: boss.y, radius: 165, color: '#ff5c6c' });
+        break;
+      }
+      case 'bloodlord_crimson_rain': {
+        pushTelegraph({ type: 'CONE', x: boss.x, y: boss.y, angle: aimToPred, radius: 310, coneSpread: 0.78, color: '#dc2626' });
+        for (let k = -1; k <= 1; k++) {
+          pushTelegraph({
+            type: 'CIRCLE',
+            x: pred.x + k * 78,
+            y: pred.y + (k === 0 ? -35 : 35),
+            radius: 44,
+            color: '#ff5c6c',
+          });
+        }
+        break;
+      }
+
+      case 'wyrm_cinder_breath': {
+        pushTelegraph({
+          type: 'CONE',
+          x: boss.x,
+          y: boss.y,
+          angle: aimToPred,
+          radius: 255,
+          coneSpread: 0.85,
+          color: '#f97316',
+        });
+        break;
+      }
+      case 'wyrm_flame_slither': {
+        boss.bossDashVx = Math.cos(aimToPred) * 440;
+        boss.bossDashVy = Math.sin(aimToPred) * 440;
+        pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred, length: 380, width: 44, color: '#f97316' });
+        pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 56, color: '#fb923c', effectOnDetonate: 'fire_patch' });
+        break;
+      }
+      case 'wyrm_magma_ring': {
+        pushTelegraph({ type: 'RING', x: boss.x, y: boss.y, radius: 170, color: '#ef4444' });
+        pushTelegraph({ type: 'CIRCLE', x: boss.x, y: boss.y, radius: 74, color: '#f97316', effectOnDetonate: 'fire_patch' });
+        break;
+      }
+      case 'wyrm_meteor_eruption': {
+        for (let k = 0; k < 5; k++) {
+          const a = ((Math.PI * 2) / 5) * k + Math.PI / 6;
+          const r = k === 0 ? 0 : 112;
+          pushTelegraph({
+            type: 'CIRCLE',
+            x: pred.x + Math.cos(a) * r,
+            y: pred.y + Math.sin(a) * r,
+            radius: 54,
+            color: '#ef4444',
+            effectOnDetonate: 'fire_patch',
+          });
+        }
+        break;
+      }
+      case 'wyrm_infernal_dive': {
+        boss.bossDashVx = Math.cos(aimToPred) * 510;
+        boss.bossDashVy = Math.sin(aimToPred) * 510;
+        pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred, length: 450, width: 52, color: '#ef4444' });
+        pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 95, color: '#fde047', effectOnDetonate: 'fire_patch' });
+        break;
+      }
+
+      case 'monarch_tectonic_lances': {
+        [-0.32, 0, 0.32].forEach((off) =>
+          pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred + off, length: 480, width: 28, color: '#e63946' })
+        );
+        break;
+      }
+      case 'monarch_seismic_aegis': {
+        pushTelegraph({ type: 'RING', x: boss.x, y: boss.y, radius: 145, color: '#d9a74a' });
+        pushTelegraph({ type: 'CIRCLE', x: boss.x, y: boss.y, radius: 90, color: '#f59e0b' });
+        break;
+      }
+      case 'monarch_double_quake': {
+        [0, Math.PI / 4, Math.PI / 2, (3 * Math.PI) / 4].forEach((ang) =>
+          pushTelegraph({
+            type: 'LINE',
+            x: pred.x - Math.cos(ang) * 240,
+            y: pred.y - Math.sin(ang) * 240,
+            angle: ang,
+            length: 480,
+            width: 26,
+            color: '#ff7b54',
+          })
+        );
+        pushTelegraph({ type: 'CIRCLE', x: boss.x, y: boss.y, radius: 140, color: '#e63946' });
+        break;
+      }
+      case 'monarch_obsidian_cage': {
+        for (let k = 0; k < 6; k++) {
+          const a = ((Math.PI * 2) / 6) * k;
+          pushTelegraph({
+            type: 'CIRCLE',
+            x: pred.x + Math.cos(a) * 115,
+            y: pred.y + Math.sin(a) * 115,
+            radius: 48,
+            color: '#e63946',
+            effectOnDetonate: 'fire_patch',
+          });
+        }
+        break;
+      }
+      case 'monarch_molten_rush': {
+        boss.bossDashVx = Math.cos(aimToPred) * 440;
+        boss.bossDashVy = Math.sin(aimToPred) * 440;
+        pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred, length: 380, width: 52, color: '#f59e0b' });
+        break;
+      }
+
+      case 'architect_rift_grid': {
+        [-100, 0, 100].forEach((off) => {
+          pushTelegraph({ type: 'LINE', x: pred.x - 240, y: pred.y + off, angle: 0, length: 480, width: 22, color: '#7b3fe4' });
+          pushTelegraph({ type: 'LINE', x: pred.x + off, y: pred.y - 240, angle: Math.PI / 2, length: 480, width: 22, color: '#38bdf8' });
+        });
+        break;
+      }
+      case 'architect_void_volley': {
+        pushTelegraph({ type: 'CONE', x: boss.x, y: boss.y, angle: aimToPred, radius: 300, coneSpread: 0.72, color: '#a855f7' });
+        break;
+      }
+      case 'architect_singularity_collapse': {
+        pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 145, color: '#e879f9', effectOnDetonate: 'black_hole' });
+        pushTelegraph({ type: 'CIRCLE', x: this.player.x, y: this.player.y, radius: 75, color: '#38bdf8' });
+        break;
+      }
+      case 'architect_diagonal_lattice': {
+        [-95, 0, 95].forEach((off) => {
+          pushTelegraph({ type: 'LINE', x: pred.x - 200 + off, y: pred.y - 200, angle: Math.PI / 4, length: 480, width: 22, color: '#38bdf8' });
+          pushTelegraph({ type: 'LINE', x: pred.x + 200 + off, y: pred.y - 200, angle: (3 * Math.PI) / 4, length: 480, width: 22, color: '#a855f7' });
+        });
+        break;
+      }
+      case 'architect_twin_paradox': {
+        [-115, 115].forEach((off) => {
+          const px = pred.x + Math.cos(aimToPlayer + Math.PI / 2) * off;
+          const py = pred.y + Math.sin(aimToPlayer + Math.PI / 2) * off;
+          pushTelegraph({ type: 'CIRCLE', x: px, y: py, radius: 112, color: '#e879f9', effectOnDetonate: 'black_hole' });
+        });
+        pushTelegraph({ type: 'RING', x: boss.x, y: boss.y, radius: 170, color: '#38bdf8' });
+        break;
+      }
+
+      case 'scarlet_swoop_plumes': {
+        boss.bossDashVx = Math.cos(aimToPred) * 460;
+        boss.bossDashVy = Math.sin(aimToPred) * 460;
+        pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred, length: 420, width: 34, color: '#e11d48' });
+        pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 72, color: '#fda4af' });
+        break;
+      }
+      case 'scarlet_feather_cone': {
+        pushTelegraph({ type: 'CONE', x: boss.x, y: boss.y, angle: aimToPred, radius: 290, coneSpread: 0.85, color: '#fb7185' });
+        break;
+      }
+      case 'scarlet_crimson_crown': {
+        [-95, 95].forEach((offset) => {
+          const px = pred.x + Math.cos(aimToPlayer + Math.PI / 2) * offset;
+          const py = pred.y + Math.sin(aimToPlayer + Math.PI / 2) * offset;
+          pushTelegraph({ type: 'CIRCLE', x: px, y: py, radius: 88, color: '#e11d48', effectOnDetonate: 'blood_siphon' });
+        });
+        pushTelegraph({ type: 'RING', x: boss.x, y: boss.y, radius: 175, color: '#f59e0b' });
+        break;
+      }
+      case 'scarlet_triple_wing': {
+        boss.bossDashVx = Math.cos(aimToPred) * 490;
+        boss.bossDashVy = Math.sin(aimToPred) * 490;
+        [-0.2, 0, 0.2].forEach((off) =>
+          pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred + off, length: 430, width: 26, color: '#e11d48' })
+        );
+        break;
+      }
+      case 'scarlet_blood_judgment': {
+        [0, Math.PI / 4, Math.PI / 2, (3 * Math.PI) / 4].forEach((ang) =>
+          pushTelegraph({
+            type: 'LINE',
+            x: pred.x - Math.cos(ang) * 230,
+            y: pred.y - Math.sin(ang) * 230,
+            angle: ang,
+            length: 460,
+            width: 24,
+            color: '#e11d48',
+          })
+        );
+        pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 84, color: '#fb7185', effectOnDetonate: 'blood_siphon' });
+        break;
+      }
+
+      case 'warden_clock_hands': {
+        pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred, length: 460, width: 24, color: '#d9a74a' });
+        pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred + Math.PI / 2, length: 340, width: 20, color: '#58c4d6' });
+        break;
+      }
+      case 'warden_gear_barrage': {
+        pushTelegraph({ type: 'CONE', x: boss.x, y: boss.y, angle: aimToPred, radius: 295, coneSpread: 0.65, color: '#d9a74a' });
+        break;
+      }
+      case 'warden_temporal_paradox': {
+        pushTelegraph({ type: 'CIRCLE', x: this.player.x, y: this.player.y, radius: 112, color: '#58c4d6', effectOnDetonate: 'slow_field' });
+        pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred, length: 480, width: 26, color: '#fff3b0' });
+        break;
+      }
+      case 'warden_quad_sweep': {
+        for (let k = 0; k < 4; k++) {
+          const ang = aimToPred + (k * Math.PI) / 4;
+          pushTelegraph({
+            type: 'LINE',
+            x: boss.x - Math.cos(ang) * 230,
+            y: boss.y - Math.sin(ang) * 230,
+            angle: ang,
+            length: 460,
+            width: 24,
+            color: k % 2 === 0 ? '#d9a74a' : '#58c4d6',
+          });
+        }
+        break;
+      }
+      case 'warden_time_lock_crush': {
+        pushTelegraph({ type: 'CIRCLE', x: this.player.x, y: this.player.y, radius: 115, color: '#58c4d6', effectOnDetonate: 'slow_field' });
+        pushTelegraph({ type: 'RING', x: boss.x, y: boss.y, radius: 185, color: '#d9a74a' });
+        break;
+      }
+
+      // --- ENDGAME APEX BOSSES (3 PHASES) ---
+      case 'chronos_star_beams': {
+        [-0.36, 0, 0.36].forEach((off) =>
+          pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred + off, length: 500, width: 22, color: '#4dd2ff' })
+        );
+        pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 48, color: '#d957c8' });
+        break;
+      }
+      case 'chronos_astral_missiles': {
+        pushTelegraph({ type: 'CONE', x: boss.x, y: boss.y, angle: aimToPred, radius: 305, coneSpread: 0.85, color: '#d957c8' });
+        break;
+      }
+      case 'chronos_astral_blink': {
+        blinkFlank(175, '#4dd2ff');
+        pushTelegraph({ type: 'CIRCLE', x: boss.x, y: boss.y, radius: 75, color: '#d957c8' });
+        break;
+      }
+      case 'chronos_black_hole': {
+        pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 135, color: '#d957c8', effectOnDetonate: 'black_hole' });
+        pushTelegraph({ type: 'RING', x: boss.x, y: boss.y, radius: 220, color: '#fff3b0' });
+        break;
+      }
+      case 'chronos_constellation_fan': {
+        pushTelegraph({ type: 'CONE', x: boss.x, y: boss.y, angle: aimToPred, radius: 310, coneSpread: 0.72, color: '#4dd2ff' });
+        [-0.48, 0.48].forEach((off) =>
+          pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred + off, length: 480, width: 20, color: '#d957c8' })
+        );
+        break;
+      }
+      case 'chronos_supernova_collapse': {
+        pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 140, color: '#f43f5e', effectOnDetonate: 'black_hole' });
+        [0, Math.PI / 4, Math.PI / 2, (3 * Math.PI) / 4].forEach((ang) =>
+          pushTelegraph({
+            type: 'LINE',
+            x: pred.x - Math.cos(ang) * 240,
+            y: pred.y - Math.sin(ang) * 240,
+            angle: ang,
+            length: 480,
+            width: 24,
+            color: '#4dd2ff',
+          })
+        );
+        pushTelegraph({ type: 'RING', x: boss.x, y: boss.y, radius: 240, color: '#d957c8' });
+        break;
+      }
+
+      case 'leviathan_tidal_wave': {
+        [-0.24, 0, 0.24].forEach((off) =>
+          pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred + off, length: 500, width: 30, color: '#06b6d4' })
+        );
+        pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 64, color: '#67e8f9' });
+        break;
+      }
+      case 'leviathan_cryo_spiral': {
+        pushTelegraph({ type: 'CONE', x: boss.x, y: boss.y, angle: aimToPred, radius: 310, coneSpread: 0.9, color: '#22d3ee' });
+        break;
+      }
+      case 'leviathan_glacial_vortex': {
+        pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 125, color: '#06b6d4', effectOnDetonate: 'slow_field' });
+        pushTelegraph({ type: 'RING', x: pred.x, y: pred.y, radius: 165, color: '#ecfeff' });
+        break;
+      }
+      case 'leviathan_maelstrom_surge': {
+        boss.bossDashVx = Math.cos(aimToPred) * 450;
+        boss.bossDashVy = Math.sin(aimToPred) * 450;
+        pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred, length: 420, width: 46, color: '#06b6d4' });
+        pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 75, color: '#67e8f9', effectOnDetonate: 'slow_field' });
+        break;
+      }
+      case 'leviathan_iceberg_eruption': {
+        for (let k = 0; k < 5; k++) {
+          const a = ((Math.PI * 2) / 5) * k;
+          pushTelegraph({
+            type: 'CIRCLE',
+            x: pred.x + Math.cos(a) * 108,
+            y: pred.y + Math.sin(a) * 108,
+            radius: 52,
+            color: '#67e8f9',
+            effectOnDetonate: k === 0 ? 'ice_prison' : undefined,
+          });
+        }
+        break;
+      }
+      case 'leviathan_abyssal_deluge': {
+        pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 135, color: '#06b6d4', effectOnDetonate: 'slow_field' });
+        [0, Math.PI / 4, Math.PI / 2, (3 * Math.PI) / 4].forEach((ang) =>
+          pushTelegraph({
+            type: 'LINE',
+            x: boss.x - Math.cos(ang) * 260,
+            y: boss.y - Math.sin(ang) * 260,
+            angle: ang,
+            length: 520,
+            width: 28,
+            color: '#ecfeff',
+          })
+        );
+        pushTelegraph({ type: 'RING', x: boss.x, y: boss.y, radius: 245, color: '#22d3ee' });
+        break;
+      }
+
+      case 'weaver_paradox_beams': {
+        [-0.45, 0, 0.45].forEach((off) =>
+          pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred + off, length: 490, width: 22, color: '#a855f7' })
+        );
+        break;
+      }
+      case 'weaver_boomerang_threads': {
+        pushTelegraph({ type: 'CONE', x: boss.x, y: boss.y, angle: aimToPred, radius: 300, coneSpread: 0.85, color: '#e879f9' });
+        break;
+      }
+      case 'weaver_temporal_rupture': {
+        pushTelegraph({ type: 'CIRCLE', x: this.player.x, y: this.player.y, radius: 118, color: '#f43f5e', effectOnDetonate: 'slow_field' });
+        pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 108, color: '#d9a74a', effectOnDetonate: 'black_hole' });
+        break;
+      }
+      case 'weaver_entropy_blink': {
+        blinkFlank(155, '#e879f9');
+        pushTelegraph({ type: 'CIRCLE', x: boss.x, y: boss.y, radius: 74, color: '#f43f5e' });
+        break;
+      }
+      case 'weaver_dimensional_snare': {
+        for (let k = 0; k < 6; k++) {
+          const a = ((Math.PI * 2) / 6) * k;
+          pushTelegraph({
+            type: 'CIRCLE',
+            x: pred.x + Math.cos(a) * 112,
+            y: pred.y + Math.sin(a) * 112,
+            radius: 44,
+            color: '#a855f7',
+            effectOnDetonate: k % 2 === 0 ? 'slow_field' : undefined,
+          });
+        }
+        break;
+      }
+      case 'weaver_cataclysm_weave': {
+        [0, Math.PI / 4, Math.PI / 2, (3 * Math.PI) / 4].forEach((ang) =>
+          pushTelegraph({
+            type: 'LINE',
+            x: pred.x - Math.cos(ang) * 240,
+            y: pred.y - Math.sin(ang) * 240,
+            angle: ang,
+            length: 480,
+            width: 24,
+            color: '#f43f5e',
+          })
+        );
+        pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 125, color: '#a855f7', effectOnDetonate: 'black_hole' });
+        break;
+      }
+
+      // --- SOLARIS ECLIPSE (SUPREME 4-PHASE BOSS) ---
+      case 'eclipse_star_judgment': {
+        const isHigh = phase >= 2;
+        for (let k = 0; k < 4; k++) {
+          const ang = (Math.PI / 4) * k + (isHigh ? Math.PI / 8 : 0);
+          pushTelegraph({
+            type: 'LINE',
+            x: boss.x - Math.cos(ang) * 280,
+            y: boss.y - Math.sin(ang) * 280,
+            angle: ang,
+            length: 560,
+            width: 26,
+            color: isHigh ? '#ff387d' : '#ffe46b',
+          });
+        }
+        if (isHigh) {
+          pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred, length: 560, width: 26, color: '#ffe46b' });
+        }
+        break;
+      }
+      case 'eclipse_crescent_blades': {
+        pushTelegraph({ type: 'CONE', x: boss.x, y: boss.y, angle: aimToPred, radius: 330, coneSpread: 1.0, color: '#ffe46b' });
+        break;
+      }
+      case 'eclipse_solar_runes': {
+        const runeCount = phase >= 2 ? 8 : 6;
+        for (let k = 0; k < runeCount; k++) {
+          const a = ((Math.PI * 2) / runeCount) * k + Math.PI / 8;
+          pushTelegraph({
+            type: 'CIRCLE',
+            x: pred.x + Math.cos(a) * 112,
+            y: pred.y + Math.sin(a) * 112,
+            radius: 62,
+            color: k % 2 === 0 ? '#ff387d' : '#ffe46b',
+            effectOnDetonate: phase >= 2 && k === 0 ? 'black_hole' : k === 1 ? 'slow_field' : undefined,
+          });
+        }
+        pushTelegraph({ type: 'RING', x: boss.x, y: boss.y, radius: 220, color: '#c084fc' });
+        break;
+      }
+      case 'eclipse_monolith_rain': {
+        for (let k = 0; k < 6; k++) {
+          const a = ((Math.PI * 2) / 6) * k;
+          pushTelegraph({
+            type: 'CIRCLE',
+            x: pred.x + Math.cos(a) * 124,
+            y: pred.y + Math.sin(a) * 124,
+            radius: 58,
+            color: '#ff387d',
+            effectOnDetonate: k % 3 === 0 ? 'fire_patch' : undefined,
+          });
+        }
+        pushTelegraph({ type: 'RING', x: boss.x, y: boss.y, radius: 245, color: '#ffe46b' });
+        break;
+      }
+      case 'eclipse_imperial_corridor': {
+        const perp = aimToPlayer + Math.PI / 2;
+        [-95, 95].forEach((side) => {
+          const sx = this.player.x + Math.cos(perp) * side - Math.cos(aimToPlayer) * 230;
+          const sy = this.player.y + Math.sin(perp) * side - Math.sin(aimToPlayer) * 230;
+          pushTelegraph({ type: 'LINE', x: sx, y: sy, angle: aimToPlayer, length: 500, width: 26, color: '#c084fc' });
+        });
+        pushTelegraph({ type: 'LINE', x: boss.x, y: boss.y, angle: aimToPred, length: 520, width: 24, color: '#ffe46b' });
+        break;
+      }
+      case 'eclipse_imperial_convergence': {
+        [0, Math.PI / 4, Math.PI / 2, (3 * Math.PI) / 4].forEach((ang) =>
+          pushTelegraph({
+            type: 'LINE',
+            x: pred.x - Math.cos(ang) * 260,
+            y: pred.y - Math.sin(ang) * 260,
+            angle: ang,
+            length: 520,
+            width: 26,
+            color: '#c084fc',
+          })
+        );
+        pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 130, color: '#ff387d', effectOnDetonate: 'black_hole' });
+        pushTelegraph({ type: 'RING', x: boss.x, y: boss.y, radius: 250, color: '#ffe46b' });
+        break;
+      }
+      case 'eclipse_total_doomsday': {
+        for (let k = 0; k < 4; k++) {
+          const ang = (Math.PI / 4) * k;
+          pushTelegraph({
+            type: 'LINE',
+            x: pred.x - Math.cos(ang) * 280,
+            y: pred.y - Math.sin(ang) * 280,
+            angle: ang,
+            length: 560,
+            width: 28,
+            color: '#ef4444',
+          });
+        }
+        for (let k = 0; k < 8; k++) {
+          const a = ((Math.PI * 2) / 8) * k;
+          pushTelegraph({
+            type: 'CIRCLE',
+            x: pred.x + Math.cos(a) * 130,
+            y: pred.y + Math.sin(a) * 130,
+            radius: 54,
+            color: k % 2 === 0 ? '#ef4444' : '#ffe46b',
+            effectOnDetonate: k === 0 ? 'black_hole' : undefined,
+          });
+        }
+        pushTelegraph({ type: 'RING', x: boss.x, y: boss.y, radius: 270, color: '#ff387d' });
+        break;
+      }
+
+      default: {
+        pushTelegraph({ type: 'CIRCLE', x: pred.x, y: pred.y, radius: 64, color: def.color });
         break;
       }
     }
-    void dt;
   }
 
-  private executeMirrorBossAttack(boss: Enemy, projSpeedMult: number) {
-    const kind = boss.bossPatternKind || 'PRIMARY';
-    const arch = boss.bossArchetype!;
+  private executeBossPatternAttack(boss: Enemy, projSpeedMult: number) {
+    const arch = boss.bossArchetype;
+    if (!arch) return;
+    const profile = getBossCombatProfile(arch);
+    const pattern =
+      profile.patterns.find((p) => p.id === boss.bossCurrentPatternId) || profile.patterns[0];
+    const phase = boss.bossPhase || 1;
+    const phaseCfg = getBossPhaseConfig(arch, phase);
+    const speedScale = projSpeedMult * phaseCfg.projSpeedMult;
+
     const pred = this.getPredictedPlayerPos(0.3);
     const aimToPred = Math.atan2(pred.y - boss.y, pred.x - boss.x);
-    const baseDmg = Math.max(16, Math.round(boss.damage * 0.72));
-    const speedScale = projSpeedMult;
+    const baseDmg = Math.max(16, Math.round(boss.damage * (pattern.kind === 'SPECIAL' ? 0.82 : 0.7)));
 
     boss.bossState = 'CASTING';
-    boss.bossStateTimer = kind === 'SPECIAL' ? 0.65 : 0.45;
-    this.triggerCameraShake(kind === 'SPECIAL' ? 9 : 5);
+    boss.bossStateTimer = pattern.castRecovery;
+    if (pattern.vulnerableAfter && pattern.vulnerableAfter > 0) {
+      boss.bossVulnerableTimer = Math.max(boss.bossVulnerableTimer || 0, pattern.vulnerableAfter);
+    }
+    if (pattern.comboFollowUpId) {
+      boss.bossQueuedComboId = pattern.comboFollowUpId;
+    }
 
-    if (arch === 'wraith') {
-      const count = kind === 'SPECIAL' ? 5 : 3;
+    this.triggerCameraShake(pattern.kind === 'SPECIAL' ? 9 : 5);
+
+    const fireFan = (
+      count: number,
+      spread: number,
+      spd: number,
+      projKind: EnemyProjectile['kind'],
+      color: string,
+      coreColor: string,
+      behavior: EnemyProjectile['behavior'] = 'straight',
+      radius = 8,
+      life = 2.7,
+      centerAngle = aimToPred
+    ) => {
       for (let i = 0; i < count; i++) {
-        const a = aimToPred + (i / (count - 1) - 0.5) * 0.55;
-        const spd = 280 * speedScale;
+        const a = count === 1 ? centerAngle : centerAngle + (i / (count - 1) - 0.5) * spread;
+        const finalSpd = spd * speedScale;
         this.enemyProjectiles.push({
           x: boss.x,
           y: boss.y,
-          vx: Math.cos(a) * spd,
-          vy: Math.sin(a) * spd,
-          radius: 9,
+          vx: Math.cos(a) * finalSpd,
+          vy: Math.sin(a) * finalSpd,
+          speed: finalSpd,
+          radius,
           damage: baseDmg,
-          life: 2.3,
-          maxLife: 2.3,
-          speed: spd,
-          kind: 'scythe',
-          behavior: 'boomerang',
-          color: '#47c98a',
-          coreColor: '#a8ffcf',
+          life,
+          maxLife: life,
+          kind: projKind,
+          behavior,
+          color,
+          coreColor,
           sourceEnemyId: boss.id,
         });
       }
-    } else if (arch === 'seraph') {
-      const count = kind === 'SPECIAL' ? 7 : 4;
+    };
+
+    const fireRing = (
+      count: number,
+      spd: number,
+      projKind: EnemyProjectile['kind'],
+      color: string,
+      coreColor: string,
+      behavior: EnemyProjectile['behavior'] = 'straight',
+      offsetAngle = 0,
+      radius = 8,
+      life = 2.9
+    ) => {
       for (let i = 0; i < count; i++) {
-        const a = aimToPred + (i / (count - 1) - 0.5) * (kind === 'SPECIAL' ? 1.0 : 0.45);
-        const spd = 250 * speedScale;
-        this.enemyProjectiles.push({
-          x: boss.x,
-          y: boss.y - 10,
-          vx: Math.cos(a) * spd,
-          vy: Math.sin(a) * spd,
-          radius: 7,
-          damage: baseDmg,
-          life: 2.6,
-          kind: 'solar',
-          color: '#d9a74a',
-          coreColor: '#fff3b0',
-        });
-      }
-    } else if (arch === 'pontiff') {
-      const count = kind === 'SPECIAL' ? 7 : 4;
-      for (let i = 0; i < count; i++) {
-        const a = aimToPred + (i / (count - 1) - 0.5) * 0.62;
-        this.enemyProjectiles.push({
-          x: boss.x,
-          y: boss.y - 16,
-          vx: Math.cos(a) * 115 * speedScale,
-          vy: Math.sin(a) * 115 * speedScale,
-          radius: 8,
-          damage: baseDmg,
-          life: 2.8,
-          kind: 'cursed',
-          behavior: 'accelerate',
-          color: '#5ce1f2',
-          coreColor: '#e0fbff',
-        });
-      }
-    } else if (arch === 'behemoth') {
-      boss.knockbackX = boss.bossDashVx || 0;
-      boss.knockbackY = boss.bossDashVy || 0;
-      boss.bossVulnerableTimer = 1.6;
-      const count = kind === 'SPECIAL' ? 8 : 5;
-      for (let i = 0; i < count; i++) {
-        const a = aimToPred + (i / (count - 1) - 0.5) * 1.05;
-        const spd = 205 * speedScale;
+        const a = ((Math.PI * 2) / count) * i + offsetAngle;
+        const finalSpd = spd * speedScale;
         this.enemyProjectiles.push({
           x: boss.x,
           y: boss.y,
-          vx: Math.cos(a) * spd,
-          vy: Math.sin(a) * spd,
-          radius: 8,
+          vx: Math.cos(a) * finalSpd,
+          vy: Math.sin(a) * finalSpd,
+          speed: finalSpd,
+          radius,
           damage: baseDmg,
-          life: 2.4,
-          kind: 'ember',
-          color: '#f27d24',
-          coreColor: '#ffe07d',
-        });
-      }
-    } else if (arch === 'arachne') {
-      const count = kind === 'SPECIAL' ? 7 : 3;
-      for (let i = 0; i < count; i++) {
-        const a = aimToPred + (i / (count - 1) - 0.5) * 0.5;
-        const spd = 225 * speedScale;
-        this.enemyProjectiles.push({
-          x: boss.x,
-          y: boss.y,
-          vx: Math.cos(a) * spd,
-          vy: Math.sin(a) * spd,
-          radius: 7,
-          damage: baseDmg,
-          life: 2.5,
-          kind: 'spore',
-          color: '#6ce856',
-          coreColor: '#c4ff9e',
-        });
-      }
-    } else if (arch === 'glacier') {
-      const count = kind === 'SPECIAL' ? 8 : 4;
-      for (let i = 0; i < count; i++) {
-        const a = aimToPred + (i / (count - 1) - 0.5) * 0.55;
-        const spd = 285 * speedScale;
-        this.enemyProjectiles.push({
-          x: boss.x,
-          y: boss.y,
-          vx: Math.cos(a) * spd,
-          vy: Math.sin(a) * spd,
-          radius: 7,
-          damage: baseDmg,
-          life: 2.5,
-          kind: 'frost',
-          color: '#4ea8de',
-          coreColor: '#ffffff',
-        });
-      }
-    } else if (arch === 'tempest') {
-      const count = kind === 'SPECIAL' ? 6 : 3;
-      for (let i = 0; i < count; i++) {
-        const a = aimToPred + (i / (count - 1) - 0.5) * 0.35;
-        const spd = 305 * speedScale;
-        this.enemyProjectiles.push({
-          x: boss.x,
-          y: boss.y,
-          vx: Math.cos(a) * spd,
-          vy: Math.sin(a) * spd,
-          radius: 7,
-          damage: baseDmg,
-          life: 2.2,
-          kind: 'lightning',
-          color: '#ffe64d',
-          coreColor: '#ffffff',
-        });
-      }
-    } else if (arch === 'bloodlord') {
-      const count = kind === 'SPECIAL' ? 5 : 3;
-      for (let i = 0; i < count; i++) {
-        const a = aimToPred + (i / (count - 1) - 0.5) * 1.1;
-        const spd = 165 * speedScale;
-        this.enemyProjectiles.push({
-          x: boss.x,
-          y: boss.y,
-          vx: Math.cos(a) * spd,
-          vy: Math.sin(a) * spd,
-          speed: spd,
-          radius: 8,
-          damage: baseDmg,
-          life: 3.1,
-          maxLife: 3.1,
-          kind: 'blood',
-          behavior: 'homing',
-          color: '#b82535',
-          coreColor: '#ff5c6c',
-        });
-      }
-    } else if (arch === 'warden') {
-      const count = kind === 'SPECIAL' ? 8 : 4;
-      for (let i = 0; i < count; i++) {
-        const a = aimToPred + (i / (count - 1) - 0.5) * 0.7;
-        const spd = 215 * speedScale;
-        this.enemyProjectiles.push({
-          x: boss.x,
-          y: boss.y,
-          vx: Math.cos(a) * spd,
-          vy: Math.sin(a) * spd,
-          radius: 8,
-          damage: baseDmg,
-          life: 2.6,
-          kind: 'clock',
-          color: '#d9a74a',
-          coreColor: '#fff3b0',
-        });
-      }
-    } else if (arch === 'chronos') {
-      const count = kind === 'SPECIAL' ? 8 : 5;
-      for (let i = 0; i < count; i++) {
-        const a = aimToPred + (i / (count - 1) - 0.5) * 0.85;
-        const spd = 190 * speedScale;
-        const isHoming = i % 2 === 0;
-        this.enemyProjectiles.push({
-          x: boss.x,
-          y: boss.y,
-          vx: Math.cos(a) * spd,
-          vy: Math.sin(a) * spd,
-          speed: spd,
-          radius: 8,
-          damage: baseDmg,
-          life: 2.9,
-          maxLife: 2.9,
-          kind: 'cosmic',
-          behavior: isHoming ? 'homing' : 'accelerate',
-          color: isHoming ? '#d957c8' : '#4dd2ff',
-          coreColor: '#ffffff',
-        });
-      }
-    } else if (arch === 'obsidian_monarch') {
-      const count = (kind === 'SPECIAL' ? 10 : 6) + (boss.bossPhase === 2 ? 2 : 0);
-      for (let i = 0; i < count; i++) {
-        const a = aimToPred + ((i / (count - 1)) - 0.5) * 1.15;
-        const spd = 250 * speedScale;
-        this.enemyProjectiles.push({
-          x: boss.x,
-          y: boss.y,
-          vx: Math.cos(a) * spd,
-          vy: Math.sin(a) * spd,
-          radius: 9,
-          damage: baseDmg,
-          life: 2.8,
-          kind: 'ember',
-          color: '#e63946',
-          coreColor: '#fff3b0',
-        });
-      }
-      boss.bossVulnerableTimer = 1.1;
-    } else if (arch === 'void_architect') {
-      const count = kind === 'SPECIAL' ? 8 : 5;
-      for (let i = 0; i < count; i++) {
-        const a = ((Math.PI * 2) / count) * i + aimToPred;
-        const spd = 195 * speedScale;
-        this.enemyProjectiles.push({
-          x: boss.x,
-          y: boss.y,
-          vx: Math.cos(a) * spd,
-          vy: Math.sin(a) * spd,
-          speed: spd,
-          radius: 8,
-          damage: baseDmg,
-          life: 3.1,
-          maxLife: 3.1,
-          kind: 'void',
-          behavior: i % 2 === 0 ? 'homing' : 'accelerate',
-          color: '#7b3fe4',
-          coreColor: '#38bdf8',
-        });
-      }
-    } else if (arch === 'scarlet_seraph') {
-      boss.knockbackX = boss.bossDashVx || 0;
-      boss.knockbackY = boss.bossDashVy || 0;
-      const count = kind === 'SPECIAL' ? 9 : 5;
-      for (let i = 0; i < count; i++) {
-        const a = aimToPred + ((i / (count - 1)) - 0.5) * 0.95;
-        const spd = 240 * speedScale;
-        this.enemyProjectiles.push({
-          x: boss.x,
-          y: boss.y,
-          vx: Math.cos(a) * spd,
-          vy: Math.sin(a) * spd,
-          speed: spd,
-          radius: 8,
-          damage: baseDmg,
-          life: 2.9,
-          maxLife: 2.9,
-          kind: 'blood',
-          behavior: i % 3 === 0 ? 'homing' : 'straight',
-          color: '#e11d48',
-          coreColor: '#fff1f2',
-        });
-      }
-    } else if (arch === 'abyssal_leviathan') {
-      const count = kind === 'SPECIAL' ? 12 : 6;
-      for (let i = 0; i < count; i++) {
-        const a = (kind === 'SPECIAL' ? ((Math.PI * 2) / count) * i : aimToPred + ((i / (count - 1)) - 0.5) * 0.85);
-        const spd = 275 * speedScale;
-        this.enemyProjectiles.push({
-          x: boss.x,
-          y: boss.y,
-          vx: Math.cos(a) * spd,
-          vy: Math.sin(a) * spd,
-          radius: 8,
-          damage: baseDmg,
-          life: 2.7,
-          kind: 'frost',
-          color: '#06b6d4',
-          coreColor: '#ecfeff',
-        });
-      }
-    } else if (arch === 'entropy_weaver') {
-      const count = kind === 'SPECIAL' ? 7 : 4;
-      for (let i = 0; i < count; i++) {
-        const a = aimToPred + ((i / (count - 1)) - 0.5) * 0.9;
-        const spd = 240 * speedScale;
-        this.enemyProjectiles.push({
-          x: boss.x,
-          y: boss.y,
-          vx: Math.cos(a) * spd,
-          vy: Math.sin(a) * spd,
-          speed: spd,
-          radius: 9,
-          damage: baseDmg,
-          life: 2.5,
-          maxLife: 2.5,
-          kind: 'scythe',
-          behavior: i % 2 === 0 ? 'boomerang' : 'accelerate',
-          color: '#a855f7',
-          coreColor: '#f43f5e',
+          life,
+          maxLife: life,
+          kind: projKind,
+          behavior,
+          color,
+          coreColor,
           sourceEnemyId: boss.id,
         });
       }
-    } else if (arch === 'eclipse_sovereign') {
-      const isPhase2 = (boss.bossPhase || 1) === 2;
-      if (kind === 'PRIMARY') {
-        const starCount = isPhase2 ? 16 : 12;
-        for (let i = 0; i < starCount; i++) {
-          const a = ((Math.PI * 2) / starCount) * i + (isPhase2 ? Math.PI / 8 : 0);
-          const spd = 175 * speedScale;
-          this.enemyProjectiles.push({
-            x: boss.x,
-            y: boss.y,
-            vx: Math.cos(a) * spd,
-            vy: Math.sin(a) * spd,
-            speed: spd,
-            radius: 8,
-            damage: baseDmg,
-            life: 3.0,
-            maxLife: 3.0,
-            kind: i % 2 === 0 ? 'solar' : 'cosmic',
-            behavior: 'accelerate',
-            color: i % 2 === 0 ? '#ffe46b' : '#ff387d',
-            coreColor: '#fff9d6',
-          });
+    };
+
+    switch (pattern.id) {
+      // --- WRAITH ---
+      case 'wraith_boomerang_scythes':
+        fireFan(3, 0.52, 280, 'scythe', '#47c98a', '#a8ffcf', 'boomerang', 9, 2.3);
+        break;
+      case 'wraith_spectral_step':
+        fireFan(2, 0.2, 260, 'scythe', '#47c98a', '#a8ffcf', 'straight', 8, 2.2);
+        break;
+      case 'wraith_reap_arc':
+        fireFan(4, 0.9, 265, 'scythe', '#47c98a', '#a8ffcf', 'straight', 9, 1.9);
+        break;
+      case 'wraith_guillotine_x':
+        fireFan(5, 0.72, 285, 'scythe', '#47c98a', '#a8ffcf', 'boomerang', 9, 2.4);
+        break;
+
+      // --- SERAPH ---
+      case 'seraph_solar_cross':
+        fireFan(4, 0.5, 245, 'solar', '#d9a74a', '#fff3b0', 'straight', 7, 2.5);
+        break;
+      case 'seraph_golden_fan':
+        fireFan(5, 0.6, 255, 'solar', '#d9a74a', '#fff3b0', 'straight', 7, 2.6);
+        break;
+      case 'seraph_halo_repulse':
+        fireRing(8, 215, 'solar', '#ffe46b', '#fff9d6', 'straight', aimToPred, 7, 2.4);
+        break;
+      case 'seraph_divine_judgment':
+        fireFan(7, 1.05, 255, 'solar', '#d9a74a', '#fff3b0', 'straight', 8, 2.7);
+        break;
+
+      // --- IRON COLOSSUS ---
+      case 'colossus_seismic_slam':
+        fireRing(6, 175, 'ember', '#d96b27', '#ffe07d', 'straight', aimToPred, 8, 2.3);
+        break;
+      case 'colossus_anvil_barrage':
+        fireFan(5, 0.72, 210, 'ember', '#d96b27', '#ffe07d', 'straight', 8, 2.5);
+        break;
+      case 'colossus_armored_charge':
+        boss.knockbackX = boss.bossDashVx || 0;
+        boss.knockbackY = boss.bossDashVy || 0;
+        break;
+      case 'colossus_forge_quake':
+        fireRing(8, 195, 'ember', '#d96b27', '#ffe07d', 'straight', aimToPred, 8, 2.6);
+        break;
+
+      // --- PONTIFF ---
+      case 'pontiff_escape_pillars':
+        fireFan(4, 0.45, 130, 'cursed', '#5ce1f2', '#e0fbff', 'accelerate', 8, 2.7);
+        break;
+      case 'pontiff_inquisition_ring':
+        fireFan(5, 0.62, 125, 'cursed', '#5ce1f2', '#e0fbff', 'accelerate', 8, 2.8);
+        break;
+      case 'pontiff_closed_cathedral':
+        fireFan(7, 0.85, 120, 'cursed', '#5ce1f2', '#e0fbff', 'accelerate', 8, 2.9);
+        break;
+
+      // --- BEHEMOTH ---
+      case 'behemoth_brutal_rush':
+        boss.knockbackX = boss.bossDashVx || 0;
+        boss.knockbackY = boss.bossDashVy || 0;
+        fireFan(3, 0.4, 195, 'ember', '#f27d24', '#ffe07d', 'straight', 8, 2.3);
+        break;
+      case 'behemoth_magma_slam':
+        fireRing(6, 190, 'ember', '#f27d24', '#ffe07d', 'straight', aimToPred, 8, 2.4);
+        break;
+      case 'behemoth_shard_cone':
+        fireFan(6, 0.78, 215, 'ember', '#f27d24', '#ffe07d', 'straight', 8, 2.4);
+        break;
+      case 'behemoth_volcanic_rain':
+        fireRing(8, 205, 'ember', '#f27d24', '#ffe07d', 'straight', aimToPred, 9, 2.5);
+        break;
+
+      // --- BROOD MATRIARCH ---
+      case 'matriarch_brood_cocoons':
+        fireFan(3, 0.4, 175, 'spore', '#84cc16', '#ecfccb', 'straight', 7, 2.6);
+        break;
+      case 'matriarch_acid_volley':
+        fireFan(5, 0.68, 205, 'spore', '#84cc16', '#ecfccb', 'straight', 7, 2.7);
+        break;
+      case 'matriarch_hive_surge':
+        boss.knockbackX = boss.bossDashVx || 0;
+        boss.knockbackY = boss.bossDashVy || 0;
+        fireFan(4, 0.6, 190, 'spore', '#84cc16', '#ecfccb', 'straight', 7, 2.5);
+        break;
+      case 'matriarch_spore_nova':
+        fireRing(10, 175, 'spore', '#84cc16', '#ecfccb', 'straight', aimToPred, 7, 3.0);
+        break;
+
+      // --- ARACHNE ---
+      case 'arachne_acid_nests':
+        fireFan(3, 0.4, 215, 'spore', '#6ce856', '#c4ff9e', 'straight', 7, 2.5);
+        break;
+      case 'arachne_brood_spit':
+        fireFan(4, 0.56, 235, 'spore', '#6ce856', '#c4ff9e', 'straight', 7, 2.5);
+        break;
+      case 'arachne_fang_lunge':
+        boss.knockbackX = boss.bossDashVx || 0;
+        boss.knockbackY = boss.bossDashVy || 0;
+        fireFan(3, 0.36, 240, 'spore', '#6ce856', '#c4ff9e', 'straight', 7, 2.2);
+        break;
+      case 'arachne_widow_ambush':
+        fireFan(7, 0.88, 225, 'spore', '#6ce856', '#c4ff9e', 'straight', 7, 2.6);
+        break;
+
+      // --- STORM TYRANT ---
+      case 'tyrant_thunder_cage':
+        fireFan(3, 0.35, 250, 'lightning', '#facc15', '#ffffff', 'straight', 7, 2.5);
+        break;
+      case 'tyrant_voltaic_fan':
+        fireFan(5, 0.65, 240, 'lightning', '#facc15', '#ffffff', 'straight', 7, 2.8);
+        break;
+      case 'tyrant_arc_pursuit':
+        fireFan(4, 0.42, 265, 'lightning', '#fde047', '#ffffff', 'straight', 7, 2.5);
+        break;
+      case 'tyrant_storm_cross':
+        fireRing(8, 235, 'lightning', '#facc15', '#ffffff', 'straight', aimToPred, 8, 2.6);
+        break;
+
+      // --- GLACIER ---
+      case 'glacier_ice_lances':
+        fireFan(5, 0.55, 285, 'frost', '#4ea8de', '#ffffff', 'straight', 7, 2.5);
+        break;
+      case 'glacier_permafrost_cross':
+        fireRing(6, 225, 'frost', '#90e0ef', '#ffffff', 'straight', aimToPred, 7, 2.5);
+        break;
+      case 'glacier_glacial_prison':
+        fireFan(4, 0.5, 245, 'frost', '#4ea8de', '#ffffff', 'straight', 7, 2.4);
+        break;
+      case 'glacier_shatter_nova':
+        fireRing(8, 275, 'frost', '#90e0ef', '#ffffff', 'straight', aimToPred, 7, 2.6);
+        break;
+
+      // --- GRAVE SOVEREIGN ---
+      case 'grave_unholy_guard': {
+        const activeBossMinions = this.enemies.filter((e) => e.isSummonedMinion && !e.isDying).length;
+        if (activeBossMinions < 6) {
+          this.spawnEnemyAt(boss.x - 45, boss.y, 'bulwark', true, true);
+          this.spawnEnemyAt(boss.x + 45, boss.y, 'crawler', true, true);
         }
-        const bladeCount = isPhase2 ? 7 : 5;
-        for (let i = 0; i < bladeCount; i++) {
-          const spread = (i / (bladeCount - 1) - 0.5) * 1.1;
-          const a = aimToPred + spread;
-          const spd = 245 * speedScale;
-          this.enemyProjectiles.push({
-            x: boss.x,
-            y: boss.y,
-            vx: Math.cos(a) * spd,
-            vy: Math.sin(a) * spd,
-            speed: spd,
-            radius: 12,
-            damage: Math.round(baseDmg * 1.1),
-            life: 2.8,
-            maxLife: 2.8,
-            kind: 'crescent',
-            behavior: 'boomerang',
-            color: '#ffe46b',
-            coreColor: '#fff9d6',
-            sourceEnemyId: boss.id,
-          });
-        }
-      } else {
-        const spiralCount = isPhase2 ? 28 : 20;
-        for (let i = 0; i < spiralCount; i++) {
-          const a = ((Math.PI * 2) / spiralCount) * i * 1.5 + aimToPred;
-          const isHoming = i % 3 === 0;
-          const spd = (isHoming ? 190 : 175) * speedScale;
-          this.enemyProjectiles.push({
-            x: boss.x,
-            y: boss.y,
-            vx: Math.cos(a) * spd,
-            vy: Math.sin(a) * spd,
-            speed: spd,
-            radius: isHoming ? 9 : 8,
-            damage: baseDmg,
-            life: 3.3,
-            maxLife: 3.3,
-            kind: isHoming ? 'cosmic' : 'solar',
-            behavior: isHoming ? 'homing' : 'accelerate',
-            color: isHoming ? '#c084fc' : i % 2 === 0 ? '#ffe46b' : '#ff387d',
-            coreColor: isHoming ? '#ffe8f3' : '#fff9d6',
-          });
-        }
+        fireFan(3, 0.4, 180, 'cursed', '#34d399', '#99f6e4', 'straight', 7, 2.7);
+        break;
       }
-      boss.bossVulnerableTimer = 0.75;
-      if (kind === 'SPECIAL') {
+      case 'grave_necrotic_fan':
+        fireFan(5, 0.65, 195, 'cursed', '#34d399', '#99f6e4', 'straight', 8, 3.0);
+        break;
+      case 'grave_crypt_pillars':
+        fireFan(4, 0.52, 185, 'cursed', '#34d399', '#99f6e4', 'straight', 8, 2.8);
+        break;
+      case 'grave_soul_harvest':
+        fireRing(8, 185, 'cursed', '#34d399', '#99f6e4', 'straight', aimToPred, 8, 2.9);
+        break;
+
+      // --- TEMPEST ---
+      case 'tempest_predictive_thunder':
+        fireFan(3, 0.35, 305, 'lightning', '#ffe64d', '#ffffff', 'straight', 7, 2.2);
+        break;
+      case 'tempest_blink_flank':
+        fireFan(4, 0.46, 300, 'lightning', '#ffe64d', '#ffffff', 'straight', 7, 2.3);
+        break;
+      case 'tempest_voltaic_burst':
+        fireFan(5, 0.52, 315, 'lightning', '#ffe64d', '#ffffff', 'straight', 7, 2.2);
+        break;
+      case 'tempest_double_crossfire':
+        fireFan(6, 0.65, 315, 'lightning', '#38bdf8', '#ffffff', 'straight', 7, 2.4);
+        break;
+      case 'tempest_chain_overload':
+        fireRing(8, 285, 'lightning', '#ffe64d', '#ffffff', 'straight', aimToPred, 7, 2.4);
+        break;
+
+      // --- RIFT STALKER ---
+      case 'rift_dimensional_leap':
+        fireFan(3, 0.42, 220, 'void', '#c084fc', '#f5d0fe', 'straight', 7, 2.4);
+        break;
+      case 'rift_twin_slash':
+        fireFan(5, 0.56, 235, 'void', '#c084fc', '#f5d0fe', 'straight', 8, 2.5);
+        break;
+      case 'rift_void_nova':
+        fireRing(10, 200, 'void', '#c084fc', '#f5d0fe', 'straight', aimToPred, 7, 3.0);
+        break;
+      case 'rift_echo_ambush':
+        fireFan(6, 0.72, 230, 'void', '#e879f9', '#ffffff', 'accelerate', 8, 2.7);
+        break;
+      case 'rift_singularity_pull':
+        fireRing(8, 190, 'void', '#c084fc', '#e879f9', 'homing', aimToPred, 8, 2.9);
+        break;
+
+      // --- BLOODLORD ---
+      case 'bloodlord_homing_swarm':
+        fireFan(4, 0.95, 165, 'blood', '#b82535', '#ff5c6c', 'homing', 8, 3.0);
+        break;
+      case 'bloodlord_bat_dash':
+        boss.knockbackX = boss.bossDashVx || 0;
+        boss.knockbackY = boss.bossDashVy || 0;
+        fireFan(3, 0.4, 210, 'blood', '#ff5c6c', '#ffe4e6', 'straight', 7, 2.4);
+        break;
+      case 'bloodlord_crimson_siphon':
+        fireFan(5, 1.05, 170, 'blood', '#b82535', '#ff5c6c', 'homing', 8, 3.1);
+        break;
+      case 'bloodlord_twin_siphon':
+        fireFan(6, 1.2, 175, 'blood', '#dc2626', '#fda4af', 'homing', 8, 3.2);
+        break;
+      case 'bloodlord_crimson_rain':
+        fireFan(7, 0.82, 235, 'blood', '#ff5c6c', '#ffffff', 'accelerate', 8, 2.7);
+        break;
+
+      // --- EMBER WYRM ---
+      case 'wyrm_cinder_breath':
+        this.hazardZones.push({
+          id: this.nextHazardId++,
+          kind: 'fire_patch',
+          x: boss.x + Math.cos(aimToPred) * 58,
+          y: boss.y + Math.sin(aimToPred) * 58,
+          radius: 44,
+          life: 4.0,
+          maxLife: 4.0,
+          warmupTimer: 0.25,
+          tickTimer: 0.45,
+          damage: Math.round(boss.damage * 0.55),
+        });
+        fireFan(6, 0.82, 225, 'ember', '#f97316', '#fde047', 'straight', 8, 2.8);
+        break;
+      case 'wyrm_flame_slither':
+        boss.knockbackX = boss.bossDashVx || 0;
+        boss.knockbackY = boss.bossDashVy || 0;
+        this.hazardZones.push({
+          id: this.nextHazardId++,
+          kind: 'fire_patch',
+          x: boss.x,
+          y: boss.y,
+          radius: 48,
+          life: 4.4,
+          maxLife: 4.4,
+          warmupTimer: 0.3,
+          tickTimer: 0.45,
+          damage: Math.round(boss.damage * 0.58),
+        });
+        fireFan(4, 0.5, 220, 'ember', '#f97316', '#fde047', 'straight', 8, 2.5);
+        break;
+      case 'wyrm_magma_ring':
+        fireRing(10, 210, 'ember', '#ef4444', '#fde047', 'straight', aimToPred, 8, 2.7);
+        break;
+      case 'wyrm_meteor_eruption':
+        fireRing(8, 225, 'ember', '#f97316', '#ffffff', 'accelerate', aimToPred, 8, 2.8);
+        break;
+      case 'wyrm_infernal_dive':
+        boss.knockbackX = boss.bossDashVx || 0;
+        boss.knockbackY = boss.bossDashVy || 0;
+        fireRing(12, 220, 'ember', '#ef4444', '#fde047', 'straight', aimToPred, 8, 2.8);
+        break;
+
+      // --- OBSIDIAN MONARCH ---
+      case 'monarch_tectonic_lances':
+        fireFan(6, 0.85, 250, 'ember', '#e63946', '#fff3b0', 'straight', 9, 2.7);
+        break;
+      case 'monarch_seismic_aegis':
+        boss.shieldHp = (boss.shieldHp || 0) + Math.round(boss.maxHp * 0.02);
+        fireRing(6, 220, 'ember', '#f59e0b', '#fff3b0', 'straight', aimToPred, 9, 2.6);
+        break;
+      case 'monarch_double_quake':
+        fireRing(10, 240, 'ember', '#e63946', '#fff3b0', 'straight', aimToPred, 9, 2.8);
+        break;
+      case 'monarch_obsidian_cage':
+        fireRing(8, 235, 'ember', '#f59e0b', '#fde047', 'straight', aimToPred, 9, 2.8);
+        break;
+      case 'monarch_molten_rush':
+        boss.knockbackX = boss.bossDashVx || 0;
+        boss.knockbackY = boss.bossDashVy || 0;
+        fireFan(5, 0.65, 245, 'ember', '#e63946', '#fff3b0', 'straight', 8, 2.5);
+        break;
+
+      // --- VOID ARCHITECT ---
+      case 'architect_rift_grid':
+        fireFan(5, 0.72, 195, 'void', '#7b3fe4', '#38bdf8', 'accelerate', 8, 2.9);
+        break;
+      case 'architect_void_volley':
+        fireFan(5, 0.68, 190, 'void', '#a855f7', '#38bdf8', 'homing', 8, 3.0);
+        break;
+      case 'architect_singularity_collapse':
+        fireRing(8, 195, 'void', '#7b3fe4', '#38bdf8', 'accelerate', aimToPred, 8, 3.0);
+        break;
+      case 'architect_diagonal_lattice':
+        fireRing(8, 200, 'void', '#38bdf8', '#e879f9', 'straight', Math.PI / 4, 8, 2.9);
+        break;
+      case 'architect_twin_paradox':
+        fireRing(10, 195, 'void', '#7b3fe4', '#38bdf8', 'homing', aimToPred, 8, 3.1);
+        break;
+
+      // --- SCARLET SERAPH ---
+      case 'scarlet_swoop_plumes':
+        boss.knockbackX = boss.bossDashVx || 0;
+        boss.knockbackY = boss.bossDashVy || 0;
+        fireFan(5, 0.75, 240, 'blood', '#e11d48', '#fff1f2', 'straight', 8, 2.7);
+        break;
+      case 'scarlet_feather_cone':
+        fireFan(6, 0.85, 250, 'blood', '#fb7185', '#fff1f2', 'straight', 8, 2.7);
+        break;
+      case 'scarlet_crimson_crown':
+        fireRing(9, 225, 'blood', '#e11d48', '#fff1f2', 'homing', aimToPred, 8, 2.9);
+        break;
+      case 'scarlet_triple_wing':
+        boss.knockbackX = boss.bossDashVx || 0;
+        boss.knockbackY = boss.bossDashVy || 0;
+        fireFan(3, 0.52, 260, 'crescent', '#fb7185', '#fff1f2', 'boomerang', 10, 2.6);
+        break;
+      case 'scarlet_blood_judgment':
+        fireRing(10, 240, 'blood', '#e11d48', '#fff1f2', 'accelerate', aimToPred, 8, 2.9);
+        break;
+
+      // --- WARDEN ---
+      case 'warden_clock_hands':
+        fireFan(6, 0.72, 215, 'clock', '#d9a74a', '#fff3b0', 'straight', 8, 2.6);
+        break;
+      case 'warden_gear_barrage':
+        fireFan(5, 0.62, 225, 'clock', '#d9a74a', '#fff3b0', 'straight', 8, 2.6);
+        break;
+      case 'warden_temporal_paradox':
+        fireRing(6, 200, 'clock', '#58c4d6', '#fff3b0', 'straight', aimToPred, 8, 2.6);
+        break;
+      case 'warden_quad_sweep':
+        fireRing(8, 220, 'clock', '#d9a74a', '#fff3b0', 'straight', aimToPred, 8, 2.8);
+        break;
+      case 'warden_time_lock_crush':
+        fireRing(8, 210, 'clock', '#58c4d6', '#fff3b0', 'accelerate', aimToPred, 8, 2.8);
+        break;
+
+      // --- CHRONOS (3 PHASES) ---
+      case 'chronos_star_beams':
+        fireFan(5, 0.75, 195, 'cosmic', '#4dd2ff', '#ffffff', 'accelerate', 8, 2.9);
+        break;
+      case 'chronos_astral_missiles':
+        fireFan(5, 0.85, 185, 'cosmic', '#d957c8', '#ffffff', 'homing', 8, 3.0);
+        break;
+      case 'chronos_astral_blink':
+        fireRing(6, 195, 'cosmic', '#4dd2ff', '#ffffff', 'straight', aimToPred, 8, 2.7);
+        break;
+      case 'chronos_black_hole':
+        fireRing(8, 185, 'cosmic', '#d957c8', '#ffffff', 'homing', aimToPred, 8, 3.0);
+        break;
+      case 'chronos_constellation_fan':
+        fireFan(7, 0.95, 195, 'cosmic', '#4dd2ff', '#ffffff', 'accelerate', 8, 2.9);
+        break;
+      case 'chronos_supernova_collapse':
+        fireRing(14, 195, 'cosmic', '#f43f5e', '#fff3b0', 'accelerate', aimToPred, 9, 3.1);
+        break;
+
+      // --- ABYSSAL LEVIATHAN (3 PHASES) ---
+      case 'leviathan_tidal_wave':
+        fireFan(6, 0.85, 265, 'frost', '#06b6d4', '#ecfeff', 'straight', 8, 2.7);
+        break;
+      case 'leviathan_cryo_spiral':
+        fireFan(7, 0.95, 275, 'frost', '#22d3ee', '#ecfeff', 'straight', 8, 2.8);
+        break;
+      case 'leviathan_glacial_vortex':
+        fireRing(10, 260, 'frost', '#06b6d4', '#ecfeff', 'straight', aimToPred, 8, 2.8);
+        break;
+      case 'leviathan_maelstrom_surge':
+        boss.knockbackX = boss.bossDashVx || 0;
+        boss.knockbackY = boss.bossDashVy || 0;
+        fireFan(6, 0.72, 265, 'frost', '#06b6d4', '#ecfeff', 'straight', 8, 2.6);
+        break;
+      case 'leviathan_iceberg_eruption':
+        fireRing(12, 275, 'frost', '#67e8f9', '#ecfeff', 'straight', aimToPred, 8, 2.8);
+        break;
+      case 'leviathan_abyssal_deluge':
+        fireRing(16, 260, 'frost', '#22d3ee', '#ecfeff', 'accelerate', aimToPred, 8, 3.0);
+        break;
+
+      // --- ENTROPY WEAVER (3 PHASES) ---
+      case 'weaver_paradox_beams':
+        fireFan(5, 0.78, 235, 'cosmic', '#a855f7', '#f43f5e', 'accelerate', 8, 2.7);
+        break;
+      case 'weaver_boomerang_threads':
+        fireFan(6, 0.88, 245, 'scythe', '#e879f9', '#f43f5e', 'boomerang', 9, 2.5);
+        break;
+      case 'weaver_temporal_rupture':
+        fireRing(7, 230, 'scythe', '#a855f7', '#f43f5e', 'accelerate', aimToPred, 9, 2.7);
+        break;
+      case 'weaver_entropy_blink':
+        fireFan(5, 0.68, 240, 'cosmic', '#f43f5e', '#fdf4ff', 'homing', 8, 2.8);
+        break;
+      case 'weaver_dimensional_snare':
+        fireRing(8, 235, 'scythe', '#a855f7', '#f43f5e', 'boomerang', aimToPred, 9, 2.6);
+        break;
+      case 'weaver_cataclysm_weave':
+        fireRing(12, 245, 'scythe', '#f43f5e', '#fdf4ff', 'boomerang', aimToPred, 9, 2.7);
+        break;
+
+      // --- SOLARIS ECLIPSE (4 PHASES) ---
+      case 'eclipse_star_judgment':
+        fireRing(phase >= 2 ? 16 : 12, 180, 'solar', '#ffe46b', '#fff9d6', 'accelerate', phase >= 2 ? Math.PI / 8 : 0, 8, 3.0);
+        fireFan(phase >= 3 ? 6 : 5, 1.05, 245, 'crescent', '#ffe46b', '#fff9d6', 'boomerang', 12, 2.8);
+        break;
+      case 'eclipse_crescent_blades':
+        fireFan(phase >= 3 ? 7 : 5, 1.1, 255, 'crescent', '#ffe46b', '#fff9d6', 'boomerang', 12, 2.8);
+        break;
+      case 'eclipse_solar_runes':
+        fireRing(phase >= 2 ? 20 : 16, 175, 'cosmic', '#ff387d', '#fff9d6', 'accelerate', aimToPred, 8, 3.2);
+        break;
+      case 'eclipse_monolith_rain':
+        fireRing(22, 185, 'solar', '#ff387d', '#fff9d6', 'accelerate', aimToPred, 8, 3.2);
+        fireFan(4, 0.9, 195, 'cosmic', '#c084fc', '#ffe8f3', 'homing', 9, 3.2);
+        break;
+      case 'eclipse_imperial_corridor':
+        fireFan(7, 0.88, 225, 'solar', '#c084fc', '#fff9d6', 'accelerate', 9, 2.9);
+        break;
+      case 'eclipse_imperial_convergence':
+        fireRing(24, 185, 'cosmic', '#c084fc', '#ffe8f3', 'accelerate', aimToPred, 8, 3.2);
+        fireFan(7, 1.1, 255, 'crescent', '#ffe46b', '#fff9d6', 'boomerang', 12, 2.8);
         this.bossCameraPulseTimer = 0.85;
-        this.bossCameraPulsePeakZoom = isPhase2 ? 1.18 : 1.22;
-      }
+        this.bossCameraPulsePeakZoom = 1.2;
+        break;
+      case 'eclipse_total_doomsday':
+        fireRing(28, 190, 'solar', '#ef4444', '#fff9d6', 'accelerate', aimToPred, 9, 3.3);
+        fireRing(6, 185, 'cosmic', '#c084fc', '#ffe8f3', 'homing', Math.PI / 6, 9, 3.3);
+        fireFan(7, 1.2, 260, 'crescent', '#ffe46b', '#fff9d6', 'boomerang', 12, 2.9);
+        this.bossCameraPulseTimer = 0.95;
+        this.bossCameraPulsePeakZoom = 1.22;
+        break;
+
+      default:
+        fireFan(5, 0.65, 220, 'solar', '#f3d078', '#fff3b0', 'straight', 8, 2.6);
+        break;
     }
   }
 
   private updateBossBehavior(
     boss: Enemy,
     dist: number,
-    dx: number,
-    dy: number,
+    _dx: number,
+    _dy: number,
     moveVx: number,
     moveVy: number,
     effectiveSpeed: number,
     dt: number,
     projSpeedMult: number
   ) {
-    // Phase 2 transition at 55% HP
-    if ((boss.bossPhase || 1) === 1 && boss.hp <= boss.maxHp * 0.55) {
-      boss.bossPhase = 2;
-      this.triggerCameraShake(14);
+    const arch = boss.bossArchetype;
+    if (!arch) {
+      boss.x += moveVx * effectiveSpeed * dt;
+      boss.y += moveVy * effectiveSpeed * dt;
+      return;
+    }
+
+    const profile = getBossCombatProfile(arch);
+    boss.bossMaxPhases = profile.maxPhases;
+
+    // Tick down per-pattern cooldowns & transition timers
+    if (boss.bossPatternCooldowns) {
+      for (const key of Object.keys(boss.bossPatternCooldowns)) {
+        if (boss.bossPatternCooldowns[key] > 0) {
+          boss.bossPatternCooldowns[key] = Math.max(0, boss.bossPatternCooldowns[key] - dt);
+        }
+      }
+    }
+    if (boss.bossTransitionTimer && boss.bossTransitionTimer > 0) {
+      boss.bossTransitionTimer = Math.max(0, boss.bossTransitionTimer - dt);
+    }
+    if (boss.bossVulnerableTimer && boss.bossVulnerableTimer > 0) {
+      boss.bossVulnerableTimer = Math.max(0, boss.bossVulnerableTimer - dt);
+    }
+
+    // Progression-scoped multi-phase check (Advanced 2P, Endgame 3P, Solaris 4P; Early/Mid stay 1P)
+    const phaseEval = evaluateBossPhaseTransition({
+      archetype: arch,
+      currentPhase: boss.bossPhase || 1,
+      hp: boss.hp,
+      maxHp: boss.maxHp,
+    });
+    if (phaseEval.shouldTransition && phaseEval.phaseConfig) {
+      const nextCfg = phaseEval.phaseConfig;
+      boss.bossPhase = phaseEval.nextPhase;
+      boss.shieldHp = (boss.shieldHp || 0) + Math.round(boss.maxHp * nextCfg.shieldRatio);
+      boss.bossTransitionTimer = nextCfg.transitionDuration;
+      boss.bossDamageWindowTimer = 0.8;
+      boss.bossDamageWindowTaken = Math.round(boss.maxHp * 0.08);
+      boss.bossQueuedComboId = undefined;
+
+      this.triggerCameraShake(14 + phaseEval.nextPhase * 2);
       sound.playFusionChime();
+
+      // Phase transition shockwave warning ring (telegraphed & readable)
+      this.bossTelegraphs.push({
+        id: this.nextTelegraphId++,
+        type: 'RING',
+        x: boss.x,
+        y: boss.y,
+        radius: 175 + phaseEval.nextPhase * 20,
+        timer: 0.92,
+        maxTimer: 0.92,
+        damage: Math.max(18, Math.round(boss.damage * 0.72)),
+        color: nextCfg.auraColor,
+        sourceBossId: boss.id,
+        sourceBossArchetype: arch,
+        patternKind: 'SPECIAL',
+      });
+
       this.floatingTexts.push({
         id: this.nextTextId++,
         x: boss.x,
-        y: boss.y - 45,
-        text: `${boss.bossName || 'CHEFE'} — FASE II!`,
+        y: boss.y - 48,
+        text: nextCfg.bannerTextPt || `${boss.bossName || 'CHEFE'} — FASE ${phaseEval.nextPhase}!`,
         type: 'alert',
-        color: '#ef4444',
+        color: nextCfg.auraColor,
         alpha: 1,
         vy: -35,
-        life: 1.8,
+        life: 2.1,
       });
 
-      if (boss.bossArchetype === 'eclipse_sovereign' && !this.eclipsePhase2Shown) {
+      if (arch === 'eclipse_sovereign' && phaseEval.nextPhase === 2 && !this.eclipsePhase2Shown) {
         this.eclipsePhase2Shown = true;
         this.bossCameraPulseTimer = 1.1;
         this.bossCameraPulsePeakZoom = 1.48;
@@ -6410,7 +7419,7 @@ export class GameEngine {
             ],
             () => {
               this.resumeGame();
-              this.startMirrorBossTelegraph(boss, dt);
+              this.startBossPatternTelegraph(boss);
             }
           );
           return;
@@ -6418,273 +7427,45 @@ export class GameEngine {
       }
     }
 
-    if (boss.bossVulnerableTimer && boss.bossVulnerableTimer > 0) {
-      boss.bossVulnerableTimer -= dt;
-    }
+    const phaseCfg = getBossPhaseConfig(arch, boss.bossPhase || 1);
+    const phaseSpeed = effectiveSpeed * phaseCfg.speedMult;
 
-    const phaseMult = (boss.bossPhase || 1) === 2 ? 0.72 : 1.0;
-
-    // 10 Mirror HTML + 6 ULTRA HARD Pantheon Bosses use Predictive Telegraph -> Cast state machine
-    const isMirrorPantheon =
-      boss.bossArchetype === 'wraith' ||
-      boss.bossArchetype === 'seraph' ||
-      boss.bossArchetype === 'pontiff' ||
-      boss.bossArchetype === 'behemoth' ||
-      boss.bossArchetype === 'arachne' ||
-      boss.bossArchetype === 'glacier' ||
-      boss.bossArchetype === 'tempest' ||
-      boss.bossArchetype === 'bloodlord' ||
-      boss.bossArchetype === 'warden' ||
-      boss.bossArchetype === 'chronos' ||
-      boss.bossArchetype === 'obsidian_monarch' ||
-      boss.bossArchetype === 'void_architect' ||
-      boss.bossArchetype === 'scarlet_seraph' ||
-      boss.bossArchetype === 'abyssal_leviathan' ||
-      boss.bossArchetype === 'entropy_weaver' ||
-      boss.bossArchetype === 'eclipse_sovereign';
-
-    if (isMirrorPantheon) {
-      const state = boss.bossState || 'WALK';
-      if (state === 'WALK') {
-        if (dist > 110) {
-          const vulnSlow = boss.bossVulnerableTimer && boss.bossVulnerableTimer > 0 ? 0.5 : 1.0;
-          boss.x += moveVx * effectiveSpeed * vulnSlow * dt;
-          boss.y += moveVy * effectiveSpeed * vulnSlow * dt;
-        }
-        boss.bossActionTimer = (boss.bossActionTimer ?? 2.0) - dt;
-        if (boss.bossActionTimer <= 0) {
-          this.startMirrorBossTelegraph(boss, dt);
-        }
-      } else if (state === 'TELEGRAPH') {
-        boss.bossStateTimer = (boss.bossStateTimer ?? 0.7) - dt;
-        if (boss.bossStateTimer <= 0) {
-          this.executeMirrorBossAttack(boss, projSpeedMult);
-        }
-      } else {
-        // CASTING recovery window
-        boss.bossStateTimer = (boss.bossStateTimer ?? 0.45) - dt;
-        if (boss.bossStateTimer <= 0) {
-          boss.bossState = 'WALK';
-          boss.bossActionTimer = Math.max(1.1, 2.2 * phaseMult);
-        }
+    // Unified predictive telegraph state machine for ALL 22 bosses
+    const state = boss.bossState || 'WALK';
+    if (state === 'WALK') {
+      if (dist > 110) {
+        const vulnSlow = boss.bossVulnerableTimer && boss.bossVulnerableTimer > 0 ? 0.52 : 1.0;
+        const transSlow = boss.bossTransitionTimer && boss.bossTransitionTimer > 0 ? 0.35 : 1.0;
+        boss.x += moveVx * phaseSpeed * vulnSlow * transSlow * dt;
+        boss.y += moveVy * phaseSpeed * vulnSlow * transSlow * dt;
       }
-      return;
-    }
-
-    boss.x += moveVx * effectiveSpeed * (boss.bossVulnerableTimer && boss.bossVulnerableTimer > 0 ? 0.45 : 1.0) * dt;
-    boss.y += moveVy * effectiveSpeed * (boss.bossVulnerableTimer && boss.bossVulnerableTimer > 0 ? 0.45 : 1.0) * dt;
-
-    boss.bossActionTimer = (boss.bossActionTimer ?? 2.8) - dt;
-    if (boss.bossActionTimer > 0) return;
-
-    const pattern = (boss.bossPatternIndex || 0) % 2;
-    boss.bossPatternIndex = (boss.bossPatternIndex || 0) + 1;
-
-    switch (boss.bossArchetype) {
-      case 'iron_colossus': {
-        boss.bossActionTimer = 3.2 * phaseMult;
-        boss.bossLastAttackLabel = pattern === 0 ? 'Impacto Sísmico' : 'Investida Blindada';
-        if (pattern === 0) {
-          this.hazardZones.push({
-            id: this.nextHazardId++,
-            kind: 'slam_telegraph',
-            x: this.player.x,
-            y: this.player.y,
-            radius: 75,
-            life: 1.4,
-            maxLife: 1.4,
-            warmupTimer: 0.95,
-            tickTimer: 0.5,
-            damage: boss.damage,
-          });
+      boss.bossActionTimer = (boss.bossActionTimer ?? profile.walkGapBase) - dt;
+      if (boss.bossActionTimer <= 0 && (!boss.bossTransitionTimer || boss.bossTransitionTimer <= 0.15)) {
+        this.startBossPatternTelegraph(boss);
+      }
+    } else if (state === 'TELEGRAPH') {
+      boss.bossStateTimer = (boss.bossStateTimer ?? 0.72) - dt;
+      if (boss.bossStateTimer <= 0) {
+        this.executeBossPatternAttack(boss, projSpeedMult);
+      }
+    } else {
+      // CASTING recovery window; chains queued follow-up combos rapidly but still telegraphed!
+      boss.bossStateTimer = (boss.bossStateTimer ?? 0.45) - dt;
+      if (boss.bossStateTimer <= 0) {
+        boss.bossState = 'WALK';
+        if (boss.bossQueuedComboId) {
+          const prevPat = profile.patterns.find((p) => p.id === boss.bossCurrentPatternId);
+          boss.bossActionTimer = prevPat?.comboDelay ?? 0.36;
         } else {
-          boss.knockbackX = moveVx * 420;
-          boss.knockbackY = moveVy * 420;
-          boss.bossVulnerableTimer = 2.0; // Post-charge vulnerability window
+          boss.bossActionTimer = Math.max(0.95, profile.walkGapBase * phaseCfg.cadenceMult);
         }
-        break;
-      }
-
-      case 'brood_matriarch': {
-        boss.bossActionTimer = 3.4 * phaseMult;
-        boss.bossLastAttackLabel = pattern === 0 ? 'Ovos da Prole' : 'Nova de Esporos';
-        if (pattern === 0) {
-          for (let k = 0; k < 2; k++) {
-            this.hazardZones.push({
-              id: this.nextHazardId++,
-              kind: 'egg_zone',
-              x: boss.x + (k === 0 ? -55 : 55),
-              y: boss.y + 30,
-              radius: 26,
-              life: 2.2,
-              maxLife: 2.2,
-              warmupTimer: 1.4,
-              tickTimer: 0.5,
-              damage: Math.round(boss.damage * 0.5),
-            });
-          }
-        } else {
-          const count = boss.bossPhase === 2 ? 10 : 7;
-          for (let k = 0; k < count; k++) {
-            const a = (k / count) * Math.PI * 2;
-            this.enemyProjectiles.push({
-              x: boss.x,
-              y: boss.y,
-              vx: Math.cos(a) * 165 * projSpeedMult,
-              vy: Math.sin(a) * 165 * projSpeedMult,
-              radius: 7,
-              damage: Math.round(boss.damage * 0.75),
-              life: 3.5,
-              kind: 'spore',
-              color: '#84cc16',
-            });
-          }
-        }
-        break;
-      }
-
-      case 'storm_tyrant': {
-        boss.bossActionTimer = 2.8 * phaseMult;
-        boss.bossLastAttackLabel = pattern === 0 ? 'Descarga de Relâmpagos' : 'Leque Voltaico';
-        if (pattern === 0) {
-          const strikes = boss.bossPhase === 2 ? 4 : 3;
-          for (let k = 0; k < strikes; k++) {
-            this.hazardZones.push({
-              id: this.nextHazardId++,
-              kind: 'lightning_telegraph',
-              x: this.player.x + (k === 0 ? 0 : (Math.random() - 0.5) * 200),
-              y: this.player.y + (k === 0 ? 0 : (Math.random() - 0.5) * 200),
-              radius: 48,
-              life: 1.6,
-              maxLife: 1.6,
-              warmupTimer: 0.9,
-              tickTimer: 0.4,
-              damage: boss.damage,
-            });
-          }
-        } else {
-          const baseA = Math.atan2(dy, dx);
-          for (let k = -2; k <= 2; k++) {
-            const a = baseA + k * 0.22;
-            this.enemyProjectiles.push({
-              x: boss.x,
-              y: boss.y,
-              vx: Math.cos(a) * 210 * projSpeedMult,
-              vy: Math.sin(a) * 210 * projSpeedMult,
-              radius: 7,
-              damage: Math.round(boss.damage * 0.8),
-              life: 3.4,
-              kind: 'lightning',
-              color: '#facc15',
-            });
-          }
-        }
-        break;
-      }
-
-      case 'grave_sovereign': {
-        boss.bossActionTimer = 3.4 * phaseMult;
-        boss.bossLastAttackLabel = pattern === 0 ? 'Zona Profana + Guarda' : 'Leque Necrótico';
-        if (pattern === 0) {
-          this.hazardZones.push({
-            id: this.nextHazardId++,
-            kind: 'cursed_zone',
-            x: this.player.x,
-            y: this.player.y,
-            radius: 62,
-            life: 5.5,
-            maxLife: 5.5,
-            warmupTimer: 0.9,
-            tickTimer: 0.5,
-            damage: Math.round(boss.damage * 0.65),
-          });
-          this.spawnEnemyAt(boss.x - 45, boss.y, 'bulwark', true, true);
-          this.spawnEnemyAt(boss.x + 45, boss.y, 'crawler', true, true);
-        } else {
-          const baseA = Math.atan2(dy, dx);
-          for (let k = -2; k <= 2; k++) {
-            const a = baseA + k * 0.25;
-            this.enemyProjectiles.push({
-              x: boss.x,
-              y: boss.y,
-              vx: Math.cos(a) * 180 * projSpeedMult,
-              vy: Math.sin(a) * 180 * projSpeedMult,
-              radius: 8,
-              damage: Math.round(boss.damage * 0.8),
-              life: 3.6,
-              kind: 'cursed',
-              color: '#34d399',
-            });
-          }
-        }
-        break;
-      }
-
-      case 'rift_stalker': {
-        boss.bossActionTimer = 2.7 * phaseMult;
-        boss.bossLastAttackLabel = pattern === 0 ? 'Salto Dimensional' : 'Nova do Vazio';
-        if (pattern === 0) {
-          const a = Math.atan2(dy, dx) + (Math.random() - 0.5) * 1.4;
-          boss.x = this.player.x - Math.cos(a) * 150;
-          boss.y = this.player.y - Math.sin(a) * 150;
-          boss.bossVulnerableTimer = 1.6;
-        } else {
-          const count = boss.bossPhase === 2 ? 12 : 8;
-          for (let k = 0; k < count; k++) {
-            const a = (k / count) * Math.PI * 2;
-            this.enemyProjectiles.push({
-              x: boss.x,
-              y: boss.y,
-              vx: Math.cos(a) * 195 * projSpeedMult,
-              vy: Math.sin(a) * 195 * projSpeedMult,
-              radius: 7,
-              damage: Math.round(boss.damage * 0.8),
-              life: 3.4,
-              kind: 'void',
-              color: '#c084fc',
-            });
-          }
-        }
-        break;
-      }
-
-      case 'ember_wyrm': {
-        boss.bossActionTimer = 2.5 * phaseMult;
-        boss.bossLastAttackLabel = 'Rastro & Sopro das Brasas';
-        this.hazardZones.push({
-          id: this.nextHazardId++,
-          kind: 'fire_patch',
-          x: boss.x,
-          y: boss.y,
-          radius: 48,
-          life: 4.5,
-          maxLife: 4.5,
-          warmupTimer: 0.45,
-          tickTimer: 0.45,
-          damage: Math.round(boss.damage * 0.6),
-        });
-        const baseA = Math.atan2(dy, dx);
-        for (let k = -2; k <= 2; k++) {
-          const a = baseA + k * 0.18;
-          this.enemyProjectiles.push({
-            x: boss.x,
-            y: boss.y,
-            vx: Math.cos(a) * 205 * projSpeedMult,
-            vy: Math.sin(a) * 205 * projSpeedMult,
-            radius: 8,
-            damage: Math.round(boss.damage * 0.85),
-            life: 3.5,
-            kind: 'ember',
-            color: '#f97316',
-          });
-        }
-        break;
       }
     }
   }
 
   private updateEnemyProjectiles(dt: number) {
     for (let i = this.enemyProjectiles.length - 1; i >= 0; i--) {
+      if (this.gameState !== 'playing') return;
       const ep = this.enemyProjectiles[i];
       const slowMult =
         this.chronostasisTimer > 0 && Math.hypot(ep.x - this.player.x, ep.y - this.player.y) < 360 ? 0.35 : 1.0;
@@ -6821,10 +7602,29 @@ export class GameEngine {
       finalDamage = Math.max(1, Math.round(finalDamage * 1.15));
     }
 
-    // Hard structural ceiling against bosses: no non-admin build can 1-shot a Boss
+    // Hard structural ceiling & burst dampener against bosses: no build can melt a Boss in seconds
     if (enemy.tier === 'boss' && !(this.adminOneHitKill && this.isAdminAuthorizedForGod)) {
-      const maxPerHit = Math.max(120, Math.round(enemy.maxHp * 0.22));
+      if (enemy.bossTransitionTimer && enemy.bossTransitionTimer > 0) {
+        finalDamage = Math.max(1, Math.round(finalDamage * 0.15));
+      }
+
+      const maxPerHit = Math.max(120, Math.round(enemy.maxHp * 0.075));
       finalDamage = Math.min(finalDamage, maxPerHit);
+
+      if (!enemy.bossDamageWindowTimer || enemy.bossDamageWindowTimer <= 0) {
+        enemy.bossDamageWindowTimer = 0.8;
+        enemy.bossDamageWindowTaken = 0;
+      }
+      const burstCap = Math.max(200, Math.round(enemy.maxHp * 0.14));
+      const prevWindowDmg = enemy.bossDamageWindowTaken || 0;
+      if (prevWindowDmg >= burstCap) {
+        finalDamage = Math.max(1, Math.round(finalDamage * 0.12));
+      } else if (prevWindowDmg + finalDamage > burstCap) {
+        const headroom = burstCap - prevWindowDmg;
+        const excess = finalDamage - headroom;
+        finalDamage = Math.max(1, headroom + Math.round(excess * 0.12));
+      }
+      enemy.bossDamageWindowTaken = prevWindowDmg + finalDamage;
     }
 
     // Admin QA Sandbox 1-Hit Kill mode (strictly server-verified admin only)
@@ -6832,7 +7632,7 @@ export class GameEngine {
       finalDamage = Math.max(finalDamage, enemy.hp + (enemy.shieldHp || 0) + 99999);
     }
 
-    // Elite temp_shield absorption
+    // Elite temp_shield / Boss phase barrier absorption
     let absorbedShield = 0;
     if (enemy.shieldHp && enemy.shieldHp > 0) {
       absorbedShield = Math.min(enemy.shieldHp, finalDamage);
@@ -6841,9 +7641,23 @@ export class GameEngine {
     }
 
     const hpBefore = Math.max(0, enemy.hp);
-    const actualHpDamage = Math.max(0, Math.min(finalDamage, hpBefore));
+    let proposedHpAfter = Math.max(0, hpBefore - finalDamage);
+    if (
+      enemy.tier === 'boss' &&
+      enemy.bossArchetype &&
+      !(this.adminOneHitKill && this.isAdminAuthorizedForGod)
+    ) {
+      proposedHpAfter = clampBossHpAtPhaseGate({
+        archetype: enemy.bossArchetype,
+        currentPhase: enemy.bossPhase || 1,
+        hpBefore,
+        proposedHpAfter,
+        maxHp: enemy.maxHp,
+      });
+    }
+    const actualHpDamage = Math.max(0, hpBefore - proposedHpAfter);
     const recordedDamage = actualHpDamage + absorbedShield;
-    enemy.hp = hpBefore - actualHpDamage;
+    enemy.hp = proposedHpAfter;
     enemy.hitFlashTimer = 0.08;
     this.totalDamageDealt += recordedDamage;
     if (recordedDamage > this.highestSingleHit) {
@@ -7253,6 +8067,7 @@ export class GameEngine {
       characterClass: this.selectedClass,
       deathWavesSurvived: this.deathWavesSurvived,
       sandboxTainted: this.isSandboxTainted,
+      gameSpeed: this.gameSpeed,
     };
   }
 
@@ -7344,6 +8159,7 @@ export class GameEngine {
       enemyDamageMult: arena.enemyDamageMult,
       enemySpeedMult: arena.enemySpeedMult,
       chaosEnemyHpMult: chaosMult,
+      arenaEndgameRamp: arena.endgameRamp,
       deathEventAggressionMult: aggMult,
       eliteModifiers,
       speedJitterRoll: Math.random(),
@@ -7413,6 +8229,7 @@ export class GameEngine {
       bossDamageMult: arena.bossDamageMult,
       enemySpeedMult: arena.enemySpeedMult,
       chaosEnemyHpMult: chaosMult,
+      arenaEndgameRamp: arena.endgameRamp,
     });
     const collisionRadius = EnemyScaleManager.getCollisionRadius('goliath', 'boss');
 
@@ -7423,6 +8240,9 @@ export class GameEngine {
       radius: collisionRadius,
       hp: resolved.hp,
       maxHp: resolved.hp,
+      shieldHp: resolved.shieldHp,
+      bossDamageWindowTimer: 0,
+      bossDamageWindowTaken: 0,
       armorRatio: resolved.armorRatio,
       speed: resolved.speed,
       damage: resolved.damage,
@@ -7433,11 +8253,14 @@ export class GameEngine {
       bossArchetype: archetype,
       bossName: def.titlePt,
       bossPhase: 1,
+      bossMaxPhases: getBossMaxPhases(archetype),
+      bossTransitionTimer: 0,
       bossActionTimer: 2.0,
       bossPatternIndex: 0,
       bossState: 'WALK',
       bossStateTimer: 0,
       bossAttacksSinceSpecial: 0,
+      bossPatternCooldowns: {},
       xpValue: Math.max(1, Math.round(getEnemyXpReward('goliath', 'boss', this.currentWave) * arena.xpMultiplier)),
       color: def.color,
       glowColor: def.glowColor,
@@ -7498,13 +8321,23 @@ export class GameEngine {
     const def = boss.bossArchetype ? BOSS_DEFINITIONS[boss.bossArchetype] : undefined;
     const secondary = bosses[1];
     const secDef = secondary?.bossArchetype ? BOSS_DEFINITIONS[secondary.bossArchetype] : undefined;
+    const maxPhases = boss.bossArchetype
+      ? boss.bossMaxPhases || getBossMaxPhases(boss.bossArchetype)
+      : 1;
+    const phaseCfg = boss.bossArchetype
+      ? getBossPhaseConfig(boss.bossArchetype, boss.bossPhase || 1)
+      : undefined;
 
     return {
       name: boss.bossName || def?.name || 'ANCIENT TITAN',
       archetype: boss.bossArchetype,
       hp: boss.hp,
       maxHp: boss.maxHp,
+      shieldHp: boss.shieldHp || 0,
       phase: boss.bossPhase || 1,
+      maxPhases,
+      phaseLabel: maxPhases > 1 ? phaseCfg?.labelPt : undefined,
+      transitioning: (boss.bossTransitionTimer || 0) > 0,
       vulnerable: (boss.bossVulnerableTimer || 0) > 0,
       rankLabel: RANK_LABELS_PT[boss.tier],
       powerClassLabel: POWER_CLASSES[boss.powerClass]?.roman || def?.tierRoman,
@@ -7516,6 +8349,9 @@ export class GameEngine {
             hp: secondary.hp,
             maxHp: secondary.maxHp,
             phase: secondary.bossPhase || 1,
+            maxPhases: secondary.bossArchetype
+              ? secondary.bossMaxPhases || getBossMaxPhases(secondary.bossArchetype)
+              : 1,
             powerClassLabel: POWER_CLASSES[secondary.powerClass]?.roman || secDef?.tierRoman,
             raceLabel: RACE_DEFINITIONS[secondary.race]?.namePt,
           }
@@ -7592,9 +8428,11 @@ export class GameEngine {
   }
 
   private updateOrbs(dt: number) {
+    if (this.gameState !== 'playing') return;
     const pickupRange = this.stats.itemPickupRange;
 
     for (let i = this.manaOrbs.length - 1; i >= 0; i--) {
+      if (this.gameState !== 'playing') return;
       const orb = this.manaOrbs[i];
       orb.pulseTimer += dt;
 
@@ -7847,25 +8685,118 @@ export class GameEngine {
     ctx.fillStyle = this.groundPattern || '#120e0b';
     ctx.fillRect(startX, startY, endX - startX, endY - startY);
 
-    const docTileSize = 192;
-    const docStartX = Math.floor((centerX - halfW) / docTileSize) * docTileSize;
-    const docStartY = Math.floor((centerY - halfH) / docTileSize) * docTileSize;
+    const landmarkTileSize = 256;
+    const lmStartX = Math.floor((centerX - halfW) / landmarkTileSize) * landmarkTileSize;
+    const lmStartY = Math.floor((centerY - halfH) / landmarkTileSize) * landmarkTileSize;
+    const arenaId = this.selectedArenaId;
+    const pulse = this.reducedMotion ? 0.7 : 0.65 + 0.35 * Math.sin(this.runTime * 2.4);
 
-    for (let x = docStartX; x <= endX; x += docTileSize) {
-      for (let y = docStartY; y <= endY; y += docTileSize) {
+    for (let x = lmStartX; x <= endX; x += landmarkTileSize) {
+      for (let y = lmStartY; y <= endY; y += landmarkTileSize) {
         const hash = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
         const val = hash - Math.floor(hash);
-        if (val > 0.72) {
-          const docX = Math.round(x + val * 90);
-          const docY = Math.round(y + ((val * 93) % 90));
-          ctx.fillStyle = '#090705';
-          ctx.fillRect(docX - 7, docY - 9, 14, 18);
-          ctx.fillStyle = '#9e8f7a';
-          ctx.fillRect(docX - 6, docY - 8, 12, 16);
-          ctx.fillStyle = '#4a392d';
-          ctx.fillRect(docX - 4, docY - 5, 8, 2);
-          ctx.fillRect(docX - 4, docY - 1, 6, 2);
-          ctx.fillRect(docX - 4, docY + 3, 7, 2);
+        const hashB = Math.sin(x * 39.123 + y * 19.717) * 28411.713;
+        const valB = hashB - Math.floor(hashB);
+        const px = Math.round(x + val * 140 + 24);
+        const py = Math.round(y + valB * 140 + 24);
+
+        if (val > 0.66) {
+          if (arenaId === 'basalt_ruins') {
+            ctx.fillStyle = '#090705';
+            ctx.fillRect(px - 7, py - 9, 14, 18);
+            ctx.fillStyle = '#9e8f7a';
+            ctx.fillRect(px - 6, py - 8, 12, 16);
+            ctx.fillStyle = '#4a392d';
+            ctx.fillRect(px - 4, py - 5, 8, 2);
+            ctx.fillRect(px - 4, py - 1, 6, 2);
+            ctx.fillRect(px - 4, py + 3, 7, 2);
+          } else if (arenaId === 'molten_foundry') {
+            ctx.fillStyle = '#0d0705';
+            ctx.fillRect(px - 14, py - 10, 28, 20);
+            ctx.fillStyle = '#2d1a14';
+            ctx.fillRect(px - 12, py - 8, 24, 16);
+            ctx.fillStyle = '#b45309';
+            for (let gx = -9; gx <= 9; gx += 6) {
+              ctx.fillRect(px + gx, py - 6, 3, 12);
+            }
+          } else if (arenaId === 'fungal_grove') {
+            ctx.fillStyle = '#07110d';
+            ctx.fillRect(px - 10, py - 4, 20, 10);
+            ctx.fillStyle = '#34d399';
+            ctx.globalAlpha = 0.55 * pulse;
+            ctx.fillRect(px - 8, py - 9, 16, 7);
+            ctx.fillStyle = '#a78bfa';
+            ctx.fillRect(px - 4, py - 12, 8, 4);
+            ctx.globalAlpha = 1;
+          } else if (arenaId === 'chaos') {
+            ctx.fillStyle = '#0b0410';
+            ctx.fillRect(px - 12, py - 12, 24, 24);
+            ctx.fillStyle = '#a855f7';
+            ctx.globalAlpha = 0.45 * pulse;
+            ctx.fillRect(px - 9, py - 2, 18, 4);
+            ctx.fillRect(px - 2, py - 9, 4, 18);
+            ctx.globalAlpha = 1;
+          } else if (arenaId === 'obsidian_citadel') {
+            // Shattered obsidian plinth + ember seam
+            ctx.fillStyle = '#06040a';
+            ctx.fillRect(px - 12, py - 14, 24, 28);
+            ctx.fillStyle = '#1e162a';
+            ctx.fillRect(px - 10, py - 12, 20, 24);
+            ctx.fillStyle = '#2e2240';
+            ctx.fillRect(px - 8, py - 10, 8, 20);
+            ctx.fillStyle = '#f59e0b';
+            ctx.globalAlpha = 0.65 * pulse;
+            ctx.fillRect(px - 2, py - 8, 4, 16);
+            ctx.fillRect(px - 7, py, 14, 2);
+            ctx.globalAlpha = 1;
+          } else if (arenaId === 'eclipse_cathedral') {
+            // Astral stained-glass floor seal
+            ctx.fillStyle = '#0b0614';
+            ctx.fillRect(px - 16, py - 16, 32, 32);
+            ctx.fillStyle = '#c084fc';
+            ctx.globalAlpha = 0.42 * pulse;
+            ctx.fillRect(px - 13, py - 1, 26, 2);
+            ctx.fillRect(px - 1, py - 13, 2, 26);
+            ctx.fillStyle = '#f3d078';
+            ctx.fillRect(px - 6, py - 6, 12, 2);
+            ctx.fillRect(px - 6, py + 4, 12, 2);
+            ctx.fillRect(px - 6, py - 6, 2, 12);
+            ctx.fillRect(px + 4, py - 6, 2, 12);
+            ctx.globalAlpha = 1;
+          } else if (arenaId === 'abyssal_throne') {
+            // 9th-Circle crimson brazier pillar & sealed sigil
+            ctx.fillStyle = '#090306';
+            ctx.fillRect(px - 13, py - 13, 26, 26);
+            ctx.fillStyle = '#2c111b';
+            ctx.fillRect(px - 11, py - 11, 22, 22);
+            ctx.fillStyle = '#fb7185';
+            ctx.globalAlpha = 0.65 * pulse;
+            ctx.fillRect(px - 7, py - 7, 14, 2);
+            ctx.fillRect(px - 7, py + 5, 14, 2);
+            ctx.fillStyle = '#f3d078';
+            ctx.fillRect(px - 2, py - 2, 4, 4);
+            ctx.globalAlpha = 1;
+          }
+        }
+
+        // Crisp deterministic ambient ash / embers / spores on high/medium graphics
+        if (!this.reducedMotion && this.graphicsQuality !== 'low' && valB > 0.64) {
+          const drift = ((this.runTime * 18 + val * 120) % 48) - 24;
+          const sx = Math.round(px + 28 + Math.sin(this.runTime * 1.3 + x) * 8);
+          const sy = Math.round(py - 18 - drift);
+          ctx.fillStyle =
+            arenaId === 'fungal_grove'
+              ? '#4e9a67'
+              : arenaId === 'eclipse_cathedral'
+              ? '#e879f9'
+              : arenaId === 'chaos'
+              ? '#c084fc'
+              : arenaId === 'abyssal_throne'
+              ? '#fb7185'
+              : '#f59e0b';
+          ctx.globalAlpha = 0.36;
+          ctx.fillRect(sx, sy, 2, 2);
+          ctx.globalAlpha = 1;
         }
       }
     }
@@ -8065,6 +8996,22 @@ export class GameEngine {
       enemy.tier === 'boss' && enemy.bossArchetype === 'eclipse_sovereign' && !enemy.isDying;
     if (isEclipseSovereign) {
       this.drawEclipseSovereignAuraAndCircles(ctx, enemy);
+    } else if (
+      enemy.tier === 'boss' &&
+      enemy.bossArchetype &&
+      !enemy.isDying &&
+      ((enemy.bossPhase || 1) >= 2 || (enemy.bossTransitionTimer || 0) > 0)
+    ) {
+      const phaseCfg = getBossPhaseConfig(enemy.bossArchetype, enemy.bossPhase || 1);
+      const ringR = enemy.radius * 1.45 + Math.sin(this.runTime * 4) * 3;
+      ctx.save();
+      ctx.globalAlpha = (enemy.bossTransitionTimer || 0) > 0 ? 0.65 : 0.36;
+      ctx.strokeStyle = phaseCfg.auraColor;
+      ctx.lineWidth = (enemy.bossPhase || 1) >= 3 ? 2.5 : 1.8;
+      ctx.beginPath();
+      ctx.arc(Math.round(enemy.x), Math.round(enemy.y + 4), ringR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
 
     this.spriteSheetManager.drawEnemy(
@@ -8132,6 +9079,14 @@ export class GameEngine {
           : '#5ca372';
       ctx.fillRect(bx, by, Math.round(barW * pct), barH);
 
+      if (enemy.shieldHp && enemy.shieldHp > 0) {
+        const shieldPct = Math.max(0.05, Math.min(1, enemy.shieldHp / Math.max(1, enemy.maxHp * 0.45)));
+        ctx.fillStyle = '#090705';
+        ctx.fillRect(bx - 1, by - 5, barW + 2, 4);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(bx, by - 4, Math.round(barW * shieldPct), 2);
+      }
+
       // Elite modifier colored pips above bar
       if (enemy.eliteModifiers && enemy.eliteModifiers.length > 0) {
         for (let m = 0; m < enemy.eliteModifiers.length; m++) {
@@ -8145,16 +9100,28 @@ export class GameEngine {
 
   private drawEclipseSovereignAuraAndCircles(ctx: CanvasRenderingContext2D, enemy: Enemy) {
     const state = enemy.bossState || 'WALK';
-    const isPhase2 = (enemy.bossPhase || 1) === 2;
+    const phase = enemy.bossPhase || 1;
+    const isPhase2Plus = phase >= 2;
     const isChanneling = state === 'TELEGRAPH' || state === 'CASTING';
     const circleCount =
-      state === 'CASTING' ? 9 : state === 'TELEGRAPH' ? 6 : isPhase2 ? 5 : 3;
+      state === 'CASTING'
+        ? 9
+        : state === 'TELEGRAPH'
+        ? Math.min(9, 5 + phase)
+        : phase >= 4
+        ? 9
+        : phase === 3
+        ? 7
+        : phase === 2
+        ? 5
+        : 3;
 
     const ix = Math.round(enemy.x);
     const iy = Math.round(enemy.y);
     const t = this.runTime;
-    const baseColor = isPhase2 ? '#ff387d' : '#ffe46b';
-    const secColor = isPhase2 ? '#ffe46b' : '#ff387d';
+    const baseColor =
+      phase >= 4 ? '#ef4444' : phase === 3 ? '#c084fc' : phase === 2 ? '#ff387d' : '#ffe46b';
+    const secColor = phase >= 3 ? '#ff387d' : phase === 2 ? '#ffe46b' : '#ff387d';
 
     for (let c = 1; c <= circleCount; c++) {
       const radius = 48 + c * 22;
@@ -8166,8 +9133,8 @@ export class GameEngine {
       this.drawEclipseMagicCircle(ctx, ix, iy, radius, rot, color, alpha, detail);
     }
 
-    // Dynamic crescent arc behind body (#ffe46b in Phase I, #ff387d in Phase II)
-    const crescentColor = isPhase2 ? '#ff387d' : '#ffe46b';
+    // Dynamic crescent arc behind body (scales with phase)
+    const crescentColor = isPhase2Plus ? baseColor : '#ffe46b';
     const crescentR = 54 + Math.sin(t * 3.2) * 3;
     const crescentRot = Math.sin(t * 1.4) * 0.22;
     ctx.save();
@@ -8195,7 +9162,7 @@ export class GameEngine {
       ctx.fillStyle = '#4a3d42';
       ctx.fillRect(sx - 3, sy - 3, 6, 6);
       if (isChanneling || d % 2 === 0) {
-        ctx.fillStyle = isPhase2 ? '#ff387d' : '#ffe46b';
+        ctx.fillStyle = isPhase2Plus ? baseColor : '#ffe46b';
         ctx.fillRect(sx - 1, sy - 1, 2, 2);
       }
     }
@@ -8450,6 +9417,17 @@ export class GameEngine {
   private renderScreenVignette(ctx: CanvasRenderingContext2D, w: number, h: number) {
     if (this.vignetteCanvas) {
       ctx.drawImage(this.vignetteCanvas, 0, 0, w, h);
+    }
+    const arena = INFINITE_ARENAS[this.selectedArenaId];
+    if (arena && arena.id !== 'basalt_ruins') {
+      ctx.save();
+      ctx.fillStyle = arena.vignetteTint;
+      ctx.globalAlpha = 0.28;
+      ctx.fillRect(0, 0, w, 10);
+      ctx.fillRect(0, h - 10, w, 10);
+      ctx.fillRect(0, 10, 10, Math.max(0, h - 20));
+      ctx.fillRect(w - 10, 10, 10, Math.max(0, h - 20));
+      ctx.restore();
     }
     if (this.gameState === 'playing' && this.activeDeathEvent) {
       ctx.fillStyle = this.activeDeathEvent.isHighLevel ? 'rgba(143, 38, 34, 0.14)' : 'rgba(88, 28, 135, 0.10)';

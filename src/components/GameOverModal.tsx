@@ -38,7 +38,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   return (
     <GrimoireFolio
       title="Você Pereceu"
-      subtitle="Sua centelha arcana foi reivindicada pelo Abismo"
+      subtitle={`Sua centelha arcana foi reivindicada pelo Abismo · Velocidade ${summary.gameSpeed || 1}X`}
       icon={<PixelSkullIcon className="w-6 h-6" color="#c43c35" />}
       variant="crimson"
       maxWidthClass="max-w-xl"
