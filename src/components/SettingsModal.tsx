@@ -14,7 +14,11 @@ import { sound, type AudioChannel, type AudioSettingsState } from '../game/audio
 import { gamepad } from '../game/gamepad';
 import { FONT_SCALE_OPTIONS, type FontScalePreset } from '../game/uiSettings';
 import {
+  CAMERA_ZOOM_MAX,
+  CAMERA_ZOOM_MIN,
+  CAMERA_ZOOM_PRESETS,
   DEFAULT_UX_SETTINGS,
+  sanitizeCameraZoom,
   type GraphicsQuality,
   type UserUxSettings,
 } from '../game/uxSettings';
@@ -313,6 +317,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const touchSizePct = Math.round(uxSettings.touchControls.size * 100);
   const touchOpacityPct = Math.round(uxSettings.touchControls.opacity * 100);
   const touchDeadzonePct = Math.round(uxSettings.touchControls.deadzone * 100);
+  const cameraZoomPct = Math.round(sanitizeCameraZoom(uxSettings.cameraZoom) * 100);
   const padDeadzonePct = Math.round(uxSettings.gamepadSettings.deadzone * 100);
   const padSensLabel = `${uxSettings.gamepadSettings.stickSensitivity.toFixed(2)}x`;
 
@@ -323,6 +328,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <strong className="text-[#e8dcc8]">
           {audioSettings.isMuted ? 'Mudo' : `${Math.round(audioSettings.masterVolume * 100)}%`}
         </strong>{' '}
+        · Zoom:{' '}
+        <strong className="text-[#7ac78f]">{cameraZoomPct}%</strong>{' '}
         · Qualidade:{' '}
         <strong className="text-[#f3d078]">
           {uxSettings.graphicsQuality === 'low'
@@ -567,6 +574,117 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
             )}
+
+            {/* Camera Zoom & Field of View (25% - 148%) */}
+            <div className="instrument-bar p-3 sm:p-3.5 space-y-2.5" data-testid="camera-zoom-section">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="font-pixel-ui text-xs sm:text-sm text-[#f3d078] break-words">
+                    Zoom da Câmera (Visão da Partida)
+                  </div>
+                  <div className="font-pixel text-sm sm:text-base text-[#9e8f7a] leading-tight break-words">
+                    De 25% a 148%. Porcentagens menores (25%–75%) ampliam a visão no celular como no PC
+                  </div>
+                </div>
+                <span
+                  data-testid="camera-zoom-value"
+                  className="font-pixel-title text-[10px] text-[#7ac78f] tabular-nums shrink-0"
+                >
+                  {cameraZoomPct}%
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="camera-zoom-dec"
+                  onClick={() => {
+                    triggerUiTick('select');
+                    updateUx((prev) => ({
+                      ...prev,
+                      cameraZoom: sanitizeCameraZoom(prev.cameraZoom - 0.05),
+                    }));
+                  }}
+                  aria-label="Diminuir zoom da câmera"
+                  className="w-8 h-8 pixel-btn-stone font-pixel-ui text-xs font-bold flex items-center justify-center cursor-pointer"
+                >
+                  -
+                </button>
+                <input
+                  type="range"
+                  data-testid="camera-zoom-slider"
+                  min={Math.round(CAMERA_ZOOM_MIN * 100)}
+                  max={Math.round(CAMERA_ZOOM_MAX * 100)}
+                  step={1}
+                  value={cameraZoomPct}
+                  aria-label="Zoom da câmera em porcentagem"
+                  onChange={(e) =>
+                    updateUx((prev) => ({
+                      ...prev,
+                      cameraZoom: sanitizeCameraZoom(Number(e.target.value) / 100),
+                    }))
+                  }
+                  className="pixel-slider flex-1 min-w-[120px]"
+                />
+                <button
+                  type="button"
+                  data-testid="camera-zoom-inc"
+                  onClick={() => {
+                    triggerUiTick('select');
+                    updateUx((prev) => ({
+                      ...prev,
+                      cameraZoom: sanitizeCameraZoom(prev.cameraZoom + 0.05),
+                    }));
+                  }}
+                  aria-label="Aumentar zoom da câmera"
+                  className="w-8 h-8 pixel-btn-stone font-pixel-ui text-xs font-bold flex items-center justify-center cursor-pointer"
+                >
+                  +
+                </button>
+              </div>
+
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                {CAMERA_ZOOM_PRESETS.map((preset) => {
+                  const pct = Math.round(preset * 100);
+                  const active = cameraZoomPct === pct;
+                  const subLabel =
+                    pct === 25
+                      ? 'Ampla'
+                      : pct === 50
+                      ? 'Mobile'
+                      : pct === 130
+                      ? 'Padrão'
+                      : pct === 148
+                      ? 'Máximo'
+                      : 'Visão';
+                  return (
+                    <button
+                      key={pct}
+                      type="button"
+                      data-testid={`camera-zoom-preset-${pct}`}
+                      aria-pressed={active}
+                      onClick={() => {
+                        triggerUiTick('select');
+                        updateUx((prev) => ({
+                          ...prev,
+                          cameraZoom: preset,
+                        }));
+                      }}
+                      className={`px-2 py-1.5 border-2 text-center cursor-pointer transition-colors min-w-0 ${
+                        active
+                          ? 'bg-[#2b1f13] border-[#f3d078] text-[#f3d078]'
+                          : 'bg-[#120d0a] border-[#3d2e24] text-[#c7b8a0] hover:border-[#8c6626] hover:text-[#e8dcc8]'
+                      }`}
+                    >
+                      <div className="font-pixel-ui text-xs font-bold tabular-nums">{pct}%</div>
+                      <div className="font-pixel text-[11px] text-[#9e8f7a] leading-none mt-0.5 truncate">
+                        {subLabel}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
             {/* Accessibility: Font Size Scaling */}
             <div className="instrument-bar p-3 sm:p-3.5 space-y-2.5" data-testid="font-scale-section">

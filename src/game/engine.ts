@@ -47,7 +47,13 @@ import {
   computeResponsiveCanvasMetrics,
   getParticleQualityBudget,
 } from './responsiveLayout';
-import { isEffectiveReducedMotion, type GraphicsQuality } from './uxSettings';
+import {
+  CAMERA_ZOOM_DEFAULT,
+  computeEffectiveBossPulseZoom,
+  isEffectiveReducedMotion,
+  sanitizeCameraZoom,
+  type GraphicsQuality,
+} from './uxSettings';
 import {
   STAT_CAPS,
   applyPassiveMagics,
@@ -310,7 +316,8 @@ export class GameEngine {
   // World & Camera
   private camX: number = 0;
   private camY: number = 0;
-  public cameraZoom: number = 1.30;
+  private baseCameraZoom: number = CAMERA_ZOOM_DEFAULT;
+  public cameraZoom: number = CAMERA_ZOOM_DEFAULT;
   public runTime: number = 0;
   public kills: number = 0;
   public totalDamageDealt: number = 0;
@@ -633,6 +640,19 @@ export class GameEngine {
     this.emitHudSnapshot();
   }
 
+  public setCameraZoom(zoom: number): void {
+    const clean = sanitizeCameraZoom(zoom, CAMERA_ZOOM_DEFAULT);
+    this.baseCameraZoom = clean;
+    if (this.bossCameraPulseTimer <= 0) {
+      this.cameraZoom = clean;
+    }
+    this.needsStaticRender = true;
+  }
+
+  public getCameraZoom(): number {
+    return this.baseCameraZoom;
+  }
+
   private createAuraCanvas(innerColor: string): HTMLCanvasElement {
     const c = document.createElement('canvas');
     c.width = 400;
@@ -933,8 +953,8 @@ export class GameEngine {
     this.bossTelegraphs = [];
     this.recentBossHistory = [];
     this.bossCameraPulseTimer = 0;
-    this.bossCameraPulsePeakZoom = 1.44;
-    this.cameraZoom = 1.3;
+    this.bossCameraPulsePeakZoom = computeEffectiveBossPulseZoom(this.baseCameraZoom, 1.44);
+    this.cameraZoom = this.baseCameraZoom;
     this.eclipseIntroShown = false;
     this.eclipsePhase2Shown = false;
     this.eclipseDefeatedTriggered = false;
@@ -2802,12 +2822,12 @@ export class GameEngine {
     if (this.bossCameraPulseTimer > 0) {
       this.bossCameraPulseTimer = Math.max(0, this.bossCameraPulseTimer - dt);
       const targetZoom =
-        this.bossCameraPulseTimer > 0 ? this.bossCameraPulsePeakZoom : 1.3;
+        this.bossCameraPulseTimer > 0 ? this.bossCameraPulsePeakZoom : this.baseCameraZoom;
       this.cameraZoom += (targetZoom - this.cameraZoom) * (1 - Math.exp(-7 * dt));
-    } else if (Math.abs(this.cameraZoom - 1.3) > 0.002) {
-      this.cameraZoom += (1.3 - this.cameraZoom) * (1 - Math.exp(-5 * dt));
+    } else if (Math.abs(this.cameraZoom - this.baseCameraZoom) > 0.002) {
+      this.cameraZoom += (this.baseCameraZoom - this.cameraZoom) * (1 - Math.exp(-5 * dt));
     } else {
-      this.cameraZoom = 1.3;
+      this.cameraZoom = this.baseCameraZoom;
     }
 
     this.uiUpdateTimer += dt;
@@ -5266,13 +5286,16 @@ export class GameEngine {
       const dy = this.player.y - enemy.y;
       const dist = Math.hypot(dx, dy);
 
-      if (dist > 1300 && enemy.tier === 'normal') {
+      const visibleHalfDiag =
+        Math.hypot(this.viewW / 2, this.viewH / 2) / Math.max(0.25, this.cameraZoom);
+      const recycleDist = Math.max(1300, visibleHalfDiag + 260);
+      if (dist > recycleDist && enemy.tier === 'normal') {
         if (this.enemies.length > waveProfile.maxConcurrentEnemies) {
           this.enemies.splice(i, 1);
           continue;
         } else {
           const moveAngle = this.player.facingAngle + (Math.random() - 0.5) * 1.5;
-          const spawnDist = 600 + Math.random() * 140;
+          const spawnDist = Math.max(600, visibleHalfDiag + 80) + Math.random() * 140;
           enemy.x = this.player.x + Math.cos(moveAngle) * spawnDist;
           enemy.y = this.player.y + Math.sin(moveAngle) * spawnDist;
           enemy.headingX = undefined;
@@ -7299,14 +7322,14 @@ export class GameEngine {
         fireRing(24, 185, 'cosmic', '#c084fc', '#ffe8f3', 'accelerate', aimToPred, 8, 3.2);
         fireFan(7, 1.1, 255, 'crescent', '#ffe46b', '#fff9d6', 'boomerang', 12, 2.8);
         this.bossCameraPulseTimer = 0.85;
-        this.bossCameraPulsePeakZoom = 1.2;
+        this.bossCameraPulsePeakZoom = computeEffectiveBossPulseZoom(this.baseCameraZoom, 1.2);
         break;
       case 'eclipse_total_doomsday':
         fireRing(28, 190, 'solar', '#ef4444', '#fff9d6', 'accelerate', aimToPred, 9, 3.3);
         fireRing(6, 185, 'cosmic', '#c084fc', '#ffe8f3', 'homing', Math.PI / 6, 9, 3.3);
         fireFan(7, 1.2, 260, 'crescent', '#ffe46b', '#fff9d6', 'boomerang', 12, 2.9);
         this.bossCameraPulseTimer = 0.95;
-        this.bossCameraPulsePeakZoom = 1.22;
+        this.bossCameraPulsePeakZoom = computeEffectiveBossPulseZoom(this.baseCameraZoom, 1.22);
         break;
 
       default:
@@ -7401,7 +7424,7 @@ export class GameEngine {
       if (arch === 'eclipse_sovereign' && phaseEval.nextPhase === 2 && !this.eclipsePhase2Shown) {
         this.eclipsePhase2Shown = true;
         this.bossCameraPulseTimer = 1.1;
-        this.bossCameraPulsePeakZoom = 1.48;
+        this.bossCameraPulsePeakZoom = computeEffectiveBossPulseZoom(this.baseCameraZoom, 1.48);
         this.enemyProjectiles = [];
         this.bossTelegraphs = this.bossTelegraphs.filter((t) => t.sourceBossId !== boss.id);
         if (this.onBossDialogueTrigger) {
@@ -8292,7 +8315,7 @@ export class GameEngine {
     if (archetype === 'eclipse_sovereign' && !this.eclipseIntroShown) {
       this.eclipseIntroShown = true;
       this.bossCameraPulseTimer = 1.0;
-      this.bossCameraPulsePeakZoom = 1.44;
+      this.bossCameraPulsePeakZoom = computeEffectiveBossPulseZoom(this.baseCameraZoom, 1.44);
       if (this.onBossDialogueTrigger) {
         this.pauseGame();
         this.onBossDialogueTrigger(
@@ -8619,7 +8642,12 @@ export class GameEngine {
     this.renderEntitiesYSorted(ctx);
     this.renderEnemyProjectiles(ctx);
     this.renderProjectiles(ctx);
-    this.particleSystem.render(ctx, this.camX, this.camY, w, h);
+    const safeZoom = Math.max(0.25, this.cameraZoom);
+    const zoomedW = w / safeZoom;
+    const zoomedH = h / safeZoom;
+    const zoomedCamX = this.camX + w / 2 - zoomedW / 2;
+    const zoomedCamY = this.camY + h / 2 - zoomedH / 2;
+    this.particleSystem.render(ctx, zoomedCamX, zoomedCamY, zoomedW, zoomedH);
     this.renderParticles(ctx);
     this.renderFloatingTexts(ctx);
 

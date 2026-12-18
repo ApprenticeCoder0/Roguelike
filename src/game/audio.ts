@@ -39,6 +39,9 @@ export class SoundEngine {
   private gestureUnlockAttached = false;
   private gestureUnlockUnsub: (() => void) | null = null;
   private previewPauseTimer: ReturnType<typeof setTimeout> | null = null;
+  private hasUserGesture = false;
+  private natureDesired = false;
+  private pendingNatureBiome: AudioBiome | null = null;
 
   // Master & category gain buses
   private masterGain: GainNode | null = null;
@@ -73,10 +76,29 @@ export class SoundEngine {
   constructor(musicPlayer?: BackgroundMusicPlayer) {
     this.musicPlayer = musicPlayer ?? new BackgroundMusicPlayer();
     this.musicPlayer.setChannelGain(computeChannelGain(this.settings, 'ambient'));
+    if (typeof window !== 'undefined') {
+      this.ensureGestureUnlockHooks();
+    }
   }
 
-  private init() {
-    if (typeof window === 'undefined') return;
+  private isGestureUnlocked(): boolean {
+    if (this.hasUserGesture) return true;
+    if (typeof navigator !== 'undefined' && navigator.userActivation) {
+      if (navigator.userActivation.hasBeenActive || navigator.userActivation.isActive) {
+        this.hasUserGesture = true;
+        return true;
+      }
+      return false;
+    }
+    return false;
+  }
+
+  private init(): boolean {
+    if (typeof window === 'undefined') return false;
+    if (!this.isGestureUnlocked()) {
+      this.ensureGestureUnlockHooks();
+      return false;
+    }
     if (!this.ctx) {
       const AudioCtx =
         window.AudioContext ||
@@ -89,6 +111,7 @@ export class SoundEngine {
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
+    return Boolean(this.ctx);
   }
 
   private setupBusesAndBuffers() {
@@ -359,7 +382,8 @@ export class SoundEngine {
     const shouldKeepHooksForAudio = () => {
       const musicStatus = this.musicPlayer.getSnapshot().status;
       const ctxSuspended = Boolean(this.ctx && this.ctx.state === 'suspended');
-      return musicStatus === 'awaiting_unlock' || ctxSuspended;
+      const waitingForNature = this.natureDesired && !this.natureRunning;
+      return !this.hasUserGesture || musicStatus === 'awaiting_unlock' || ctxSuspended || waitingForNature;
     };
 
     const detach = () => {
@@ -372,7 +396,13 @@ export class SoundEngine {
     };
 
     const handleGesture = () => {
+      this.hasUserGesture = true;
       let unlockingCtx = false;
+
+      if (this.natureDesired && !this.natureRunning) {
+        this.startNatureLayer(this.pendingNatureBiome ?? this.currentBiome);
+      }
+
       if (this.ctx && this.ctx.state === 'suspended') {
         unlockingCtx = true;
         this.ctx
@@ -385,14 +415,14 @@ export class SoundEngine {
           .catch(() => {});
       }
       this.musicPlayer.unlockFromUserGesture();
-      if (!unlockingCtx && this.musicPlayer.getSnapshot().status === 'playing') {
+      if (!unlockingCtx && !shouldKeepHooksForAudio()) {
         detach();
       }
     };
 
     this.gestureUnlockUnsub = this.musicPlayer.subscribe((snap) => {
       if (snap.status === 'playing' || snap.status === 'exhausted_silence') {
-        if (!this.ctx || this.ctx.state === 'running') {
+        if (!shouldKeepHooksForAudio()) {
           detach();
         }
       }
@@ -487,8 +517,10 @@ export class SoundEngine {
 
   private startNatureLayer(biome: AudioBiome) {
     this.currentBiome = biome;
-    this.init();
-    if (!this.ctx) return;
+    this.natureDesired = true;
+    this.pendingNatureBiome = biome;
+    if (!this.init() || !this.ctx) return;
+    this.pendingNatureBiome = null;
 
     if (this.natureRunning) {
       this.applyBiomeToContinuousNodes(biome);
@@ -538,11 +570,16 @@ export class SoundEngine {
       this.scheduleNextNatureEvent();
     } catch {
       // Ignore nature audio startup error
+      this.natureDesired = false;
+      this.pendingNatureBiome = null;
     }
   }
 
   public setAmbientBiome(biome: AudioBiome) {
     this.currentBiome = biome;
+    if (this.natureDesired && !this.natureRunning) {
+      this.pendingNatureBiome = biome;
+    }
     if (this.natureRunning) {
       this.applyBiomeToContinuousNodes(biome);
     }
@@ -611,6 +648,8 @@ export class SoundEngine {
 
   private stopNatureLayer() {
     this.natureRunning = false;
+    this.natureDesired = false;
+    this.pendingNatureBiome = null;
     if (typeof window !== 'undefined' && this.natureEventTimer !== null) {
       window.clearTimeout(this.natureEventTimer);
       this.natureEventTimer = null;

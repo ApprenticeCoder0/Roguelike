@@ -4,6 +4,11 @@ export type GraphicsQuality = 'low' | 'medium' | 'high';
 export type TouchHandedness = 'right' | 'left';
 export type InputMode = 'keyboard' | 'touch' | 'gamepad';
 
+export const CAMERA_ZOOM_MIN = 0.25;
+export const CAMERA_ZOOM_MAX = 1.48;
+export const CAMERA_ZOOM_DEFAULT = 1.3;
+export const CAMERA_ZOOM_PRESETS = [0.25, 0.5, 0.75, 1.0, 1.3, 1.48] as const;
+
 export interface TouchControlsSettings {
   size: number;
   opacity: number;
@@ -25,15 +30,19 @@ export interface UserUxSettings {
   graphicsQuality: GraphicsQuality;
   reducedMotion: boolean;
   selectedGameSpeed: GameSpeed;
+  cameraZoom: number;
   touchControls: TouchControlsSettings;
   gamepadSettings: GamepadCustomizationSettings;
 }
+
+export const DEFAULT_USER_UX_CAMERA_ZOOM = CAMERA_ZOOM_DEFAULT;
 
 export const DEFAULT_UX_SETTINGS: UserUxSettings = {
   compactHud: false,
   graphicsQuality: 'high',
   reducedMotion: false,
   selectedGameSpeed: 1,
+  cameraZoom: CAMERA_ZOOM_DEFAULT,
   touchControls: {
     size: 1.0,
     opacity: 0.78,
@@ -59,6 +68,30 @@ function clampNumber(value: unknown, min: number, max: number, fallback: number,
   return Math.round(clamped * factor) / factor;
 }
 
+export function sanitizeCameraZoom(
+  value: unknown,
+  fallback: number = CAMERA_ZOOM_DEFAULT
+): number {
+  const safeFallback =
+    typeof fallback === 'number' && Number.isFinite(fallback)
+      ? Math.max(CAMERA_ZOOM_MIN, Math.min(CAMERA_ZOOM_MAX, Math.round(fallback * 100) / 100))
+      : CAMERA_ZOOM_DEFAULT;
+  return clampNumber(value, CAMERA_ZOOM_MIN, CAMERA_ZOOM_MAX, safeFallback, 2);
+}
+
+export function computeEffectiveBossPulseZoom(
+  baseZoom: number,
+  peakRatioZoom: number
+): number {
+  const safeBase = sanitizeCameraZoom(baseZoom, CAMERA_ZOOM_DEFAULT);
+  const safePeak =
+    typeof peakRatioZoom === 'number' && Number.isFinite(peakRatioZoom)
+      ? peakRatioZoom
+      : CAMERA_ZOOM_DEFAULT;
+  const scaled = safeBase * (safePeak / CAMERA_ZOOM_DEFAULT);
+  return Math.round(Math.max(CAMERA_ZOOM_MIN, Math.min(CAMERA_ZOOM_MAX, scaled)) * 1000) / 1000;
+}
+
 export function sanitizeGameSpeed(value: unknown, fallback: GameSpeed = 1): GameSpeed {
   if (value === 1 || value === 2 || value === 3) return value;
   return fallback === 1 || fallback === 2 || fallback === 3 ? fallback : 1;
@@ -78,6 +111,7 @@ export function sanitizeUxSettings(
       graphicsQuality: fallback.graphicsQuality,
       reducedMotion: fallback.reducedMotion,
       selectedGameSpeed: sanitizeGameSpeed(fallback.selectedGameSpeed, 1),
+      cameraZoom: sanitizeCameraZoom(fallback.cameraZoom, CAMERA_ZOOM_DEFAULT),
       touchControls: { ...fallback.touchControls },
       gamepadSettings: { ...fallback.gamepadSettings },
     };
@@ -99,6 +133,7 @@ export function sanitizeUxSettings(
       raw.selectedGameSpeed,
       fallback.selectedGameSpeed
     ),
+    cameraZoom: sanitizeCameraZoom(raw.cameraZoom, fallback.cameraZoom),
     touchControls: {
       size: clampNumber(rawTouch.size, 0.75, 1.4, fallback.touchControls.size),
       opacity: clampNumber(rawTouch.opacity, 0.25, 0.95, fallback.touchControls.opacity),
@@ -184,4 +219,5 @@ export function applyUxSettingsToDocument(settings: UserUxSettings): void {
   root.dataset.graphicsQuality = clean.graphicsQuality;
   root.dataset.compactHud = clean.compactHud ? 'true' : 'false';
   root.dataset.reducedMotion = isEffectiveReducedMotion(clean.reducedMotion) ? 'true' : 'false';
+  root.dataset.cameraZoom = String(Math.round(clean.cameraZoom * 100));
 }

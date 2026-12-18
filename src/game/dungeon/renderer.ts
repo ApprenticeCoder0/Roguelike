@@ -237,7 +237,8 @@ export function renderDungeonSnapshot(
   width: number,
   height: number,
   snapshot: DungeonRunSnapshot,
-  localPlayerId: string
+  localPlayerId: string,
+  cameraZoom: number = 1.3
 ): void {
   ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = '#070504';
@@ -248,7 +249,9 @@ export function renderDungeonSnapshot(
   const camCenterX = localPlayer ? localPlayer.x : snapshot.roomWidth * 0.5;
   const camCenterY = localPlayer ? localPlayer.y : snapshot.roomHeight * 0.5;
 
-  const scale = Math.max(0.75, Math.min(1.2, Math.min(width / 960, height / 640)));
+  const baseScale = Math.max(0.75, Math.min(1.2, Math.min(width / 960, height / 640)));
+  const safeZoom = Math.max(0.25, Math.min(1.48, Number.isFinite(cameraZoom) ? cameraZoom : 1.3));
+  const scale = Math.max(0.22, Math.min(1.5, baseScale * (safeZoom / 1.3)));
   const viewW = width / scale;
   const viewH = height / scale;
 

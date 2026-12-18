@@ -4,6 +4,11 @@ import { BASE_SPELLS } from '../game/spells';
 import { getItemMaxStacks, getItemStackCount } from '../game/loot';
 import { MusicNowPlaying } from './MusicNowPlaying';
 import {
+  CAMERA_ZOOM_DEFAULT,
+  CAMERA_ZOOM_PRESETS,
+  sanitizeCameraZoom,
+} from '../game/uxSettings';
+import {
   GrimoireFolio,
   GrimoireTabNav,
   PixelChestIcon,
@@ -25,6 +30,8 @@ interface PauseModalProps {
   abyssalShards: number;
   activeSpells: ActiveSpell[];
   inventory: InventoryItem[];
+  cameraZoom?: number;
+  onChangeCameraZoom?: (zoom: number) => void;
   onResume: () => void;
   onAbandon: () => void;
   onOpenEncyclopedia: () => void;
@@ -42,6 +49,8 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   abyssalShards,
   activeSpells,
   inventory,
+  cameraZoom = CAMERA_ZOOM_DEFAULT,
+  onChangeCameraZoom,
   onResume,
   onAbandon,
   onOpenEncyclopedia,
@@ -50,6 +59,8 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   onOpenTutorial,
 }) => {
   const [activeTab, setActiveTab] = React.useState<'stats' | 'magics' | 'artifacts'>('stats');
+  const safeZoom = sanitizeCameraZoom(cameraZoom);
+  const cameraZoomPct = Math.round(safeZoom * 100);
 
   const formatTime = (secs: number) => {
     const m = Math.floor(secs / 60);
@@ -160,6 +171,70 @@ export const PauseModal: React.FC<PauseModalProps> = ({
         testId="pause-music-now-playing"
         className="mb-2 shrink-0"
       />
+
+      {onChangeCameraZoom && (
+        <div
+          data-testid="pause-camera-zoom"
+          className="instrument-bar px-2.5 py-2 mb-2 shrink-0 space-y-1.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-pixel-ui text-[10px] sm:text-xs font-bold text-[#f3d078] truncate">
+              Zoom da Câmera · <span data-testid="pause-camera-zoom-value" className="text-[#7ac78f] tabular-nums">{cameraZoomPct}%</span>
+            </span>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                data-testid="pause-camera-zoom-dec"
+                aria-label="Diminuir zoom"
+                onClick={() => {
+                  triggerUiTick('select');
+                  onChangeCameraZoom(sanitizeCameraZoom(safeZoom - 0.05));
+                }}
+                className="w-7 h-7 pixel-btn-stone font-pixel-ui text-xs font-bold flex items-center justify-center cursor-pointer"
+              >
+                -
+              </button>
+              <button
+                type="button"
+                data-testid="pause-camera-zoom-inc"
+                aria-label="Aumentar zoom"
+                onClick={() => {
+                  triggerUiTick('select');
+                  onChangeCameraZoom(sanitizeCameraZoom(safeZoom + 0.05));
+                }}
+                className="w-7 h-7 pixel-btn-stone font-pixel-ui text-xs font-bold flex items-center justify-center cursor-pointer"
+              >
+                +
+              </button>
+            </div>
+          </div>
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-1">
+            {CAMERA_ZOOM_PRESETS.map((preset) => {
+              const pct = Math.round(preset * 100);
+              const active = cameraZoomPct === pct;
+              return (
+                <button
+                  key={pct}
+                  type="button"
+                  data-testid={`pause-camera-zoom-preset-${pct}`}
+                  aria-pressed={active}
+                  onClick={() => {
+                    triggerUiTick('select');
+                    onChangeCameraZoom(preset);
+                  }}
+                  className={`min-h-[30px] px-1.5 py-1 border font-pixel-ui text-[10px] font-bold tabular-nums cursor-pointer transition-colors ${
+                    active
+                      ? 'bg-[#2b1f13] border-[#f3d078] text-[#f3d078]'
+                      : 'pixel-btn-stone border-[#4a3723] text-[#d5c6ad]'
+                  }`}
+                >
+                  {pct}%
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <GrimoireTabNav<'stats' | 'magics' | 'artifacts'>
         activeId={activeTab}

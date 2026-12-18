@@ -131,6 +131,7 @@ import {
   applyUxSettingsToDocument,
   isEffectiveReducedMotion,
   readStoredUxSettings,
+  sanitizeCameraZoom,
   sanitizeUxSettings,
   writeStoredUxSettings,
   type UserUxSettings,
@@ -985,6 +986,7 @@ export default function App() {
         setShowSettings((prev) => !prev);
       };
       ctrl.setGraphicsQuality(uxSettingsRef.current.graphicsQuality);
+      ctrl.setCameraZoom(uxSettingsRef.current.cameraZoom);
       ctrl.setGamepadTuning(
         uxSettingsRef.current.gamepadSettings.deadzone,
         uxSettingsRef.current.gamepadSettings.stickSensitivity
@@ -1660,6 +1662,7 @@ export default function App() {
       engineRef.current.virtualJoystickEnabled = virtualJoystickEnabled;
       engineRef.current.externalTouchEnabled = touchOverlayActive;
       engineRef.current.setGraphicsQuality(uxSettings.graphicsQuality);
+      engineRef.current.setCameraZoom(uxSettings.cameraZoom);
       engineRef.current.setReducedMotion(isEffectiveReducedMotion(uxSettings.reducedMotion));
       engineRef.current.setGamepadTuning(
         uxSettings.gamepadSettings.deadzone,
@@ -1668,6 +1671,7 @@ export default function App() {
     }
     if (dungeonCtrlRef.current) {
       dungeonCtrlRef.current.setGraphicsQuality(uxSettings.graphicsQuality);
+      dungeonCtrlRef.current.setCameraZoom(uxSettings.cameraZoom);
       dungeonCtrlRef.current.setGamepadTuning(
         uxSettings.gamepadSettings.deadzone,
         uxSettings.gamepadSettings.stickSensitivity
@@ -1827,6 +1831,7 @@ export default function App() {
   useEffect(() => {
     if (!canvasRef.current) return;
     const engine = new GameEngine(canvasRef.current);
+    engine.setCameraZoom(uxSettingsRef.current.cameraZoom);
     engineRef.current = engine;
     (window as unknown as { __engine?: GameEngine; __sound?: typeof sound }).__engine = engine;
     (window as unknown as { __sound?: typeof sound }).__sound = sound;
@@ -2376,6 +2381,13 @@ export default function App() {
               abyssalShards={hudSnapshot.abyssalShards}
               activeSpells={activeSpells}
               inventory={inventory}
+              cameraZoom={uxSettings.cameraZoom}
+              onChangeCameraZoom={(nextZoom) =>
+                handleChangeUxSettings({
+                  ...uxSettings,
+                  cameraZoom: sanitizeCameraZoom(nextZoom),
+                })
+              }
               onResume={handleResume}
               onAbandon={handleAbandon}
               onOpenEncyclopedia={() => {

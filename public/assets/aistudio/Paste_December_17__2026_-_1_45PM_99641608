@@ -1,0 +1,2150 @@
+# MAGIC SURVIVAL: ABYSS OF MAGICS
+# IMPLEMENTAÇÃO COMPLETA DO SISTEMA DE ECONOMIA, FRAGMENTOS PERMANENTES, MERCADO OFICIAL, INVENTÁRIO, RANKINGS POR MAPA E TEMPORADAS COMPETITIVAS
+
+## 0. IDENTIFICAÇÃO DO PROJETO E OBJETIVO
+
+Você está trabalhando no projeto existente **Magic Survival: Abyss of Magics**.
+
+Você é responsável por implementar uma expansão importante dos sistemas de progressão, economia, competição e retenção de jogadores.
+
+A atualização deverá introduzir um ecossistema econômico e competitivo completo, integrado à arquitetura já existente.
+
+Os sistemas que deverão ser desenvolvidos são:
+
+1. Sistema de fragmentos permanentes vinculados à conta.
+2. Carteira individual de fragmentos.
+3. Histórico de transações.
+4. Sistema de recompensas de fragmentos ao finalizar partidas.
+5. Multiplicadores de recompensas de acordo com a dificuldade dos mapas.
+6. Mercado oficial de fragmentos.
+7. Catálogo de itens cosméticos.
+8. Sistema de compras e inventário permanente.
+9. Rankings independentes por mapa.
+10. Rankings semanais.
+11. Rankings históricos.
+12. Recompensas competitivas por colocação.
+13. Marcos pessoais de progressão.
+14. Sistema de temporadas competitivas de quatro semanas.
+15. Premiações de temporada.
+16. Validação de transações, compras e resultados.
+17. Interface integrada ao menu e à identidade visual do jogo.
+
+**DECISÃO DEFINITIVA SOBRE O MERCADO: MODELO A — LOJA OFICIAL DO JOGO.**
+
+Não implemente comércio entre jogadores.
+
+O jogo controla o catálogo, os preços, as compras, os fragmentos, as recompensas e os itens disponíveis.
+
+Não deve existir sistema de anúncios, leilões, transferências de fragmentos, venda entre jogadores ou negociação de itens entre contas.
+
+---
+
+# 1. REGRAS ABSOLUTAS DE PRESERVAÇÃO DO PROJETO
+
+Antes de desenvolver qualquer funcionalidade, compreenda completamente o funcionamento atual do jogo.
+
+O projeto existente é a fonte de verdade.
+
+Não recrie o jogo.
+
+Não substitua a arquitetura atual.
+
+Não crie sistemas paralelos sem necessidade.
+
+Não remova funcionalidades existentes.
+
+Não substitua sistemas que já funcionam por implementações simplificadas.
+
+Não modifique arquivos sem compreender suas responsabilidades.
+
+Não altere indiscriminadamente os sistemas de progressão, autenticação, classes, raças, relíquias, Black Market, partidas, mapas ou ranking.
+
+Não reinicie contas.
+
+Não apague bancos de dados.
+
+Não modifique dados históricos sem necessidade.
+
+Não altere IDs de usuários ou documentos de maneira incompatível.
+
+Não remova testes existentes.
+
+Não esconda erros.
+
+Não declare uma funcionalidade concluída sem implementá-la e testá-la.
+
+## 1.1. Preservação de sistemas existentes
+
+Antes de começar, identifique:
+
+- Sistema de autenticação.
+- Contas dos jogadores.
+- Banco de dados.
+- Integração com Firebase, caso existente.
+- Sistema de resultados de partidas.
+- Sistema de fragmentos atual.
+- Sistema de moedas, caso exista.
+- Sistema de ranking atual.
+- Black Market.
+- Inventário, caso exista.
+- Sistema de skins.
+- Sistema de classes.
+- Sistema de raças.
+- Sistema de progressão.
+- Sistema de conquistas.
+- Sistema de salvamento.
+- Estrutura de permissões.
+- Interface principal.
+- Configurações de mapas.
+- Sistema de dificuldades.
+- Expedições e masmorras.
+
+Verifique como esses sistemas se comunicam.
+
+Não presuma que determinada função, coleção, endpoint, serviço ou arquivo existe.
+
+Localize as implementações verdadeiras antes de utilizá-las.
+
+## 1.2. Não inventar APIs
+
+É proibido criar chamadas para funções inexistentes apenas para completar uma implementação.
+
+Antes de utilizar qualquer função:
+
+1. Localize sua declaração.
+2. Verifique seus parâmetros.
+3. Verifique seu retorno.
+4. Examine os pontos em que é utilizada.
+5. Examine as dependências.
+6. Confirme que pode ser reutilizada com segurança.
+
+Não invente APIs do Firebase.
+
+Não invente serviços de backend.
+
+Não invente estruturas de dados que entrem em conflito com as existentes.
+
+Caso seja necessário criar uma nova função, ela deve ser implementada de maneira completa, integrada e testada.
+
+---
+
+# 2. AUDITORIA ARQUITETURAL OBRIGATÓRIA
+
+Antes de qualquer modificação, faça uma investigação completa.
+
+## 2.1. Sistema de autenticação
+
+Descubra:
+
+- Como o jogador entra na conta.
+- Como o ID da conta é obtido.
+- Como as sessões são verificadas.
+- Como os dados dos jogadores são identificados.
+- Quais informações são armazenadas no Firebase.
+- Quais operações são permitidas pelo cliente.
+- Quais operações possuem validação no backend.
+- Como funcionam as permissões.
+- Se existe sistema administrativo.
+- Como são tratados jogadores deslogados.
+
+A identificação do usuário deve vir da autenticação confiável.
+
+Nunca permita que o cliente escolha livremente o ID da conta cujo saldo deseja modificar.
+
+## 2.2. Banco de dados e backend
+
+Se o projeto utiliza Firebase, examine:
+
+- Firestore.
+- Realtime Database, caso utilizado.
+- Firebase Authentication.
+- Cloud Functions, caso existam.
+- Firebase Security Rules.
+- Coleções.
+- Documentos.
+- Índices.
+- Serviços de leitura e escrita.
+- Estruturas de resultados.
+- Sistemas de ranking.
+- Regras de acesso.
+
+Não presuma que todas essas ferramentas estão sendo utilizadas.
+
+Investigue apenas o que realmente existe.
+
+Caso o projeto utilize outro backend, preserve e estenda a infraestrutura existente.
+
+## 2.3. Sistema atual de fragmentos
+
+Esta investigação é especialmente importante.
+
+Localize onde os fragmentos são:
+
+- Gerados.
+- Coletados.
+- Contabilizados.
+- Exibidos.
+- Armazenados.
+- Gastos.
+- Reiniciados.
+- Multiplicados.
+- Associados aos mapas.
+- Associados às recompensas.
+
+Determine se os fragmentos atuais possuem função dentro da partida.
+
+**Não confunda os fragmentos utilizados nas mecânicas internas da partida com a nova carteira permanente.**
+
+Caso os fragmentos atuais sejam utilizados para melhorias, habilidades, escolhas ou outras mecânicas durante a partida, preserve integralmente esse funcionamento.
+
+A nova economia deverá receber somente os fragmentos elegíveis como recompensa permanente, sem retirar recursos necessários das mecânicas existentes.
+
+Não substitua moedas existentes sem investigar suas funções.
+
+## 2.4. Sistema atual de rankings
+
+Investigue:
+
+- Como os resultados são enviados.
+- Como os resultados são armazenados.
+- Como o ranking é calculado.
+- Como as partidas são identificadas.
+- Como funcionam os rankings globais.
+- Quais métricas são registradas.
+- Como são tratados resultados duplicados.
+- Como funcionam as estatísticas dos jogadores.
+- Como os chefes derrotados são registrados.
+- Como os mapas são identificados.
+
+Preserve o ranking existente.
+
+A nova estrutura deverá ampliar os sistemas atuais, não apagá-los ou substituí-los indiscriminadamente.
+
+---
+
+# 3. ARQUITETURA GERAL DOS NOVOS SISTEMAS
+
+A implementação deve ser modular e seguir a organização já utilizada pelo projeto.
+
+Os seguintes módulos representam responsabilidades funcionais, não nomes obrigatórios de arquivos.
+
+## 3.1. Carteira
+
+Responsável por:
+
+- Consultar saldo.
+- Registrar ganhos.
+- Registrar gastos.
+- Consultar histórico.
+- Atualizar saldo.
+- Validar operações.
+
+## 3.2. Recompensas de partidas
+
+Responsável por:
+
+- Identificar recompensas elegíveis.
+- Calcular fragmentos.
+- Aplicar multiplicadores de mapas.
+- Registrar resultado.
+- Efetuar o depósito.
+- Impedir duplicações.
+
+## 3.3. Mercado
+
+Responsável por:
+
+- Carregar catálogo.
+- Exibir itens.
+- Consultar preços.
+- Verificar propriedade.
+- Realizar compras.
+- Entregar itens.
+- Informar saldo insuficiente.
+
+## 3.4. Inventário
+
+Responsável por:
+
+- Consultar itens adquiridos.
+- Registrar propriedade.
+- Identificar itens equipados.
+- Permitir equipar e remover cosméticos.
+- Sincronizar dados da conta.
+
+## 3.5. Rankings
+
+Responsável por:
+
+- Classificação por mapa.
+- Classificação semanal.
+- Classificação histórica.
+- Desempates.
+- Registro de resultados.
+- Histórico de temporadas.
+
+## 3.6. Temporadas e recompensas
+
+Responsável por:
+
+- Calendário competitivo.
+- Encerramento semanal.
+- Encerramento de temporadas.
+- Pontuação sazonal.
+- Premiações.
+- Histórico de resultados.
+
+## 3.7. Integridade
+
+Responsável por:
+
+- Validação das operações.
+- Controle de transações.
+- Prevenção de duplicações.
+- Proteção das contas.
+- Verificação de elegibilidade.
+- Controle de recompensas.
+
+Não crie módulos duplicados caso a arquitetura atual já tenha sistemas equivalentes.
+
+---
+
+# 4. SISTEMA PERMANENTE DE FRAGMENTOS
+
+## 4.1. Conceito
+
+Os fragmentos obtidos durante as partidas passarão a ter uma finalidade adicional: compor uma economia permanente.
+
+O jogador poderá acumular fragmentos ao longo das partidas e utilizá-los na loja oficial.
+
+Os fragmentos devem continuar integrados às mecânicas atuais do jogo.
+
+A nova carteira será uma estrutura persistente vinculada à conta.
+
+Não deve ser reiniciada ao:
+
+- Fechar o jogo.
+- Atualizar a página.
+- Desconectar.
+- Entrar novamente.
+- Trocar de dispositivo.
+- Iniciar outra partida.
+
+O saldo deve ser carregado a partir da fonte persistente confiável.
+
+## 4.2. Dados da carteira
+
+A carteira deverá permitir consultar, no mínimo:
+
+- Saldo atual.
+- Total de fragmentos adquiridos historicamente.
+- Total de fragmentos gastos.
+- Total recebido de partidas.
+- Total recebido de rankings.
+- Total recebido de temporadas.
+- Histórico de transações.
+
+Não permita que os valores exibidos no frontend sejam tratados como autoridade sobre o saldo real.
+
+O backend deve ser responsável pela confirmação dos valores.
+
+## 4.3. Fontes de fragmentos
+
+As principais fontes serão:
+
+**A. Inimigos comuns**
+
+Concedem pequenas quantidades.
+
+**B. Inimigos de elite**
+
+Concedem mais fragmentos que inimigos comuns.
+
+**C. Chefes e minibosses**
+
+Concedem recompensas superiores.
+
+**D. Eventos**
+
+Concedem recompensas especiais conforme dificuldade e conclusão.
+
+**E. Progressão de waves**
+
+Determinados marcos de progressão podem conceder bônus.
+
+**F. Recompensas de mapas**
+
+Mapas de maior dificuldade devem ter maior potencial de ganho.
+
+**G. Rankings**
+
+Concedem recompensas competitivas semanais e de temporada.
+
+Não implemente todas as fontes como sistemas independentes se o projeto já possuir uma estrutura centralizada de recompensas.
+
+## 4.4. Finalização de partidas
+
+O fluxo de recompensa deverá ser controlado.
+
+1. O jogador inicia a partida.
+2. O sistema identifica a partida e seu mapa.
+3. Durante a partida, os fragmentos elegíveis são contabilizados.
+4. As mecânicas internas continuam funcionando normalmente.
+5. A partida termina de acordo com as regras atuais.
+6. O resultado é validado.
+7. O sistema calcula o total de fragmentos elegíveis.
+8. A recompensa é registrada.
+9. O saldo permanente é atualizado.
+10. A transação fica no histórico.
+
+Não deposite a mesma recompensa duas vezes.
+
+Cada partida deverá ter um identificador único e um estado de liquidação.
+
+O sistema deve reconhecer quando uma partida já foi processada.
+
+Se a mesma requisição for enviada novamente, o resultado não pode gerar um segundo crédito.
+
+## 4.5. Abandono, desconexão e falhas
+
+Defina o comportamento conforme as regras atuais do jogo.
+
+Não permita que o jogador:
+
+- Reinicie a página para duplicar recompensas.
+- Saia da partida e receba duas vezes.
+- Reenvie um resultado antigo.
+- Altere o identificador da partida.
+- Modifique o valor enviado pelo cliente.
+- Consiga receber fragmentos de uma partida que não ocorreu.
+
+Se houver recuperação legítima de sessão ou partida interrompida, preserve o funcionamento correspondente.
+
+Não penalize arbitrariamente jogadores por falhas de conexão.
+
+Não conceda recompensas automaticamente para qualquer encerramento incompleto.
+
+## 4.6. Histórico de transações
+
+Cada movimentação deverá ter registro próprio.
+
+Considere os seguintes campos, adaptados ao padrão real do banco:
+
+- Identificador da transação.
+- Identificador da conta.
+- Tipo.
+- Quantidade.
+- Saldo anterior, quando aplicável.
+- Saldo posterior, quando aplicável.
+- Origem.
+- Identificador da partida, quando aplicável.
+- Identificador do item, quando aplicável.
+- Mapa.
+- Data e horário.
+- Motivo.
+- Identificador de idempotência.
+
+Tipos de operação:
+
+- RECOMPENSA_DE_PARTIDA.
+- RECOMPENSA_DE_CHEFE.
+- RECOMPENSA_DE_EVENTO.
+- RECOMPENSA_DE_RANKING.
+- RECOMPENSA_DE_TEMPORADA.
+- COMPRA.
+- AJUSTE_ADMINISTRATIVO, se o projeto já possuir um sistema administrativo autorizado.
+
+Não permita transações negativas arbitrárias.
+
+Compras e créditos devem atualizar saldo e histórico de maneira consistente.
+
+---
+
+# 5. RECOMPENSAS POR DIFICULDADE DOS MAPAS
+
+## 5.1. Princípio
+
+Todos os mapas devem oferecer oportunidades de ganhar fragmentos.
+
+Entretanto, mapas mais difíceis deverão possuir recompensas proporcionalmente superiores.
+
+O jogador precisa sentir que enfrentar os mapas avançados vale a pena.
+
+A referência de progressão é:
+
+| Mapa | Categoria esperada |
+|---|---|
+| Ruínas Basalto | Baixa |
+| Forja Abissal | Moderada |
+| Bosque Esporos | Moderada/alta |
+| Chaos | Alta |
+| Novo Mapa I | Muito alta |
+| Novo Mapa II | Extrema |
+| Novo Mapa III | Máxima |
+
+A lista deve ser atualizada de acordo com os mapas efetivamente encontrados no projeto.
+
+Não crie referências para mapas que não existem.
+
+## 5.2. Fórmula centralizada
+
+Implemente uma fórmula centralizada de recompensas.
+
+Ela deve considerar, conforme os dados disponíveis:
+
+- Mapa.
+- Dificuldade.
+- Wave.
+- Inimigos derrotados.
+- Elites derrotadas.
+- Chefes derrotados.
+- Eventos concluídos.
+- Recompensas especiais.
+- Multiplicadores próprios do mapa.
+
+Não aplique o multiplicador de dificuldade duas vezes.
+
+Não permita que uma mesma recompensa seja calculada por diferentes módulos e somada repetidamente.
+
+Não utilize valores fixos indiscriminadamente.
+
+## 5.3. Calibração econômica
+
+Antes de definir os valores, analise a economia real das partidas.
+
+Simule:
+
+- Jogador iniciante.
+- Jogador intermediário.
+- Jogador avançado.
+- Jogador com build eficiente.
+- Jogador excepcionalmente forte.
+
+Calcule quanto cada perfil consegue ganhar em cada mapa.
+
+Analise partidas curtas e longas.
+
+Compare o ganho por partida e por hora de jogo.
+
+Utilize os resultados para definir:
+
+- Recompensas-base.
+- Multiplicadores.
+- Bônus de chefes.
+- Bônus de eventos.
+- Marcos de progressão.
+- Limites razoáveis, quando necessários.
+
+Não crie números sem justificativa.
+
+Não torne os mapas fáceis fontes de farming infinitamente mais eficientes que os difíceis.
+
+A maior dificuldade precisa oferecer melhor recompensa, sem permitir que estratégias abusivas tornem a economia irrelevante.
+
+## 5.4. Não comprometer o equilíbrio do jogo
+
+Fragmentos não devem alterar automaticamente os atributos do jogador.
+
+A economia não pode criar vantagens competitivas por meio de atributos compráveis.
+
+---
+
+# 6. MERCADO OFICIAL DE FRAGMENTOS — MODELO A
+
+## 6.1. Decisão definitiva
+
+Implemente exclusivamente uma loja oficial controlada pelo jogo.
+
+O catálogo, os itens, os preços, as ofertas e as regras são definidos pelo próprio projeto.
+
+Os jogadores não poderão vender ou negociar itens.
+
+**Não implementar:**
+
+- Mercado entre jogadores.
+- Venda de itens entre contas.
+- Transferência de fragmentos.
+- Transferência de inventário.
+- Leilões.
+- Anúncios.
+- Ofertas de jogadores.
+- Negociações.
+- Sistema de vendedores.
+- Conversão de fragmentos entre usuários.
+- Compra de fragmentos com dinheiro real.
+- Loot boxes pagas ou aleatórias.
+
+O modelo A deve permanecer simples, seguro e previsível.
+
+## 6.2. Separação do Black Market
+
+O novo Mercado de Fragmentos é diferente do Black Market existente durante as partidas.
+
+Não substitua o Black Market.
+
+Não remova suas funcionalidades.
+
+Não altere seus preços, regras ou opções sem necessidade.
+
+O novo mercado deverá funcionar como uma loja permanente, acessível pelo menu principal ou por uma seção própria do jogo.
+
+Não misture moedas, inventários ou sistemas de compra sem compreender suas diferenças.
+
+## 6.3. Nome e identidade
+
+Nome recomendado:
+
+**MERCADO DE FRAGMENTOS**
+
+A interface deve seguir a identidade Dark Fantasy medieval pixel art do Magic Survival.
+
+Utilize:
+
+- Fundo escuro.
+- Texturas de pedra, pergaminho e metal.
+- Detalhes em ouro envelhecido.
+- Roxo mágico.
+- Carmesim discreto.
+- Elementos pixel art.
+- Contornos bem definidos.
+- Ícones coerentes com o universo.
+- Tipografia compatível com o jogo.
+
+Não utilize um template de e-commerce genérico.
+
+Não crie uma interface branca ou com aparência de dashboard corporativo.
+
+Não deixe a loja parecida com um site externo desconectado do jogo.
+
+## 6.4. Categorias da loja
+
+Organize o catálogo em categorias.
+
+### A. Aparências
+
+Itens puramente cosméticos:
+
+- Skins.
+- Variações visuais de personagens.
+- Aparências alternativas.
+- Elementos visuais de vestimentas.
+- Personalizações compatíveis com classes e raças.
+
+Utilize os sistemas de skins e sprites existentes.
+
+Não modifique atributos de combate.
+
+### B. Efeitos mágicos
+
+Personalizações visuais:
+
+- Rastros de habilidades.
+- Efeitos de entrada.
+- Efeitos de eliminação.
+- Partículas decorativas.
+- Variações visuais de habilidades.
+- Efeitos estéticos compatíveis com a engine.
+
+Não aumente dano, alcance ou frequência dos ataques.
+
+### C. Personalização de perfil
+
+Itens como:
+
+- Molduras.
+- Banners.
+- Brasões.
+- Ícones.
+- Distintivos.
+- Títulos.
+- Emblemas.
+
+Os itens devem aparecer nos locais adequados do perfil e dos rankings.
+
+### D. Coleções especiais
+
+Categorias especiais para:
+
+- Coleções temáticas.
+- Cosméticos raros.
+- Itens comemorativos.
+- Coleções sazonais.
+- Recompensas exclusivas de temporadas.
+
+Não crie categorias vazias apenas para preencher a interface.
+
+## 6.5. Restrições de balanceamento
+
+A loja não poderá vender vantagens competitivas.
+
+Não vender:
+
+- Dano adicional.
+- HP adicional.
+- Regeneração adicional.
+- Velocidade de ataque.
+- Redução de cooldown.
+- Resistência.
+- Escudos.
+- Atributos permanentes.
+- Bônus de ranking.
+- Multiplicadores de recompensa.
+- Aumentos de poder.
+
+Não permitir que a compra de cosméticos altere cálculos ou resultados de combate.
+
+A loja deve ser uma fonte de personalização, prestígio e objetivos de coleção.
+
+## 6.6. Catálogo
+
+O catálogo precisa ser estruturado de maneira que novos itens possam ser adicionados sem reescrever o sistema.
+
+Cada item deverá possuir, conforme necessário:
+
+- Identificador único.
+- Nome.
+- Descrição.
+- Categoria.
+- Preço em fragmentos.
+- Ícone.
+- Imagem ou prévia.
+- Raridade.
+- Disponibilidade.
+- Condições de compra.
+- Referência visual.
+- Tipo de cosmético.
+- Compatibilidade.
+- Informação de item permanente.
+- Data de disponibilidade, quando aplicável.
+
+Os identificadores precisam ser únicos e estáveis.
+
+Não use nomes de exibição como IDs.
+
+Não permita que o cliente envie um preço arbitrário durante a compra.
+
+O preço válido deve vir da configuração oficial.
+
+## 6.7. Catálogo inicial
+
+Implemente um catálogo inicial funcional com itens que possam realmente ser comprados e utilizados.
+
+Priorize os recursos visuais e os sistemas de personalização que já existem no projeto.
+
+Não crie itens fictícios que aparecem na loja mas não podem ser equipados.
+
+Não use placeholders definitivos.
+
+Se determinados cosméticos dependerem de novos assets, implemente apenas o que puder ser integrado adequadamente e registre os itens pendentes.
+
+A estrutura deve permitir expansão futura.
+
+## 6.8. Loja rotativa
+
+Crie uma seção de destaque semanal.
+
+Ela poderá apresentar:
+
+- Itens em destaque.
+- Coleções especiais.
+- Cosméticos sazonais.
+- Itens que retornam periodicamente.
+
+Mantenha também itens permanentes no catálogo.
+
+Não faça um item desaparecer definitivamente sem regra clara.
+
+A rotação deve ser controlada pelo backend ou por uma referência temporal confiável.
+
+Não utilize o relógio local do navegador como autoridade.
+
+Não altere preços arbitrariamente durante uma compra.
+
+Não crie um sistema de escassez artificial para forçar gastos.
+
+## 6.9. Preços
+
+Os preços devem ser definidos com base na economia real.
+
+Não atribua preços aleatórios.
+
+Antes de definir os valores:
+
+1. Calcule o ganho médio por partida.
+2. Calcule o ganho médio por hora.
+3. Compare mapas.
+4. Compare jogadores iniciantes e avançados.
+5. Estime quanto tempo uma compra exige.
+6. Verifique a frequência de aquisição de recompensas.
+
+Defina preços proporcionais à raridade e ao esforço necessário.
+
+Os itens mais raros podem exigir mais fragmentos, mas não devem se tornar inalcançáveis para jogadores regulares.
+
+Crie uma tabela centralizada de preços.
+
+O backend deve validar o preço novamente durante a compra.
+
+## 6.10. Interface da loja
+
+A loja deverá apresentar:
+
+- Saldo atual de fragmentos.
+- Categorias.
+- Catálogo.
+- Preços.
+- Raridade.
+- Itens em destaque.
+- Itens já adquiridos.
+- Prévia dos cosméticos.
+- Botão de compra.
+- Confirmação.
+- Mensagem de sucesso.
+- Mensagem de saldo insuficiente.
+- Mensagem de item já adquirido.
+- Inventário.
+- Histórico de compras.
+
+Não permita compras acidentais.
+
+Antes de concluir, apresente uma confirmação visual com o nome e o preço do item.
+
+Após a compra, o saldo e o inventário devem ser atualizados a partir da resposta confirmada do backend.
+
+Não simule sucesso antes de receber confirmação.
+
+## 6.11. Itens duplicados
+
+Se o item for permanente e já pertencer ao jogador:
+
+- Não permitir nova compra.
+- Mostrar que já foi adquirido.
+- Não debitar fragmentos.
+- Permitir equipar ou remover conforme a categoria.
+
+Não conceda itens duplicados acidentalmente.
+
+Se futuramente existirem itens consumíveis, eles deverão utilizar um sistema próprio e claramente identificado. Não introduza consumíveis de combate nesta atualização.
+
+---
+
+# 7. INVENTÁRIO PERMANENTE
+
+## 7.1. Objetivo
+
+Tudo que o jogador comprar deve ficar associado à sua conta.
+
+Não basta diminuir os fragmentos e apresentar uma mensagem de compra.
+
+O item precisa ser registrado e disponibilizado.
+
+## 7.2. Funcionamento
+
+O inventário deve permitir:
+
+- Consultar itens adquiridos.
+- Filtrar por categoria.
+- Ver raridade.
+- Visualizar detalhes.
+- Equipar cosméticos.
+- Desequipar cosméticos.
+- Visualizar itens indisponíveis para determinada classe ou raça.
+- Identificar itens já utilizados.
+
+O inventário deve sincronizar corretamente com a conta.
+
+## 7.3. Equipamento de cosméticos
+
+Utilize os sistemas de customização existentes.
+
+Não crie um segundo sistema de personagens apenas para aplicar os cosméticos.
+
+Não altere os atributos dos personagens.
+
+Verifique compatibilidade entre:
+
+- Classe.
+- Raça.
+- Skin.
+- Animações.
+- SpriteSheets.
+- Efeitos.
+- Interface.
+
+Se um cosmético for incompatível com determinado personagem, não permita equipá-lo nessa configuração.
+
+Não cause erros de renderização.
+
+## 7.4. Persistência
+
+Os itens adquiridos devem continuar disponíveis após:
+
+- Logout.
+- Login.
+- Atualização.
+- Fechamento do jogo.
+- Troca de dispositivo.
+
+Não salve exclusivamente no `localStorage`.
+
+O inventário permanente deve ter uma fonte confiável no backend.
+
+---
+
+# 8. RANKINGS INDEPENDENTES POR MAPA
+
+## 8.1. Objetivo
+
+Crie rankings separados para os mapas.
+
+A dificuldade dos mapas é diferente. Portanto, resultados de mapas distintos não devem ser misturados como se representassem a mesma competição.
+
+Cada mapa deve possuir sua própria classificação.
+
+A interface deverá permitir selecionar:
+
+- Ruínas Basalto.
+- Forja Abissal.
+- Bosque Esporos.
+- Chaos.
+- Novo Mapa I.
+- Novo Mapa II.
+- Novo Mapa III.
+
+Utilize somente os mapas efetivamente presentes no projeto.
+
+## 8.2. Separação por modalidade
+
+Não misture resultados de modalidades com regras incompatíveis.
+
+Caso um mesmo mapa possua variantes de dificuldade, expedição, masmorra ou modo de combate diferente, investigue se esses resultados são comparáveis.
+
+Quando não forem comparáveis, mantenha rankings separados por:
+
+- Mapa.
+- Modalidade.
+- Dificuldade ou variante relevante.
+
+Não permita que uma partida de uma modalidade mais fácil seja comparada injustamente com uma modalidade mais difícil.
+
+## 8.3. Tipos de ranking
+
+Implemente duas classificações principais.
+
+### A. Ranking semanal
+
+- Reinicia conforme o calendário oficial.
+- Recebe resultados válidos durante a semana.
+- Distribui recompensas ao final do período.
+- Mantém registros históricos das semanas anteriores.
+
+### B. Ranking histórico
+
+- Preserva o melhor resultado legítimo de cada jogador.
+- Não reinicia semanalmente.
+- Registra conquistas permanentes.
+- Permite consultar os melhores resultados de todos os tempos.
+
+O encerramento do ranking semanal não pode apagar o histórico.
+
+## 8.4. Critérios de classificação
+
+A classificação precisa ser determinística.
+
+Utilize a seguinte prioridade, desde que compatível com as métricas reais existentes:
+
+1. Maior wave alcançada.
+2. Maior progresso dentro da última wave.
+3. Maior quantidade de chefes derrotados.
+4. Maior pontuação oficial de desempenho, caso exista no projeto.
+
+Se não existir uma pontuação oficial adequada, analise as métricas disponíveis e construa uma regra determinística de comparação.
+
+Não invente estatísticas que não possam ser verificadas.
+
+Não use somente o tempo real de partida.
+
+Não permita que o jogador permaneça parado durante muito tempo para subir artificialmente no ranking.
+
+Não transforme a quantidade de fragmentos adquiridos em critério de classificação.
+
+A economia e o ranking devem permanecer independentes.
+
+## 8.5. Informações dos resultados
+
+Cada resultado deve apresentar, conforme os dados existentes:
+
+- Posição.
+- Nome do jogador.
+- Identificador público apropriado.
+- Mapa.
+- Modalidade.
+- Wave.
+- Progresso.
+- Chefes derrotados.
+- Pontuação.
+- Classe.
+- Raça.
+- Build, quando disponível.
+- Tempo de simulação.
+- Data.
+- Velocidade de partida utilizada.
+
+Não exponha IDs internos de autenticação ou informações privadas.
+
+Utilize o nome público do jogador.
+
+## 8.6. Velocidade de jogo
+
+O projeto pode utilizar velocidades de partida como 1x, 2x e 3x.
+
+O ranking não pode conceder pontos extras simplesmente por utilizar uma velocidade mais alta.
+
+Os resultados devem se basear na progressão e no desempenho efetivo, não no tempo real transcorrido.
+
+Utilize o tempo de simulação quando uma métrica temporal for necessária.
+
+Registre a velocidade utilizada para permitir auditoria.
+
+Se existirem modos com regras especiais de velocidade, verifique a comparabilidade antes de incluí-los na mesma classificação.
+
+## 8.7. Desempate
+
+Os desempates devem seguir uma regra fixa e verificável.
+
+Utilize:
+
+1. Progresso na wave.
+2. Chefes derrotados.
+3. Pontuação oficial de desempenho.
+4. Outro critério objetivo disponível, se necessário.
+
+Documente a regra final.
+
+Não altere a ordem de classificação de maneira aleatória.
+
+## 8.8. Histórico
+
+O sistema deverá preservar resultados antigos.
+
+Permita consultar:
+
+- Melhores jogadores.
+- Melhor resultado pessoal.
+- Posição atual.
+- Posição histórica.
+- Resultados anteriores.
+- Resultados das semanas passadas.
+
+Não substitua o melhor resultado histórico por um resultado inferior.
+
+Não apague registros ao encerrar uma temporada.
+
+---
+
+# 9. RECOMPENSAS SEMANAIS DOS RANKINGS
+
+## 9.1. Objetivo
+
+Os jogadores devem receber recompensas proporcionais ao desempenho.
+
+A classificação precisa gerar benefícios interessantes, principalmente nos mapas mais difíceis.
+
+## 9.2. Faixas de recompensa
+
+Utilize as seguintes faixas como estrutura inicial:
+
+| Posição | Categoria |
+|---|---|
+| 1º | Lenda do Mapa |
+| 2º–3º | Elite do Mapa |
+| 4º–5º | Veterano do Mapa |
+| 6º–10º | Menção Honrosa |
+| Demais posições | Marcos pessoais, se cumpridos |
+
+A quantidade de fragmentos deve ser calibrada por mapa.
+
+O Top 1 de um mapa avançado deve receber uma recompensa superior ao Top 1 de um mapa inicial.
+
+As recompensas também podem incluir cosméticos e títulos.
+
+## 9.3. Exemplo de distribuição
+
+**Top 1:**
+
+- Maior recompensa de fragmentos.
+- Título exclusivo.
+- Distintivo de primeiro lugar.
+- Cosmético especial, quando previsto.
+
+**Top 2 e 3:**
+
+- Recompensa elevada de fragmentos.
+- Título ou moldura especial.
+- Distintivo da classificação.
+
+**Top 4 e 5:**
+
+- Recompensa intermediária.
+- Distintivo de classificação.
+
+**Top 6 a 10:**
+
+- Recompensa menor de fragmentos.
+- Menção honrosa.
+
+Não implemente exatamente os mesmos valores para todos os mapas.
+
+Os valores precisam acompanhar a economia e a dificuldade.
+
+## 9.4. Requisito mínimo de participação
+
+Não permita que um jogador entre no ranking com um resultado insignificante e receba uma recompensa relevante apenas porque existem poucos participantes.
+
+Cada mapa deve possuir um critério mínimo de elegibilidade.
+
+Esse critério pode considerar:
+
+- Wave mínima.
+- Pontuação mínima.
+- Progresso mínimo.
+- Conclusão de uma condição específica.
+
+Calibre os requisitos de acordo com a dificuldade.
+
+## 9.5. Recompensas por múltiplos mapas
+
+Um jogador pode competir em vários mapas.
+
+Ele poderá receber recompensas em mais de um ranking, desde que cumpra os critérios.
+
+Entretanto, a economia deve considerar o total acumulado das premiações.
+
+Simule o cenário em que um jogador conquista posições elevadas em todos os mapas.
+
+Não permita inflação excessiva de fragmentos.
+
+Não limite arbitrariamente o jogador que consegue excelentes resultados. Ajuste corretamente os valores e a economia.
+
+## 9.6. Distribuição segura
+
+A distribuição deve acontecer somente após o encerramento oficial do período.
+
+Cada premiação deverá possuir identificador único.
+
+Não pode ser entregue duas vezes.
+
+Se a distribuição falhar parcialmente, o sistema precisa conseguir retomar sem duplicar recompensas.
+
+As premiações em fragmentos devem atualizar a carteira e o histórico.
+
+Os cosméticos devem ser registrados no inventário.
+
+Não faça alterações de saldo exclusivamente no frontend.
+
+---
+
+# 10. MARCOS PESSOAIS DE PROGRESSÃO
+
+O jogador que não está entre os melhores também precisa ter objetivos.
+
+Implemente marcos pessoais relacionados à atividade competitiva.
+
+Exemplos:
+
+- Alcançar determinada wave.
+- Derrotar um chefe específico.
+- Atingir uma pontuação.
+- Conquistar determinada progressão em um mapa.
+- Melhorar o próprio recorde.
+- Completar uma quantidade de partidas válidas.
+
+Os marcos devem oferecer recompensas proporcionais.
+
+Não premie infinitamente a mesma conquista.
+
+Diferencie:
+
+- Primeira conquista.
+- Conquista semanal repetível, caso exista.
+- Conquista permanente.
+
+Registre o estado de cada marco.
+
+Não permita que seja reivindicado repetidamente.
+
+Os marcos não devem depender exclusivamente do Top 10.
+
+Isso garante que jogadores novos ou casuais também tenham motivos para jogar.
+
+---
+
+# 11. TEMPORADAS COMPETITIVAS
+
+## 11.1. Duração
+
+Implemente temporadas com duração de quatro semanas, totalizando 28 dias.
+
+O calendário deve ser controlado por uma referência temporal confiável.
+
+Não utilize o horário local do navegador como autoridade.
+
+Não permita que o jogador altere o relógio do dispositivo para manipular o encerramento.
+
+Utilize horário oficial do backend, preferencialmente UTC.
+
+A interface pode apresentar as datas no fuso horário local do jogador.
+
+## 11.2. Funcionamento
+
+Cada temporada deverá possuir:
+
+- Identificador.
+- Nome.
+- Data de início.
+- Data de encerramento.
+- Rankings associados.
+- Resultados semanais.
+- Pontuação sazonal.
+- Recompensas.
+- Histórico.
+
+O encerramento de uma temporada não deve apagar rankings históricos.
+
+## 11.3. Pontuação sazonal
+
+A temporada deve valorizar consistência.
+
+Não dependa exclusivamente de uma única partida excepcional.
+
+Crie uma pontuação sazonal baseada nos resultados semanais válidos.
+
+Considere as colocações:
+
+- 1º lugar.
+- 2º e 3º.
+- 4º e 5º.
+- 6º a 10º.
+
+A pontuação deve ser maior para colocações melhores.
+
+Caso a competição sazonal seja separada por mapa, cada mapa deve manter sua classificação sazonal própria.
+
+Essa é a opção preferencial porque respeita as diferenças de dificuldade e evita comparar diretamente mapas distintos.
+
+Não crie uma classificação global que misture mapas de dificuldades incompatíveis sem uma fórmula de ponderação devidamente justificada.
+
+A pontuação deve ser calculada uma única vez por resultado elegível.
+
+Não permita duplicação de pontos.
+
+## 11.4. Recompensas de temporada
+
+Ao término dos 28 dias, distribua recompensas especiais.
+
+As recompensas podem incluir:
+
+- Grandes quantidades de fragmentos.
+- Títulos exclusivos.
+- Molduras especiais.
+- Cosméticos.
+- Banners.
+- Emblemas.
+- Distintivos de temporada.
+- Registros históricos de conquistas.
+
+Os itens mais raros devem representar conquistas competitivas.
+
+Não conceda atributos de combate.
+
+Não venda recompensas competitivas na loja.
+
+O sistema de temporadas deve funcionar como uma fonte de prestígio.
+
+## 11.5. Histórico de temporadas
+
+O jogador deve poder consultar:
+
+- Temporadas anteriores.
+- Melhor posição.
+- Pontuação.
+- Mapas em que competiu.
+- Recompensas recebidas.
+- Distintivos conquistados.
+
+Preserve os resultados.
+
+Não apague a história competitiva após o encerramento.
+
+---
+
+# 12. INTEGRIDADE, BACKEND E PREVENÇÃO DE FRAUDES
+
+Esta seção é crítica.
+
+Os sistemas de economia e rankings não podem confiar cegamente nos valores enviados pelo navegador.
+
+## 12.1. Backend como autoridade
+
+O backend deve validar:
+
+- Saldo.
+- Recompensas.
+- Compras.
+- Preços.
+- Itens adquiridos.
+- Inventário.
+- Rankings.
+- Premiações.
+- Temporadas.
+- Identidade do usuário.
+
+O cliente pode solicitar operações, mas não pode escolher livremente o resultado financeiro.
+
+Não permita que o frontend envie:
+
+- Saldo final arbitrário.
+- Preço arbitrário.
+- Quantidade de fragmentos a creditar.
+- Quantidade de fragmentos a debitar.
+- ID de outro jogador para modificar sua conta.
+- Posição de ranking sem validação.
+- Recompensa de temporada arbitrária.
+
+## 12.2. Compras atômicas
+
+Uma compra deve ser uma operação consistente.
+
+Fluxo:
+
+1. Identificar o usuário autenticado.
+2. Consultar o item oficial.
+3. Consultar o preço oficial.
+4. Verificar se o item existe.
+5. Verificar se está disponível.
+6. Verificar se o jogador já possui o item.
+7. Consultar saldo real.
+8. Verificar saldo suficiente.
+9. Debitar os fragmentos.
+10. Registrar a transação.
+11. Registrar a propriedade do item.
+12. Confirmar a operação.
+
+O débito e a entrega precisam ocorrer de maneira atômica ou por um mecanismo confiável equivalente.
+
+Se a entrega falhar, não deixe o jogador perder os fragmentos sem receber o item.
+
+Se a requisição for repetida, não execute a mesma compra duas vezes.
+
+## 12.3. Idempotência
+
+Toda operação financeira deverá possuir um identificador de idempotência.
+
+Isso inclui:
+
+- Recompensas de partidas.
+- Compras.
+- Recompensas semanais.
+- Recompensas de temporada.
+- Marcos pessoais.
+
+Uma operação já concluída não pode produzir um segundo efeito financeiro.
+
+## 12.4. Proteção do banco
+
+Examine as regras de segurança atuais.
+
+Não abra permissões de escrita indiscriminadamente.
+
+Não permita que qualquer usuário escreva diretamente no próprio saldo.
+
+Não permita que qualquer usuário modifique seu inventário.
+
+Não permita que um jogador edite sua própria colocação no ranking.
+
+As permissões devem respeitar as regras existentes e o backend confiável.
+
+Não exponha credenciais privadas.
+
+Não coloque chaves administrativas no frontend.
+
+## 12.5. Resultados de partidas
+
+O ranking precisa receber resultados reais e válidos.
+
+Verifique se a arquitetura existente oferece dados confiáveis sobre:
+
+- Wave.
+- Duração.
+- Chefes.
+- Pontuação.
+- Mapa.
+- Modalidade.
+- Classe.
+- Raça.
+- Resultado final.
+
+Se a simulação ocorrer no cliente e não houver autoridade completa do servidor, implemente as validações mais seguras compatíveis com o backend disponível.
+
+Verifique limites e coerência dos valores.
+
+Não alegue proteção total contra cheats se a arquitetura não puder garanti-la.
+
+Documente limitações técnicas reais.
+
+Não reescreva a engine inteira para tentar resolver o problema.
+
+## 12.6. Contas e privacidade
+
+Não exponha:
+
+- IDs internos.
+- Tokens.
+- E-mails.
+- Informações privadas.
+- Dados de autenticação.
+
+O ranking deve utilizar informações públicas adequadas.
+
+Não permita consultar carteiras de outros usuários.
+
+Não permita consultar históricos financeiros privados de terceiros.
+
+---
+
+# 13. INTERFACE E EXPERIÊNCIA DO JOGADOR
+
+## 13.1. Integração com o menu
+
+Adicione acessos para:
+
+- Mercado.
+- Inventário.
+- Rankings.
+- Temporadas.
+- Carteira.
+
+Reaproveite a navegação existente quando possível.
+
+Não reorganize toda a interface sem necessidade.
+
+Não remova opções antigas.
+
+Não crie menus desconectados.
+
+## 13.2. Identidade visual
+
+O visual deve seguir integralmente o estilo do Magic Survival:
+
+- Dark Fantasy medieval.
+- Pixel art.
+- Tons escuros.
+- Carvão.
+- Basalto.
+- Ferro.
+- Ouro envelhecido.
+- Roxo mágico.
+- Carmesim discreto.
+- Parchment e texturas antigas.
+- Contornos marcados.
+- Sombras.
+- Tipografia adequada.
+
+Evite a aparência genérica de interfaces geradas por IA.
+
+Não utilize o padrão de loja branca de e-commerce.
+
+Não utilize cartões genéricos sem personalidade.
+
+Todos os novos elementos devem parecer parte do mesmo jogo.
+
+## 13.3. Responsividade
+
+A interface precisa funcionar:
+
+- Em desktop.
+- Em notebooks.
+- Em tablets.
+- Em celulares.
+- Em orientação retrato.
+- Em orientação paisagem.
+
+Verifique especialmente:
+
+- Loja.
+- Inventário.
+- Confirmação de compras.
+- Ranking.
+- Perfil.
+- Histórico.
+- Temporadas.
+
+Não deixe listas cortadas.
+
+Não sobreponha botões.
+
+Não esconda saldo.
+
+Não permita que menus ultrapassem os limites da tela.
+
+Preserve o funcionamento dos controles já existentes.
+
+## 13.4. Estados de carregamento e erros
+
+Todos os novos sistemas devem apresentar estados visuais adequados.
+
+Inclua:
+
+- Carregando.
+- Dados disponíveis.
+- Nenhum resultado.
+- Erro de conexão.
+- Saldo insuficiente.
+- Compra concluída.
+- Item já adquirido.
+- Ranking vazio.
+- Ranking encerrado.
+- Recompensa pendente.
+- Recompensa entregue.
+
+Não deixe a interface travada quando uma requisição falhar.
+
+Não apresente dados fictícios como se fossem dados reais.
+
+---
+
+# 14. ESTRUTURAÇÃO E DESEMPENHO
+
+Não concentre todos os sistemas em um único arquivo.
+
+Siga a arquitetura já existente.
+
+Separe responsabilidades quando necessário:
+
+- Carteira.
+- Transações.
+- Recompensas.
+- Mercado.
+- Catálogo.
+- Inventário.
+- Compras.
+- Rankings.
+- Temporadas.
+- Premiações.
+- Componentes de interface.
+
+Não crie dezenas de arquivos pequenos sem necessidade.
+
+Não crie dependências circulares.
+
+Não duplique serviços.
+
+Não mantenha dois saldos diferentes para a mesma conta.
+
+Evite consultas desnecessárias ao banco.
+
+Utilize paginação quando apropriado para históricos e rankings.
+
+Não carregue todo o histórico de todos os jogadores simultaneamente.
+
+Evite listeners duplicados.
+
+Faça limpeza adequada de assinaturas.
+
+Não crie consultas que aumentem excessivamente o custo de utilização.
+
+Verifique índices e consultas necessárias.
+
+Não introduza dependências externas sem justificativa.
+
+---
+
+# 15. MIGRAÇÃO E COMPATIBILIDADE
+
+Caso o projeto já tenha dados relacionados a fragmentos, moedas, inventários ou rankings, preserve-os.
+
+Antes de criar uma estrutura nova:
+
+1. Examine os documentos existentes.
+2. Identifique campos reutilizáveis.
+3. Verifique incompatibilidades.
+4. Planeje uma migração segura, se necessária.
+5. Preserve informações históricas.
+6. Execute testes em dados de exemplo.
+7. Verifique o retorno à estrutura original, quando aplicável.
+
+Não apague saldos existentes.
+
+Não transforme moedas de funções diferentes em fragmentos sem justificativa.
+
+Não reinicie a progressão dos jogadores.
+
+Não remova rankings existentes.
+
+Não substitua todos os perfis por novos documentos.
+
+Caso um jogador ainda não tenha carteira, crie uma carteira inicial com saldo zero de maneira segura, sem sobrescrever informações existentes.
+
+A migração deve ser compatível com jogadores antigos e novos.
+
+---
+
+# 16. TESTES OBRIGATÓRIOS
+
+Não considere a atualização concluída apenas porque o código compila.
+
+## 16.1. Testes da carteira
+
+Verifique:
+
+- Conta nova.
+- Conta existente.
+- Saldo zero.
+- Saldo positivo.
+- Recebimento.
+- Débito.
+- Histórico.
+- Logout.
+- Login.
+- Atualização da página.
+- Troca de dispositivo.
+
+Confirme a persistência.
+
+## 16.2. Testes das recompensas
+
+Verifique:
+
+- Partida curta.
+- Partida longa.
+- Mapa inicial.
+- Mapa avançado.
+- Inimigos comuns.
+- Elites.
+- Chefes.
+- Eventos.
+- Ondas avançadas.
+- Desconexão.
+- Encerramento.
+- Requisição duplicada.
+
+Confirme que cada partida válida é contabilizada uma única vez.
+
+## 16.3. Testes da loja
+
+Verifique:
+
+- Item disponível.
+- Item indisponível.
+- Saldo suficiente.
+- Saldo insuficiente.
+- Item já adquirido.
+- Compra válida.
+- Compra repetida.
+- Falha de comunicação.
+- Atualização da página durante a compra.
+- Duas tentativas simultâneas de compra.
+- Falha na entrega do item.
+
+Confirme que não ocorrem débitos duplicados.
+
+## 16.4. Testes do inventário
+
+Verifique:
+
+- Entrega do item.
+- Persistência.
+- Equipamento.
+- Remoção.
+- Compatibilidade.
+- Logout.
+- Login.
+- Troca de dispositivo.
+
+## 16.5. Testes dos rankings
+
+Verifique:
+
+- Vários jogadores.
+- Várias partidas.
+- Mesmo jogador com resultados diferentes.
+- Resultados empatados.
+- Mapas diferentes.
+- Modalidades diferentes.
+- Semanas diferentes.
+- Resultados históricos.
+- Resultados inválidos.
+- Resultados duplicados.
+
+Confirme que o melhor resultado histórico não é substituído por um resultado inferior.
+
+## 16.6. Testes das recompensas competitivas
+
+Simule:
+
+- Top 1.
+- Top 2.
+- Top 3.
+- Top 5.
+- Top 10.
+- Jogador fora do Top 10.
+- Participante sem pontuação mínima.
+- Jogador em vários mapas.
+- Recompensa já entregue.
+- Falha durante a distribuição.
+
+Confirme que cada recompensa é entregue uma única vez.
+
+## 16.7. Testes das temporadas
+
+Verifique:
+
+- Início.
+- Semana 1.
+- Encerramento semanal.
+- Semana 2.
+- Semana 3.
+- Semana 4.
+- Encerramento da temporada.
+- Cálculo de pontos.
+- Distribuição de recompensas.
+- Histórico.
+- Transição entre temporadas.
+
+Não altere datas reais do sistema para testar em produção.
+
+Use testes controlados, relógios simulados ou ambiente de desenvolvimento.
+
+## 16.8. Testes de segurança
+
+Tente simular:
+
+- Cliente enviando saldo falso.
+- Cliente enviando preço falso.
+- Cliente enviando quantidade arbitrária.
+- Cliente tentando comprar sem saldo.
+- Cliente tentando comprar item inexistente.
+- Cliente tentando comprar item repetido.
+- Cliente tentando alterar saldo de terceiros.
+- Cliente tentando alterar posição no ranking.
+- Cliente tentando reivindicar uma recompensa duas vezes.
+- Cliente tentando repetir uma partida antiga.
+
+As operações devem ser recusadas quando não forem válidas.
+
+## 16.9. Testes de regressão
+
+Verifique se continuam funcionando:
+
+- Login.
+- Cadastro.
+- Logout.
+- Perfil.
+- Classes.
+- Raças.
+- Desbloqueios.
+- Inventário preexistente, se houver.
+- Black Market.
+- Mapas.
+- Partidas.
+- Chefes.
+- Relíquias.
+- Fusões.
+- Conquistas.
+- Ranking antigo.
+- Salvamento.
+- Configurações.
+- Expedições.
+- Masmorras.
+
+Não considere um sistema funcional apenas porque a interface abre.
+
+---
+
+# 17. ORDEM DE IMPLEMENTAÇÃO
+
+Implemente os sistemas em etapas.
+
+A ordem é obrigatória, salvo dependência arquitetural comprovada.
+
+## FASE 1 — Auditoria e preparação
+
+- Examinar projeto.
+- Identificar sistemas atuais.
+- Identificar estruturas de dados.
+- Verificar autenticação.
+- Verificar backend.
+- Planejar alterações.
+- Executar testes iniciais.
+
+Não modificar sistemas antes dessa etapa.
+
+## FASE 2 — Economia de fragmentos
+
+- Criar ou estender a carteira.
+- Integrar fragmentos de partidas.
+- Criar histórico.
+- Implementar validação.
+- Implementar idempotência.
+- Implementar depósito permanente.
+- Testar persistência.
+
+Não começar a loja antes de validar a carteira.
+
+## FASE 3 — Recompensas dos mapas
+
+- Auditar a dificuldade dos mapas.
+- Medir ganhos.
+- Definir multiplicadores.
+- Implementar fórmula central.
+- Integrar recompensas de inimigos.
+- Integrar recompensas de chefes.
+- Integrar eventos.
+- Testar a economia.
+
+## FASE 4 — Mercado oficial
+
+- Criar catálogo.
+- Definir categorias.
+- Definir preços.
+- Integrar interface.
+- Implementar compras.
+- Implementar confirmação.
+- Implementar prevenção de compras duplicadas.
+- Validar backend.
+
+## FASE 5 — Inventário
+
+- Criar persistência.
+- Registrar itens.
+- Integrar cosméticos.
+- Integrar skins.
+- Implementar equipamento.
+- Testar compatibilidade.
+
+## FASE 6 — Rankings por mapa
+
+- Criar classificações.
+- Separar mapas.
+- Separar modalidades incompatíveis.
+- Implementar ranking semanal.
+- Implementar histórico.
+- Implementar critérios de classificação.
+- Integrar interface.
+- Testar ordenação.
+
+## FASE 7 — Recompensas semanais
+
+- Criar faixas.
+- Implementar critérios mínimos.
+- Definir recompensas.
+- Implementar distribuição.
+- Criar histórico.
+- Testar idempotência.
+
+## FASE 8 — Marcos pessoais
+
+- Criar objetivos.
+- Integrar progressão.
+- Implementar recompensas.
+- Bloquear resgates repetidos.
+- Testar.
+
+## FASE 9 — Temporadas
+
+- Criar calendário.
+- Criar temporadas.
+- Calcular pontuação.
+- Implementar encerramento.
+- Distribuir recompensas.
+- Criar histórico.
+- Testar transições.
+
+## FASE 10 — Integração final
+
+- Verificar toda a navegação.
+- Verificar responsividade.
+- Verificar desempenho.
+- Executar testes de regressão.
+- Revisar regras de segurança.
+- Revisar dados.
+- Corrigir erros.
+
+Não avance acumulando problemas conhecidos.
+
+---
+
+# 18. CRITÉRIOS OBJETIVOS DE ACEITAÇÃO
+
+A atualização somente será considerada concluída se os seguintes requisitos forem atendidos.
+
+## Economia
+
+- [ ] Fragmentos elegíveis de partidas são contabilizados.
+- [ ] A carteira é permanente.
+- [ ] A carteira está vinculada à conta autenticada.
+- [ ] O saldo é validado pelo backend.
+- [ ] Existe histórico de transações.
+- [ ] Recompensas não podem ser duplicadas.
+- [ ] Os sistemas de fragmentos internos à partida continuam funcionando.
+
+## Recompensas
+
+- [ ] Os mapas concedem recompensas proporcionais à dificuldade.
+- [ ] O cálculo é centralizado.
+- [ ] Não há multiplicadores duplicados.
+- [ ] Inimigos, elites, chefes e eventos são tratados corretamente.
+- [ ] A economia foi calibrada com dados ou simulações.
+
+## Mercado
+
+- [ ] O Modelo A foi implementado.
+- [ ] O catálogo é oficial.
+- [ ] Os preços são definidos pelo jogo.
+- [ ] Os itens são comprados com fragmentos.
+- [ ] Não existe comércio entre jogadores.
+- [ ] Não existe transferência de recursos.
+- [ ] Não existem compras com dinheiro real.
+- [ ] A loja não oferece vantagens de combate.
+- [ ] O Black Market antigo permanece funcional.
+- [ ] Compras são validadas pelo backend.
+- [ ] Compras não são duplicadas.
+
+## Inventário
+
+- [ ] Itens comprados são permanentes.
+- [ ] A propriedade é vinculada à conta.
+- [ ] É possível consultar itens.
+- [ ] É possível equipar cosméticos compatíveis.
+- [ ] A propriedade persiste após logout.
+- [ ] O inventário não depende apenas do armazenamento local.
+
+## Rankings
+
+- [ ] Cada mapa possui ranking próprio.
+- [ ] Modalidades incompatíveis não são misturadas.
+- [ ] Existe classificação semanal.
+- [ ] Existe classificação histórica.
+- [ ] Critérios de desempate são determinísticos.
+- [ ] Os resultados são validados.
+- [ ] Resultados antigos são preservados.
+- [ ] Velocidade 2x/3x não gera pontuação artificial.
+
+## Recompensas competitivas
+
+- [ ] Existe premiação de Top 1.
+- [ ] Existe premiação de Top 2 e 3.
+- [ ] Existe premiação de Top 4 e 5.
+- [ ] Existe premiação de Top 6 a 10.
+- [ ] Existe requisito mínimo de elegibilidade.
+- [ ] As recompensas variam conforme o mapa.
+- [ ] A distribuição ocorre apenas uma vez.
+- [ ] Existem marcos pessoais para outros jogadores.
+
+## Temporadas
+
+- [ ] Temporadas possuem 28 dias.
+- [ ] O calendário é controlado pelo backend.
+- [ ] Existe pontuação sazonal.
+- [ ] Existe premiação de encerramento.
+- [ ] Os registros são históricos.
+- [ ] As transições são executadas corretamente.
+
+## Integridade
+
+- [ ] Não é possível alterar saldo pelo frontend.
+- [ ] Não é possível definir preços pelo frontend.
+- [ ] Não é possível duplicar recompensas.
+- [ ] Não é possível comprar sem saldo.
+- [ ] Não é possível alterar contas de terceiros.
+- [ ] O banco mantém as permissões adequadas.
+- [ ] Não existem dados antigos perdidos.
+- [ ] Os sistemas anteriores continuam funcionando.
+
+---
+
+# 19. RELATÓRIO FINAL OBRIGATÓRIO
+
+Ao concluir, apresente um relatório detalhado.
+
+## A. Auditoria inicial
+
+Informe:
+
+- Arquitetura encontrada.
+- Sistema atual de fragmentos.
+- Sistema de autenticação.
+- Backend.
+- Banco de dados.
+- Ranking existente.
+- Problemas identificados.
+- Sistemas preservados.
+
+## B. Economia
+
+Informe:
+
+- Estrutura da carteira.
+- Como os fragmentos são obtidos.
+- Como são contabilizados.
+- Fórmula de recompensa.
+- Multiplicadores dos mapas.
+- Ganho médio estimado por perfil.
+- Histórico de transações.
+
+## C. Mercado
+
+Informe:
+
+- Categorias.
+- Itens efetivamente implementados.
+- Preços.
+- Rotação.
+- Regras de compra.
+- Validação no backend.
+- Integração com o inventário.
+
+## D. Inventário
+
+Informe:
+
+- Estrutura.
+- Persistência.
+- Cosméticos integrados.
+- Compatibilidade.
+- Arquivos modificados.
+
+## E. Rankings
+
+Informe:
+
+- Rankings criados.
+- Critérios de classificação.
+- Desempates.
+- Diferenças entre semanal e histórico.
+- Regras de elegibilidade.
+
+## F. Recompensas
+
+Apresente uma tabela com as premiações reais de cada mapa.
+
+Informe:
+
+- Top 1.
+- Top 2–3.
+- Top 4–5.
+- Top 6–10.
+- Marcos pessoais.
+- Recompensas de temporada.
+
+## G. Temporadas
+
+Informe:
+
+- Duração.
+- Calendário.
+- Pontuação.
+- Encerramento.
+- Recompensas.
+- Histórico.
+
+## H. Segurança
+
+Informe:
+
+- Validações de backend.
+- Regras de acesso.
+- Proteção contra duplicação.
+- Integridade das compras.
+- Proteção da carteira.
+- Limitações de segurança encontradas.
+
+## I. Arquivos
+
+Liste:
+
+- Arquivos criados.
+- Arquivos modificados.
+- Arquivos removidos, caso realmente necessário.
+- Justificativa de cada modificação.
+
+## J. Testes
+
+Apresente o resultado de:
+
+- Build.
+- Lint.
+- Testes automatizados.
+- Testes de integração.
+- Testes financeiros.
+- Testes de compras.
+- Testes de ranking.
+- Testes de temporadas.
+- Testes de regressão.
+
+Utilize:
+
+- APROVADO.
+- FALHOU.
+- NÃO EXECUTADO.
+- NÃO APLICÁVEL.
+
+Não declare sucesso em testes que não foram executados.
+
+## K. Pendências
+
+Informe tudo que ainda estiver incompleto.
+
+Não esconda falhas.
+
+---
+
+# 20. INSTRUÇÃO FINAL DE EXECUÇÃO
+
+Leia integralmente esta especificação.
+
+O trabalho não consiste em criar apenas uma interface de mercado ou uma tabela de ranking.
+
+O objetivo é entregar um ecossistema econômico e competitivo realmente funcional, conectado à conta do jogador e à estrutura existente do Magic Survival: Abyss of Magics.
+
+Execute a auditoria primeiro.
+
+Depois, implemente as fases na ordem definida.
+
+Não tente resolver todos os sistemas em uma alteração gigantesca.
+
+Preserve cada funcionalidade existente.
+
+Não invente dados, não simule operações financeiras e não declare sucesso antes de validar o backend.
+
+Não peça ao usuário informações que possam ser descobertas pela inspeção dos arquivos existentes.
+
+Escolha sempre a solução que preserve mais código funcional e exija o menor risco de regressão.
+
+Se um sistema não puder ser implementado com segurança, preserve os dados e informe exatamente a limitação.
+
+**PRIORIDADE MÁXIMA: INTEGRIDADE DOS DADOS, SEGURANÇA DA ECONOMIA E PRESERVAÇÃO DO PROJETO.**
+
+O resultado final deverá oferecer aos jogadores motivos reais para continuar jogando:
+
+- Ganhar fragmentos.
+- Evoluir sua carteira.
+- Comprar cosméticos.
+- Construir coleções.
+- Melhorar seus recordes.
+- Competir nos mapas.
+- Conquistar posições no Top 10.
+- Disputar o Top 5.
+- Conquistar o primeiro lugar.
+- Receber recompensas semanais.
+- Construir um histórico competitivo.
+- Participar de temporadas.
+- Conquistar itens raros e títulos de prestígio.
+
+A economia deve recompensar a dedicação sem transformar o jogo em Pay-to-Win.
+
+Os rankings devem premiar desempenho real.
+
+A loja deve valorizar conquistas e personalização.
+
+E os sistemas devem trabalhar em conjunto para aumentar a longevidade do jogo, sem comprometer a experiência original.

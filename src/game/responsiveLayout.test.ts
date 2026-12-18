@@ -11,7 +11,13 @@ import {
   shouldShowVirtualTouchControls,
 } from './responsiveLayout';
 import {
+  CAMERA_ZOOM_DEFAULT,
+  CAMERA_ZOOM_MAX,
+  CAMERA_ZOOM_MIN,
+  CAMERA_ZOOM_PRESETS,
   DEFAULT_UX_SETTINGS,
+  computeEffectiveBossPulseZoom,
+  sanitizeCameraZoom,
   sanitizeUxSettings,
 } from './uxSettings';
 
@@ -160,4 +166,34 @@ test('Touch overlay visibility and visibilitychange auto-pause respect state and
   const highBudget = getParticleQualityBudget('high');
   assert.ok(lowBudget.maxImpactBurstsPerFrame < highBudget.maxImpactBurstsPerFrame);
   assert.ok(lowBudget.trailEmitProbability < highBudget.trailEmitProbability);
+});
+
+test('Camera zoom range covers 25% to 148%, preserves defaults, and scales boss pulses proportionally', () => {
+  assert.equal(CAMERA_ZOOM_MIN, 0.25);
+  assert.equal(CAMERA_ZOOM_MAX, 1.48);
+  assert.equal(CAMERA_ZOOM_DEFAULT, 1.3);
+  assert.equal(DEFAULT_UX_SETTINGS.cameraZoom, 1.3);
+  assert.deepEqual([...CAMERA_ZOOM_PRESETS], [0.25, 0.5, 0.75, 1.0, 1.3, 1.48]);
+
+  assert.equal(sanitizeCameraZoom(0.05), 0.25);
+  assert.equal(sanitizeCameraZoom(0.25), 0.25);
+  assert.equal(sanitizeCameraZoom(0.5), 0.5);
+  assert.equal(sanitizeCameraZoom(3.0), 1.48);
+  assert.equal(sanitizeCameraZoom(Number.NaN), 1.3);
+
+  const clean = sanitizeUxSettings({ cameraZoom: 0.25 });
+  assert.equal(clean.cameraZoom, 0.25);
+  const clampedLow = sanitizeUxSettings({ cameraZoom: 0.01 });
+  assert.equal(clampedLow.cameraZoom, 0.25);
+  const clampedHigh = sanitizeUxSettings({ cameraZoom: 5.0 });
+  assert.equal(clampedHigh.cameraZoom, 1.48);
+
+  const pulseAtDefault = computeEffectiveBossPulseZoom(1.3, 1.48);
+  assert.equal(pulseAtDefault, 1.48);
+
+  const pulseAtHalf = computeEffectiveBossPulseZoom(0.5, 1.48);
+  assert.ok(pulseAtHalf > 0.5 && pulseAtHalf < 0.65);
+
+  const pulseAtQuarter = computeEffectiveBossPulseZoom(0.25, 1.48);
+  assert.ok(pulseAtQuarter >= 0.25 && pulseAtQuarter < 0.35);
 });

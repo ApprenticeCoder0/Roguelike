@@ -4,7 +4,11 @@ import { DUNGEON_ARCHETYPES } from './archetypes';
 import { sound } from '../audio';
 import { GamepadManager, type GamepadSnapshot } from '../gamepad';
 import { computeResponsiveCanvasMetrics } from '../responsiveLayout';
-import type { GraphicsQuality } from '../uxSettings';
+import {
+  CAMERA_ZOOM_DEFAULT,
+  sanitizeCameraZoom,
+  type GraphicsQuality,
+} from '../uxSettings';
 import type {
   ClassEvolutionId,
   CoopLobbyRoomState,
@@ -167,6 +171,7 @@ export class DungeonCanvasController {
   private viewH = 720;
   private canvasDpr = 1;
   private graphicsQuality: GraphicsQuality = 'high';
+  private cameraZoom: number = CAMERA_ZOOM_DEFAULT;
   private resizeObserver: ResizeObserver | null = null;
   private touchMove = { active: false, vx: 0, vy: 0 };
   public onTogglePause?: () => void;
@@ -296,6 +301,10 @@ export class DungeonCanvasController {
     if (this.graphicsQuality === quality) return;
     this.graphicsQuality = quality;
     this.boundResize();
+  }
+
+  public setCameraZoom(zoom: number): void {
+    this.cameraZoom = sanitizeCameraZoom(zoom, CAMERA_ZOOM_DEFAULT);
   }
 
   public setGamepadTuning(deadzone: number, stickSensitivity: number): void {
@@ -527,7 +536,8 @@ export class DungeonCanvasController {
         this.viewW,
         this.viewH,
         activeSnap,
-        this.localPlayerId
+        this.localPlayerId,
+        this.cameraZoom
       );
     }
   }

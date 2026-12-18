@@ -365,7 +365,7 @@ export async function checkServerAdminStatus(
   user: User | null,
   forceRefreshToken: boolean = false
 ): Promise<AdminAuthorizationStatus> {
-  if (!user) {
+  if (!user || user.isAnonymous) {
     return {
       authorized: false,
       canEvolveGodOfGuardians: false,
