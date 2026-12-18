@@ -1505,6 +1505,18 @@ export async function submitRankingRun(
   });
 }
 
+function parseSafeFirestoreNumber(raw: unknown, fallback = 0): number {
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  if (typeof raw === 'string') {
+    const cleaned = raw.trim().replace(/\s+/g, '');
+    if (cleaned.length > 0 && /^-?\d+(?:\.\d+)?$/.test(cleaned)) {
+      const n = Number(cleaned);
+      if (Number.isFinite(n)) return n;
+    }
+  }
+  return fallback;
+}
+
 function docToRankingEntry(
   docId: string,
   data: Record<string, unknown>,
@@ -1515,10 +1527,10 @@ function docToRankingEntry(
     rank,
     tag: typeof data.tag === 'string' ? data.tag : '#0000',
     displayName: sanitizeDisplayNameClient(data.displayName),
-    monstersSlain: Math.max(0, Math.floor(Number(data.monstersSlain) || 0)),
-    totalDamageDealt: Math.max(0, Math.floor(Number(data.totalDamageDealt) || 0)),
-    bestWave: Math.max(1, Math.floor(Number(data.bestWave) || 1)),
-    matchesCount: Math.max(1, Math.floor(Number(data.matchesCount) || 1)),
+    monstersSlain: Math.max(0, Math.floor(parseSafeFirestoreNumber(data.monstersSlain, 0))),
+    totalDamageDealt: Math.max(0, Math.floor(parseSafeFirestoreNumber(data.totalDamageDealt, 0))),
+    bestWave: Math.max(1, Math.floor(parseSafeFirestoreNumber(data.bestWave, 1))),
+    matchesCount: Math.max(1, Math.floor(parseSafeFirestoreNumber(data.matchesCount, 1))),
     updatedAt: formatFirestoreDateIso(data.updatedAt),
     hasMatchDetails: Boolean(data.hasMatchDetails),
     isSelf: Boolean(callerUid && docId === callerUid),
@@ -1537,6 +1549,8 @@ export async function fetchGlobalLeaderboard(
     rank: number | null;
     entry: RankingEntryDto | null;
   } | null;
+  fromCache?: boolean;
+  error?: string;
 }> {
   const callerUid = user?.uid;
   try {
@@ -1553,6 +1567,7 @@ export async function fetchGlobalLeaderboard(
       getCountFromServer(boardCol).catch(() => null),
     ]);
 
+    const fromCache = Boolean(snap.metadata?.fromCache);
     const entries: RankingEntryDto[] = snap.docs.map((docSnap, idx) =>
       docToRankingEntry(docSnap.id, docSnap.data(), idx + 1, callerUid)
     );
@@ -1608,12 +1623,19 @@ export async function fetchGlobalLeaderboard(
       }
     }
 
-    return { entries, totalPlayers, me };
+    return { entries, totalPlayers, me, fromCache };
   } catch (error) {
+    const code = (error as { code?: string })?.code;
+    const rawMsg = error instanceof Error ? error.message : String(error);
+    const shortMsg =
+      rawMsg.length > 140 ? `${rawMsg.slice(0, 140)}…` : rawMsg;
+    const readableError = code
+      ? `Erro ao consultar o Firestore (${code}): ${shortMsg}`
+      : `Erro ao consultar o Firestore: ${shortMsg}`;
     try {
       handleFirestoreError(error, OperationType.LIST, 'leaderboard');
     } catch {
-      return { entries: [], totalPlayers: 0, me: null };
+      return { entries: [], totalPlayers: 0, me: null, error: readableError };
     }
   }
 }
@@ -1623,21 +1645,32 @@ function docToFeaturedMatchSnapshot(data: Record<string, unknown>): FeaturedMatc
     mode: data.mode === 'dungeon' ? 'dungeon' : 'infinite',
     characterClass: typeof data.characterClass === 'string' ? data.characterClass : 'wizard',
     subject: typeof data.subject === 'string' ? data.subject : 'human',
-    waveReached: Math.max(1, Number(data.waveReached) || 1),
-    durationSeconds: Math.max(1, Number(data.durationSeconds) || 1),
-    monstersSlain: Math.max(0, Number(data.monstersSlain) || 0),
-    totalDamageDealt: Math.max(0, Number(data.totalDamageDealt) || 0),
-    avgDps: Math.max(0, Number(data.avgDps) || 0),
-    bossesSlain: Math.max(0, Number(data.bossesSlain) || 0),
-    highestHit: Math.max(0, Number(data.highestHit) || 0),
-    levelReached: Math.max(1, Number(data.levelReached) || 1),
-    chestsOpened: Math.max(0, Number(data.chestsOpened) || 0),
-    deathWavesSurvived: Math.max(0, Number(data.deathWavesSurvived) || 0),
+    waveReached: Math.max(1, parseSafeFirestoreNumber(data.waveReached, 1)),
+    durationSeconds: Math.max(1, parseSafeFirestoreNumber(data.durationSeconds, 1)),
+    monstersSlain: Math.max(0, parseSafeFirestoreNumber(data.monstersSlain, 0)),
+    totalDamageDealt: Math.max(0, parseSafeFirestoreNumber(data.totalDamageDealt, 0)),
+    avgDps: Math.max(0, parseSafeFirestoreNumber(data.avgDps, 0)),
+    bossesSlain: Math.max(0, parseSafeFirestoreNumber(data.bossesSlain, 0)),
+    highestHit: Math.max(0, parseSafeFirestoreNumber(data.highestHit, 0)),
+    levelReached: Math.max(1, parseSafeFirestoreNumber(data.levelReached, 1)),
+    chestsOpened: Math.max(0, parseSafeFirestoreNumber(data.chestsOpened, 0)),
+    deathWavesSurvived: Math.max(0, parseSafeFirestoreNumber(data.deathWavesSurvived, 0)),
     ...(data.gameSpeed === 1 || data.gameSpeed === 2 || data.gameSpeed === 3
       ? { gameSpeed: data.gameSpeed }
       : {}),
     activeSpells: Array.isArray(data.activeSpells)
-      ? (data.activeSpells as FeaturedMatchSpellDto[])
+      ? data.activeSpells
+          .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object'))
+          .map((s) => ({
+            id: typeof s.id === 'string' ? s.id : 'energy_bolt',
+            level: Math.max(1, Math.floor(parseSafeFirestoreNumber(s.level, 1))),
+            ...(Array.isArray(s.infusions)
+              ? { infusions: s.infusions.filter((inf): inf is string => typeof inf === 'string') }
+              : {}),
+            ...(s.totalDamageDealt !== undefined
+              ? { totalDamageDealt: Math.max(0, Math.floor(parseSafeFirestoreNumber(s.totalDamageDealt, 0))) }
+              : {}),
+          }))
       : [],
     fusedSpells: Array.isArray(data.fusedSpells) ? (data.fusedSpells as string[]) : [],
     items: Array.isArray(data.items) ? (data.items as FeaturedMatchItemDto[]) : [],
@@ -1655,25 +1688,36 @@ function docToFeaturedMatchSnapshot(data: Record<string, unknown>): FeaturedMatc
 export async function fetchPlayerMatchDetails(
   tag: string,
   sortBy: RankingSortField,
-  user: User | null
+  user: User | null,
+  directUid?: string
 ): Promise<PublicPlayerMatchProfileDto | null> {
   const rawClean = tag.replace(/^#/, '').trim().toUpperCase();
-  if (!rawClean) return null;
-  const formattedTag = `#${rawClean}`;
+  const formattedTag = rawClean ? `#${rawClean}` : '';
+  if (!formattedTag && !directUid) return null;
 
   try {
     const boardCol = collection(db, 'leaderboard');
     const [playerSnap, countSnap] = await Promise.all([
-      getDocsServerFirst(query(boardCol, where('tag', '==', formattedTag), limit(1))),
+      formattedTag
+        ? getDocsServerFirst(query(boardCol, where('tag', '==', formattedTag), limit(1)))
+        : Promise.resolve(null),
       getCountFromServer(boardCol).catch(() => null),
     ]);
 
-    if (playerSnap.empty) return null;
-    const playerDoc = playerSnap.docs[0];
+    let playerDoc: { id: string; data: () => Record<string, unknown> } | null =
+      playerSnap && !playerSnap.empty ? playerSnap.docs[0] : null;
+    if (!playerDoc && directUid) {
+      const directSnap = await getDocServerFirst(doc(db, 'leaderboard', directUid));
+      if (directSnap && directSnap.exists()) {
+        playerDoc = { id: directSnap.id, data: () => directSnap.data() };
+      }
+    }
+
+    if (!playerDoc) return null;
     const playerData = playerDoc.data();
     const totalPlayers = Math.max(1, countSnap ? Number(countSnap.data().count || 1) : 1);
 
-    const sortVal = Number(playerData[sortBy] || 0);
+    const sortVal = parseSafeFirestoreNumber(playerData[sortBy], 0);
     const aheadSnap = await getCountFromServer(
       query(boardCol, where(sortBy, '>', sortVal))
     ).catch(() => null);

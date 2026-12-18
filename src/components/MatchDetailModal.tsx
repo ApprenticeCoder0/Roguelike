@@ -46,11 +46,12 @@ function formatDuration(seconds: number): string {
 }
 
 function formatCompact(value: number): string {
-  if (!Number.isFinite(value)) return '0';
-  if (value >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(2)}B`;
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(2)}M`;
-  if (value >= 10_000) return `${(value / 1_000).toFixed(1)}K`;
-  return Math.round(value).toLocaleString('pt-BR');
+  const n = Number(value);
+  if (!Number.isFinite(n)) return '0';
+  if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(2)}B`;
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
+  if (n >= 10_000) return `${(n / 1_000).toFixed(1)}K`;
+  return Math.round(n).toLocaleString('pt-BR');
 }
 
 export const MatchDetailModal: React.FC<MatchDetailModalProps> = ({ profile, onClose }) => {
@@ -245,10 +246,15 @@ export const MatchDetailModal: React.FC<MatchDetailModalProps> = ({ profile, onC
               </h3>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <div className="instrument-bar p-2.5">
-                  <div className="font-pixel-ui text-[9px] text-[#9e8f7a]">Dano Total</div>
+                  <div className="font-pixel-ui text-[9px] text-[#9e8f7a]">Dano da Partida</div>
                   <div className="font-pixel-ui text-sm font-bold text-[#f3d078] tabular-nums mt-0.5">
                     {formatCompact(activeMatch.totalDamageDealt)}
                   </div>
+                  {Math.round(profile.entry.totalDamageDealt) !== Math.round(activeMatch.totalDamageDealt) && (
+                    <div className="font-pixel text-xs text-[#9e8f7a] tabular-nums mt-0.5">
+                      Acumulado: {formatCompact(profile.entry.totalDamageDealt)}
+                    </div>
+                  )}
                 </div>
                 <div className="instrument-bar p-2.5">
                   <div className="font-pixel-ui text-[9px] text-[#9e8f7a]">DPS Médio</div>

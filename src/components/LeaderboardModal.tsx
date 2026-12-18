@@ -68,6 +68,8 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
     entry: RankingEntryDto | null;
   } | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const [legacyError, setLegacyError] = useState<string | null>(null);
+  const [legacyFromCache, setLegacyFromCache] = useState<boolean>(false);
   const [selectedProfile, setSelectedProfile] = useState<PublicPlayerMatchProfileDto | null>(null);
   const [loadingTag, setLoadingTag] = useState<string | null>(null);
   const [detailNotice, setDetailNotice] = useState<string | null>(null);
@@ -84,6 +86,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
 
   const loadBoard = useCallback(async () => {
     setLoading(true);
+    setLegacyError(null);
     if (authUser && !authUser.isAnonymous && authUser.emailVerified) {
       await flushPendingRankingRuns(authUser).catch(() => undefined);
     }
@@ -96,6 +99,8 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
     setEntries(data.entries);
     setTotalPlayers(data.totalPlayers);
     setMe(data.me);
+    setLegacyError(data.error || null);
+    setLegacyFromCache(Boolean(data.fromCache));
     if (fetchedName) {
       setPlayerNameProfile(fetchedName);
       onPlayerNameUpdated?.(fetchedName);
@@ -152,7 +157,12 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
       triggerUiTick('select');
       setDetailNotice(null);
       setLoadingTag(row.tag);
-      const profile = await fetchPlayerMatchDetails(row.tag, sortBy, authUser);
+      const profile = await fetchPlayerMatchDetails(
+        row.tag,
+        sortBy,
+        authUser,
+        row.isSelf ? authUser?.uid : undefined
+      );
       setLoadingTag(null);
       if (profile) {
         setSelectedProfile(profile);
@@ -162,10 +172,6 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
     },
     [authUser, sortBy]
   );
-
-  useEffect(() => {
-    void loadBoard();
-  }, [loadBoard]);
 
   const loadNeonBoard = useCallback(async () => {
     setNeonLoading(true);
@@ -196,6 +202,10 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
       void loadNeonBoard();
     }
   }, [boardSource, loadNeonBoard]);
+
+  useEffect(() => {
+    void loadBoard();
+  }, [boardSource, loadBoard]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -575,7 +585,21 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
 
         {/* Leaderboard Table */}
         <div className="flex-1 min-h-0 overflow-y-auto touch-scroll-y pr-1">
-          {loading && entries.length === 0 ? (
+          {legacyFromCache && !legacyError && entries.length > 0 && (
+            <div className="instrument-bar p-2 mb-2 border-l-4 border-l-[#f59e0b] font-pixel text-sm text-[#fde68a]">
+              Exibindo dados em cache local (sem resposta recente do servidor Firestore). Clique em Atualizar para tentar sincronizar.
+            </div>
+          )}
+          {legacyError ? (
+            <div className="instrument-bar p-6 text-center space-y-2 border-l-4 border-l-[#ef4444]">
+              <div className="font-pixel-ui text-xs font-bold text-[#fca5a5]">
+                Não foi possível carregar o Ranking Histórico do Firestore
+              </div>
+              <div className="font-pixel text-base text-[#e8dcc8] break-words">
+                {legacyError}
+              </div>
+            </div>
+          ) : loading && entries.length === 0 ? (
             <div className="instrument-bar p-8 text-center font-pixel text-xl text-[#9e8f7a]">
               Consultando registros do Abismo...
             </div>
