@@ -4,6 +4,10 @@ export type CosmeticCategory =
   | 'spell_theme'
   | 'fusion_theme'
   | 'trail'
+  | 'spawn_fx'
+  | 'death_fx'
+  | 'levelup_fx'
+  | 'crit_fx'
   | 'frame'
   | 'title'
   | 'portal'
@@ -23,6 +27,10 @@ export interface ActiveCosmeticLoadout {
   spellTheme?: CosmeticVisualPalette | null;
   fusionTheme?: CosmeticVisualPalette | null;
   trail?: CosmeticVisualPalette | null;
+  spawnFx?: CosmeticVisualPalette | null;
+  deathFx?: CosmeticVisualPalette | null;
+  levelupFx?: CosmeticVisualPalette | null;
+  critFx?: CosmeticVisualPalette | null;
   frame?: CosmeticVisualPalette | null;
   title?: { itemId: string; namePt: string; accentColor: string } | null;
   portal?: CosmeticVisualPalette | null;
@@ -56,6 +64,29 @@ export const COSMETIC_PALETTES: Record<string, CosmeticVisualPalette> = {
   trail_ash: { visualKey: 'trail_ash', category: 'trail', primary: '#fb923c', secondary: '#fed7aa', glow: '#9a3412' },
   trail_void: { visualKey: 'trail_void', category: 'trail', primary: '#a855f7', secondary: '#f3e8ff', glow: '#581c87' },
   trail_starlight: { visualKey: 'trail_starlight', category: 'trail', primary: '#fde047', secondary: '#ffffff', glow: '#38bdf8' },
+
+  // Spawn FX (Surgimento na Partida)
+  spawn_ember: { visualKey: 'spawn_ember', category: 'spawn_fx', primary: '#f97316', secondary: '#fef08a', glow: '#b91c1c' },
+  spawn_storm: { visualKey: 'spawn_storm', category: 'spawn_fx', primary: '#38bdf8', secondary: '#f0f9ff', glow: '#1d4ed8' },
+  spawn_void: { visualKey: 'spawn_void', category: 'spawn_fx', primary: '#a855f7', secondary: '#f3e8ff', glow: '#581c87' },
+  spawn_solar: { visualKey: 'spawn_solar', category: 'spawn_fx', primary: '#fde047', secondary: '#ffffff', glow: '#d97706' },
+
+  // Death FX (Morte de Monstros)
+  death_ember: { visualKey: 'death_ember', category: 'death_fx', primary: '#fb923c', secondary: '#fde047', glow: '#c2410c' },
+  death_frost: { visualKey: 'death_frost', category: 'death_fx', primary: '#7dd3fc', secondary: '#f0f9ff', glow: '#0369a1' },
+  death_soul: { visualKey: 'death_soul', category: 'death_fx', primary: '#4ade80', secondary: '#dcfce7', glow: '#15803d' },
+  death_eclipse: { visualKey: 'death_eclipse', category: 'death_fx', primary: '#c084fc', secondary: '#f3d078', glow: '#6b21a8' },
+
+  // Level-up FX (Subida de Nível)
+  levelup_crimson: { visualKey: 'levelup_crimson', category: 'levelup_fx', primary: '#ef4444', secondary: '#fecaca', glow: '#991b1b' },
+  levelup_emerald: { visualKey: 'levelup_emerald', category: 'levelup_fx', primary: '#4ade80', secondary: '#dcfce7', glow: '#166534' },
+  levelup_astral: { visualKey: 'levelup_astral', category: 'levelup_fx', primary: '#38bdf8', secondary: '#c084fc', glow: '#1e3a8a' },
+  levelup_seraphic: { visualKey: 'levelup_seraphic', category: 'levelup_fx', primary: '#fef08a', secondary: '#ffffff', glow: '#d97706' },
+
+  // Crit FX (Golpes Críticos)
+  crit_crimson: { visualKey: 'crit_crimson', category: 'crit_fx', primary: '#fb7185', secondary: '#ffe4e6', glow: '#be123c' },
+  crit_cyan: { visualKey: 'crit_cyan', category: 'crit_fx', primary: '#67e8f9', secondary: '#ecfeff', glow: '#0e7490' },
+  crit_eclipse: { visualKey: 'crit_eclipse', category: 'crit_fx', primary: '#facc15', secondary: '#c084fc', glow: '#6b21a8' },
 
   // Frames & Portals
   frame_obsidian: { visualKey: 'frame_obsidian', category: 'frame', primary: '#f3d078', secondary: '#1c1917', glow: '#c89d54' },
@@ -148,6 +179,18 @@ export function buildActiveCosmeticLoadout(
       case 'trail':
         loadout.trail = palette;
         break;
+      case 'spawn_fx':
+        loadout.spawnFx = palette;
+        break;
+      case 'death_fx':
+        loadout.deathFx = palette;
+        break;
+      case 'levelup_fx':
+        loadout.levelupFx = palette;
+        break;
+      case 'crit_fx':
+        loadout.critFx = palette;
+        break;
       case 'frame':
         loadout.frame = palette;
         break;
@@ -174,6 +217,10 @@ export const CATEGORY_LABELS_PT: Record<string, string> = {
   spell_theme: 'Magias',
   fusion_theme: 'Fusões',
   trail: 'Rastro',
+  spawn_fx: 'Surgimento',
+  death_fx: 'Morte',
+  levelup_fx: 'Nível',
+  crit_fx: 'Críticos',
   frame: 'Moldura',
   title: 'Título',
   portal: 'Portal',

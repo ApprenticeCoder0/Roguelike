@@ -535,7 +535,8 @@ export class ParticleSystem {
     x: number,
     y: number,
     enemyType: string,
-    color: string
+    color: string,
+    cosmeticPalette?: { primary: string; secondary: string; glow: string } | null
   ): void {
     const isElite = enemyType === 'elite' || enemyType === 'goliath';
     const baseCount = isElite ? 22 : 10;
@@ -548,30 +549,46 @@ export class ParticleSystem {
       0,
       0,
       isElite ? 45 : 24,
-      isElite ? '#eab308' : '#71717a',
+      cosmeticPalette ? cosmeticPalette.primary : isElite ? '#eab308' : '#71717a',
       0.35,
       'shockwave_ring'
     );
 
-    // Ink splatters bursting outwards (Magic Survival signature ink drops)
+    // Burst particles (tinted by death_fx cosmetic when equipped)
     for (let i = 0; i < count; i++) {
       const angle = (i / count) * Math.PI * 2 + (Math.random() * 0.4 - 0.2);
       const speed = 40 + Math.random() * (isElite ? 120 : 70);
       const size = 3 + Math.random() * (isElite ? 5 : 3.5);
 
-      this.emit(
-        x,
-        y,
-        Math.cos(angle) * speed,
-        Math.sin(angle) * speed,
-        size,
-        Math.random() < 0.75 ? '#09090b' : color,
-        0.3 + Math.random() * 0.25,
-        'ink_splatter'
-      );
+      if (cosmeticPalette) {
+        const useSec = i % 3 === 0;
+        const isRisingSoul = cosmeticPalette.primary === '#4ade80';
+        this.emit(
+          x,
+          y,
+          Math.cos(angle) * speed * (isRisingSoul ? 0.55 : 1),
+          Math.sin(angle) * speed * (isRisingSoul ? 0.4 : 1) + (isRisingSoul ? -45 : 0),
+          size,
+          useSec ? cosmeticPalette.secondary : cosmeticPalette.primary,
+          (isRisingSoul ? 0.48 : 0.34) + Math.random() * 0.22,
+          i % 2 === 0 ? 'star_glint' : 'spark',
+          cosmeticPalette.glow
+        );
+      } else {
+        this.emit(
+          x,
+          y,
+          Math.cos(angle) * speed,
+          Math.sin(angle) * speed,
+          size,
+          Math.random() < 0.75 ? '#09090b' : color,
+          0.3 + Math.random() * 0.25,
+          'ink_splatter'
+        );
+      }
     }
 
-    // Dissolving dark smoke puffs
+    // Dissolving smoke puffs
     const smokeCount = isElite ? 6 : 3;
     for (let s = 0; s < smokeCount; s++) {
       const a = Math.random() * Math.PI * 2;
@@ -581,18 +598,68 @@ export class ParticleSystem {
         Math.cos(a) * 15,
         Math.sin(a) * 15 - 10,
         isElite ? 14 : 9,
-        'rgba(24, 24, 27, 0.7)',
+        cosmeticPalette ? cosmeticPalette.glow : 'rgba(24, 24, 27, 0.7)',
         0.4 + Math.random() * 0.2,
         'smoke'
       );
     }
   }
 
+  public emitSpawnFx(
+    x: number,
+    y: number,
+    palette: { primary: string; secondary: string; glow: string }
+  ): void {
+    this.emit(x, y, 0, 0, 96, palette.primary, 0.65, 'shockwave_ring');
+    this.emit(x, y, 0, 0, 62, palette.secondary, 0.48, 'shockwave_ring');
+    for (let i = 0; i < 28; i++) {
+      const a = (i / 28) * Math.PI * 2 + (Math.random() * 0.18 - 0.09);
+      const speed = 55 + Math.random() * 110;
+      this.emit(
+        x + Math.cos(a) * 10,
+        y + Math.sin(a) * 10,
+        Math.cos(a) * speed,
+        Math.sin(a) * speed - 32,
+        3 + Math.random() * 3.5,
+        i % 2 === 0 ? palette.primary : palette.secondary,
+        0.6 + Math.random() * 0.4,
+        i % 3 === 0 ? 'star_glint' : 'spark',
+        palette.glow
+      );
+    }
+  }
+
+  public emitCritSpark(
+    x: number,
+    y: number,
+    palette: { primary: string; secondary: string; glow: string }
+  ): void {
+    for (let i = 0; i < 5; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const speed = 45 + Math.random() * 75;
+      this.emit(
+        x,
+        y,
+        Math.cos(a) * speed,
+        Math.sin(a) * speed - 15,
+        2.5 + Math.random() * 2,
+        i % 2 === 0 ? palette.primary : palette.secondary,
+        0.25 + Math.random() * 0.15,
+        'star_glint',
+        palette.glow
+      );
+    }
+  }
+
   // --- BURST & UI EVENT EMITTERS ---
-  public emitLevelUp(x: number, y: number): void {
-    // Triple expanding golden shockwave
-    this.emit(x, y, 0, 0, 75, '#38bdf8', 0.5, 'shockwave_ring');
-    this.emit(x, y, 0, 0, 110, '#facc15', 0.65, 'shockwave_ring');
+  public emitLevelUp(
+    x: number,
+    y: number,
+    cosmeticPalette?: { primary: string; secondary: string; glow: string } | null
+  ): void {
+    // Triple expanding shockwave
+    this.emit(x, y, 0, 0, 75, cosmeticPalette ? cosmeticPalette.primary : '#38bdf8', 0.5, 'shockwave_ring');
+    this.emit(x, y, 0, 0, 110, cosmeticPalette ? cosmeticPalette.secondary : '#facc15', 0.65, 'shockwave_ring');
 
     // Rising mana motes
     for (let i = 0; i < 30; i++) {
@@ -604,10 +671,16 @@ export class ParticleSystem {
         (Math.random() - 0.5) * 30,
         -60 - Math.random() * 60,
         2.5 + Math.random() * 3,
-        Math.random() < 0.5 ? '#fde047' : '#67e8f9',
+        cosmeticPalette
+          ? i % 2 === 0
+            ? cosmeticPalette.primary
+            : cosmeticPalette.secondary
+          : Math.random() < 0.5
+          ? '#fde047'
+          : '#67e8f9',
         0.6 + Math.random() * 0.3,
         'star_glint',
-        '#facc15'
+        cosmeticPalette ? cosmeticPalette.glow : '#facc15'
       );
     }
   }

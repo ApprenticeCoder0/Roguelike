@@ -11,12 +11,18 @@ import {
 } from '../../../src/game/cosmetics.ts';
 import {
   ALLOWED_ARENA_IDS,
+  MAP_MILESTONE_DEFS,
   MAX_SHARDS_PER_RUN,
   SHARD_ELIXIR_BONUS_PCT,
   applyShardElixirBonus,
   computeMatchRewardAndValidation,
+  computeSeasonRankReward,
+  computeWeeklyRankReward,
   derivePublicTag,
+  findMapMilestoneById,
   getIsoWeekKey,
+  getPreviousIsoWeekKey,
+  getPreviousSeasonInfo,
   getSeasonInfo,
   sanitizeIdempotencyKey,
   sanitizePublicDisplayName,
@@ -272,7 +278,7 @@ test('Official cosmetics palettes, 6 consumables, loadout builder, and shard eli
 
   // Every visual palette resolves cleanly
   const paletteKeys = Object.keys(COSMETIC_PALETTES);
-  assert.equal(paletteKeys.length, 21);
+  assert.equal(paletteKeys.length, 36);
   for (const key of paletteKeys) {
     const resolved = resolveCosmeticPalette(key);
     assert.ok(resolved);
@@ -289,6 +295,10 @@ test('Official cosmetics palettes, 6 consumables, loadout builder, and shard eli
     { itemId: 'spell_azure_frost', category: 'spell_theme', equipped: true, namePt: 'Magias: Gelo Astral', accentColor: '#7dd3fc', visualKey: 'spell_frost' },
     { itemId: 'fusion_abyssal_nova', category: 'fusion_theme', equipped: true, namePt: 'Fusões: Nova do Abismo', accentColor: '#f43f5e', visualKey: 'fusion_abyssal' },
     { itemId: 'trail_starlight', category: 'trail', equipped: true, namePt: 'Rastro Poeira Estelar', accentColor: '#fde047', visualKey: 'trail_starlight' },
+    { itemId: 'spawn_solar_ascension', category: 'spawn_fx', equipped: true, namePt: 'Surgimento: Ascensão Solar', accentColor: '#fde047', visualKey: 'spawn_solar' },
+    { itemId: 'death_eclipse_nova', category: 'death_fx', equipped: true, namePt: 'Morte: Nova do Eclipse', accentColor: '#c084fc', visualKey: 'death_eclipse' },
+    { itemId: 'levelup_astral_storm', category: 'levelup_fx', equipped: true, namePt: 'Nível: Tempestade Astral', accentColor: '#38bdf8', visualKey: 'levelup_astral' },
+    { itemId: 'crit_eclipse_gold', category: 'crit_fx', equipped: true, namePt: 'Crítico: Selo do Eclipse', accentColor: '#facc15', visualKey: 'crit_eclipse' },
     { itemId: 'frame_obsidian_gold', category: 'frame', equipped: true, namePt: 'Moldura Obsidiana', accentColor: '#f3d078', visualKey: 'frame_obsidian' },
     { itemId: 'title_eclipse_hunter', category: 'title', equipped: true, namePt: 'Título: Caçador do Eclipse', accentColor: '#fde047', visualKey: 'title_hunter' },
     { itemId: 'portal_blood_moon', category: 'portal', equipped: true, namePt: 'Portal Lua de Sangue', accentColor: '#f43f5e', visualKey: 'portal_blood' },
@@ -298,8 +308,43 @@ test('Official cosmetics palettes, 6 consumables, loadout builder, and shard eli
   assert.equal(loadout.spellTheme?.visualKey, 'spell_frost');
   assert.equal(loadout.fusionTheme?.visualKey, 'fusion_abyssal');
   assert.equal(loadout.trail?.visualKey, 'trail_starlight');
+  assert.equal(loadout.spawnFx?.visualKey, 'spawn_solar');
+  assert.equal(loadout.deathFx?.visualKey, 'death_eclipse');
+  assert.equal(loadout.levelupFx?.visualKey, 'levelup_astral');
+  assert.equal(loadout.critFx?.visualKey, 'crit_eclipse');
   assert.equal(loadout.frame?.visualKey, 'frame_obsidian');
   assert.equal(loadout.title?.namePt, 'Caçador do Eclipse');
   assert.equal(loadout.portal?.visualKey, 'portal_blood');
+});
+
+test('Weekly/season ranking rewards and 21 arena-scaled map milestones compute accurately', () => {
+  assert.equal(getPreviousIsoWeekKey(new Date('2026-12-18T12:00:00Z')), '2026-W50');
+  assert.equal(getPreviousSeasonInfo(Date.UTC(2026, 11, 18, 0, 0, 0)), null);
+  const prevAfterS2 = getPreviousSeasonInfo(Date.UTC(2026, 11, 30, 0, 0, 0));
+  assert.equal(prevAfterS2?.seasonId, 'season-1');
+
+  assert.equal(computeWeeklyRankReward(null), null);
+  assert.equal(computeWeeklyRankReward(1)?.shards, 500);
+  assert.equal(computeWeeklyRankReward(2)?.shards, 350);
+  assert.equal(computeWeeklyRankReward(3)?.shards, 250);
+  assert.equal(computeWeeklyRankReward(8)?.shards, 150);
+  assert.equal(computeWeeklyRankReward(25)?.shards, 75);
+  assert.equal(computeWeeklyRankReward(120)?.shards, 30);
+
+  assert.equal(computeSeasonRankReward(null), null);
+  assert.equal(computeSeasonRankReward(1)?.shards, 1800);
+  assert.equal(computeSeasonRankReward(2)?.shards, 1250);
+  assert.equal(computeSeasonRankReward(3)?.shards, 900);
+  assert.equal(computeSeasonRankReward(7)?.shards, 550);
+  assert.equal(computeSeasonRankReward(30)?.shards, 250);
+  assert.equal(computeSeasonRankReward(80)?.shards, 100);
+
+  // 7 arenas × 3 wave tiers = 21 unique milestones, harder maps pay more
+  assert.equal(MAP_MILESTONE_DEFS.length, 21);
+  const basalt50 = findMapMilestoneById('basalt_ruins_w50');
+  const throne50 = findMapMilestoneById('abyssal_throne_w50');
+  assert.ok(basalt50 && throne50);
+  assert.ok(throne50.shards > basalt50.shards);
+  assert.equal(findMapMilestoneById('nonexistent_w10'), null);
 });
 

@@ -294,3 +294,78 @@ export function fetchNeonRankings(params: {
     entries: NeonRankingEntry[];
   }>(`/rankings?${qs.toString()}`, { method: 'GET' });
 }
+
+export interface NeonMapMilestone {
+  id: string;
+  arenaId: InfiniteArenaId;
+  arenaNamePt: string;
+  targetWave: number;
+  labelPt: string;
+  shards: number;
+  progressWave: number;
+  unlocked: boolean;
+  claimed: boolean;
+}
+
+export interface NeonRewardsResponse {
+  ok: true;
+  claimableCount: number;
+  weekly: {
+    currentWeekKey: string;
+    currentRank: number | null;
+    estimatedShards: number;
+    estimatedTierLabelPt: string | null;
+    previousWeekKey: string;
+    previousRank: number | null;
+    previousShards: number;
+    previousTierLabelPt: string | null;
+    claimed: boolean;
+    canClaim: boolean;
+  };
+  season: {
+    currentSeasonId: string;
+    currentEndsAt: string;
+    currentRank: number | null;
+    estimatedShards: number;
+    estimatedTierLabelPt: string | null;
+    previousSeasonId: string | null;
+    previousRank: number | null;
+    previousShards: number;
+    previousTierLabelPt: string | null;
+    claimed: boolean;
+    canClaim: boolean;
+  };
+  milestones: NeonMapMilestone[];
+}
+
+export async function fetchNeonRewards(user: User) {
+  const auth = await getAuthHeader(user);
+  return requestJson<NeonRewardsResponse>('/rewards', {
+    method: 'GET',
+    headers: auth,
+  });
+}
+
+export async function claimNeonReward(
+  user: User,
+  payload: { kind: 'weekly' | 'season' | 'milestone'; milestoneId?: string },
+  idempotencyKey: string = createIdempotencyKey('claim')
+) {
+  const auth = await getAuthHeader(user);
+  return requestJson<{
+    ok: true;
+    kind: string;
+    milestoneId?: string;
+    labelPt: string;
+    shardsAwarded: number;
+    balance: number;
+    idempotentReplay?: boolean;
+  }>('/rewards', {
+    method: 'POST',
+    headers: {
+      ...auth,
+      'Idempotency-Key': idempotencyKey,
+    },
+    body: JSON.stringify(payload),
+  });
+}

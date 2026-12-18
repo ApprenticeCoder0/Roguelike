@@ -1,14 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { Check, FlaskConical, RefreshCw, ShieldCheck, Sparkles, Wallet } from 'lucide-react';
+import { Check, FlaskConical, RefreshCw, ShieldCheck, Sparkles, Trophy, Wallet } from 'lucide-react';
 import {
   CATEGORY_LABELS_PT,
   buildActiveCosmeticLoadout,
+  resolveCosmeticPalette,
   type ActiveCosmeticLoadout,
 } from '../game/cosmetics';
 import {
+  claimNeonReward,
   fetchNeonCatalog,
   fetchNeonInventory,
+  fetchNeonRewards,
   fetchNeonWallet,
   purchaseNeonCosmetic,
   setNeonCosmeticEquipped,
@@ -16,6 +19,7 @@ import {
   type NeonConsumableItem,
   type NeonInventoryItem,
   type NeonLedgerEntry,
+  type NeonRewardsResponse,
   type NeonWallet,
 } from '../services/neonEconomyClient';
 import {
@@ -45,6 +49,10 @@ type CategoryFilter =
   | 'spell_theme'
   | 'fusion_theme'
   | 'trail'
+  | 'spawn_fx'
+  | 'death_fx'
+  | 'levelup_fx'
+  | 'crit_fx'
   | 'profile'
   | 'consumable';
 
@@ -55,6 +63,10 @@ const CATEGORY_FILTERS: Array<{ id: CategoryFilter; label: string }> = [
   { id: 'spell_theme', label: 'Magias' },
   { id: 'fusion_theme', label: 'Fusões' },
   { id: 'trail', label: 'Rastros' },
+  { id: 'spawn_fx', label: 'Surgimento' },
+  { id: 'death_fx', label: 'Abates' },
+  { id: 'levelup_fx', label: 'Nível' },
+  { id: 'crit_fx', label: 'Críticos' },
   { id: 'profile', label: 'Perfil' },
   { id: 'consumable', label: 'Consumíveis' },
 ];
@@ -87,11 +99,12 @@ export const FragmentMarketModal: React.FC<FragmentMarketModalProps> = ({
   onConsumeItem,
   onClose,
 }) => {
-  const [activeTab, setActiveTab] = useState<'market' | 'inventory' | 'wallet'>('market');
+  const [activeTab, setActiveTab] = useState<'market' | 'inventory' | 'rewards' | 'wallet'>('market');
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
   const [catalog, setCatalog] = useState<NeonCatalogItem[]>([]);
   const [inventory, setInventory] = useState<NeonInventoryItem[]>([]);
   const [consumables, setConsumables] = useState<NeonConsumableItem[]>([]);
+  const [rewards, setRewards] = useState<NeonRewardsResponse | null>(null);
   const [wallet, setWallet] = useState<NeonWallet | null>(null);
   const [ledger, setLedger] = useState<NeonLedgerEntry[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -117,9 +130,10 @@ export const FragmentMarketModal: React.FC<FragmentMarketModalProps> = ({
     }
 
     if (isRegistered && authUser) {
-      const [walletRes, invRes] = await Promise.all([
+      const [walletRes, invRes, rewardsRes] = await Promise.all([
         fetchNeonWallet(authUser),
         fetchNeonInventory(authUser),
+        fetchNeonRewards(authUser),
       ]);
       if (walletRes.ok) {
         setWallet(walletRes.data.wallet);
@@ -136,11 +150,15 @@ export const FragmentMarketModal: React.FC<FragmentMarketModalProps> = ({
         onLoadoutUpdatedRef.current?.(buildActiveCosmeticLoadout(nextItems));
         onConsumablesUpdatedRef.current?.(nextCons);
       }
+      if (rewardsRes.ok) {
+        setRewards(rewardsRes.data);
+      }
     } else {
       setWallet(null);
       setLedger([]);
       setInventory([]);
       setConsumables([]);
+      setRewards(null);
     }
     setLoading(false);
   }, [authUser, isRegistered]);
@@ -242,13 +260,36 @@ export const FragmentMarketModal: React.FC<FragmentMarketModalProps> = ({
     }
   };
 
+  const handleClaimReward = async (
+    payload: { kind: 'weekly' | 'season' | 'milestone'; milestoneId?: string },
+    busyKey: string
+  ) => {
+    if (!isRegistered || !authUser || busyItemId) return;
+    triggerUiTick('select');
+    setBusyItemId(busyKey);
+    setNotice(null);
+    const res = await claimNeonReward(authUser, payload);
+    setBusyItemId(null);
+    if (!res.ok) {
+      setNotice({ text: res.error, ok: false });
+      return;
+    }
+    triggerUiTick('toggle');
+    onWalletUpdatedRef.current?.(res.data.balance);
+    setNotice({
+      text: `Recompensa resgatada: +${res.data.shardsAwarded.toLocaleString('pt-BR')} Fragmentos (${res.data.labelPt})!`,
+      ok: true,
+    });
+    await loadAll();
+  };
+
   const totalOwnedBadge = inventory.length + consumables.length;
   const totalConsumableCharges = consumables.reduce((acc, c) => acc + c.quantity, 0);
 
   return (
     <GrimoireFolio
       title="Mercado de Fragmentos"
-      subtitle="Cosméticos de classes, magias, fusões, consumíveis e carteira oficial"
+      subtitle="Surgimento, morte de monstros, nível, críticos, magias, fusões e consumíveis"
       icon={<PixelShardIcon className="w-6 h-6" />}
       headerRight={
         <button
@@ -320,7 +361,7 @@ export const FragmentMarketModal: React.FC<FragmentMarketModalProps> = ({
         </div>
       )}
 
-      <GrimoireTabNav<'market' | 'inventory' | 'wallet'>
+      <GrimoireTabNav<'market' | 'inventory' | 'rewards' | 'wallet'>
         activeId={activeTab}
         onSelect={setActiveTab}
         ariaLabel="Seções do Mercado de Fragmentos"
@@ -338,8 +379,14 @@ export const FragmentMarketModal: React.FC<FragmentMarketModalProps> = ({
             badge: totalOwnedBadge,
           },
           {
+            id: 'rewards',
+            label: 'Recompensas',
+            icon: <Trophy className="w-4 h-4 text-[#7ac78f]" />,
+            badge: rewards?.claimableCount || undefined,
+          },
+          {
             id: 'wallet',
-            label: 'Carteira & Extrato',
+            label: 'Carteira',
             icon: <Wallet className="w-4 h-4 text-[#c084fc]" />,
           },
         ]}
@@ -419,13 +466,28 @@ export const FragmentMarketModal: React.FC<FragmentMarketModalProps> = ({
                             )}
                           </div>
                         </div>
-                        <span
-                          className="w-4 h-4 shrink-0 border border-[#33271e] flex items-center justify-center"
-                          style={{ backgroundColor: item.accentColor }}
-                          aria-hidden="true"
-                        >
-                          {isConsumable && <FlaskConical className="w-2.5 h-2.5 text-[#090705]" />}
-                        </span>
+                        {(() => {
+                          const palette = !isConsumable ? resolveCosmeticPalette(item.visualKey) : null;
+                          return (
+                            <span
+                              className="w-6 h-6 shrink-0 border border-[#4a3723] flex items-center justify-center"
+                              style={
+                                palette
+                                  ? {
+                                      background: `linear-gradient(135deg, ${palette.secondary} 0%, ${palette.primary} 50%, ${palette.glow} 100%)`,
+                                    }
+                                  : { backgroundColor: item.accentColor }
+                              }
+                              aria-hidden="true"
+                            >
+                              {isConsumable ? (
+                                <FlaskConical className="w-3.5 h-3.5 text-[#090705]" />
+                              ) : (
+                                <Sparkles className="w-3 h-3 text-[#090705]/70" />
+                              )}
+                            </span>
+                          );
+                        })()}
                       </div>
                       <p className="font-pixel text-base text-[#c4b59e] leading-tight break-words">
                         {item.descriptionPt}
@@ -593,6 +655,211 @@ export const FragmentMarketModal: React.FC<FragmentMarketModalProps> = ({
                   </div>
                 </div>
               )}
+            </div>
+          )
+        )}
+
+        {activeTab === 'rewards' && (
+          !isRegistered ? (
+            <div className="instrument-bar p-8 text-center font-pixel text-xl text-[#9e8f7a]">
+              Entre com uma conta Google verificada para resgatar prêmios semanais, de temporada e marcos de mapas.
+            </div>
+          ) : !rewards ? (
+            <div className="instrument-bar p-8 text-center font-pixel text-xl text-[#9e8f7a]">
+              {loading ? 'Consultando recompensas disponíveis...' : 'Não foi possível carregar as recompensas no momento.'}
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {/* Periodic Ranking Rewards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {/* Weekly Card */}
+                <div className="codex-folio-spine p-3 flex flex-col justify-between gap-2.5 border-l-4 border-l-[#38bdf8]">
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-pixel-ui text-xs font-bold text-[#7dd3fc]">
+                        Ranking Semanal
+                      </span>
+                      <span className="font-pixel text-sm text-[#9e8f7a]">
+                        {rewards.weekly.currentWeekKey}
+                      </span>
+                    </div>
+                    <p className="font-pixel text-base text-[#e8dcc8]">
+                      Semana atual:{' '}
+                      {rewards.weekly.currentRank ? (
+                        <strong className="text-[#f3d078]">
+                          #{rewards.weekly.currentRank} (prev. +{rewards.weekly.estimatedShards.toLocaleString('pt-BR')} frag.)
+                        </strong>
+                      ) : (
+                        <span className="text-[#9e8f7a]">jogue uma partida para entrar</span>
+                      )}
+                    </p>
+                    <p className="font-pixel text-sm text-[#c4b59e]">
+                      Semana anterior ({rewards.weekly.previousWeekKey}):{' '}
+                      {rewards.weekly.previousRank ? (
+                        <>
+                          #{rewards.weekly.previousRank} · {rewards.weekly.previousTierLabelPt} (+
+                          {rewards.weekly.previousShards.toLocaleString('pt-BR')})
+                        </>
+                      ) : (
+                        'sem participação registrada'
+                      )}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="claim-weekly-reward"
+                    disabled={!rewards.weekly.canClaim || busyItemId === 'claim_weekly'}
+                    onClick={() => void handleClaimReward({ kind: 'weekly' }, 'claim_weekly')}
+                    className={`min-h-[34px] px-3 py-1 font-pixel-ui text-[10px] font-bold border cursor-pointer ${
+                      rewards.weekly.canClaim
+                        ? 'seal-btn-crimson border-[#f3d078] text-[#f3d078]'
+                        : rewards.weekly.claimed
+                        ? 'bg-[#1a2e22] border-[#4e9a67] text-[#a7f3d0] cursor-not-allowed'
+                        : 'pixel-btn-stone border-[#4a3723] opacity-60 text-[#9e8f7a] cursor-not-allowed'
+                    }`}
+                  >
+                    {busyItemId === 'claim_weekly'
+                      ? 'Resgatando...'
+                      : rewards.weekly.claimed
+                      ? 'Resgatado'
+                      : rewards.weekly.canClaim
+                      ? `Resgatar +${rewards.weekly.previousShards}`
+                      : 'Indisponível'}
+                  </button>
+                </div>
+
+                {/* Season Card */}
+                <div className="codex-folio-spine p-3 flex flex-col justify-between gap-2.5 border-l-4 border-l-[#c084fc]">
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-pixel-ui text-xs font-bold text-[#d8b4fe]">
+                        Temporada (28d)
+                      </span>
+                      <span className="font-pixel text-sm text-[#9e8f7a]">
+                        {rewards.season.currentSeasonId}
+                      </span>
+                    </div>
+                    <p className="font-pixel text-base text-[#e8dcc8]">
+                      Temporada atual:{' '}
+                      {rewards.season.currentRank ? (
+                        <strong className="text-[#f3d078]">
+                          #{rewards.season.currentRank} (prev. +{rewards.season.estimatedShards.toLocaleString('pt-BR')} frag.)
+                        </strong>
+                      ) : (
+                        <span className="text-[#9e8f7a]">jogue uma partida para entrar</span>
+                      )}
+                    </p>
+                    <p className="font-pixel text-sm text-[#c4b59e]">
+                      {rewards.season.previousSeasonId ? (
+                        rewards.season.previousRank ? (
+                          <>
+                            Anterior ({rewards.season.previousSeasonId}): #{rewards.season.previousRank} ·{' '}
+                            {rewards.season.previousTierLabelPt} (+
+                            {rewards.season.previousShards.toLocaleString('pt-BR')})
+                          </>
+                        ) : (
+                          `Anterior (${rewards.season.previousSeasonId}): sem participação`
+                        )
+                      ) : (
+                        `Encerra em ${new Date(rewards.season.currentEndsAt).toLocaleDateString('pt-BR')}`
+                      )}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="claim-season-reward"
+                    disabled={!rewards.season.canClaim || busyItemId === 'claim_season'}
+                    onClick={() => void handleClaimReward({ kind: 'season' }, 'claim_season')}
+                    className={`min-h-[34px] px-3 py-1 font-pixel-ui text-[10px] font-bold border cursor-pointer ${
+                      rewards.season.canClaim
+                        ? 'seal-btn-crimson border-[#f3d078] text-[#f3d078]'
+                        : rewards.season.claimed
+                        ? 'bg-[#1a2e22] border-[#4e9a67] text-[#a7f3d0] cursor-not-allowed'
+                        : 'pixel-btn-stone border-[#4a3723] opacity-60 text-[#9e8f7a] cursor-not-allowed'
+                    }`}
+                  >
+                    {busyItemId === 'claim_season'
+                      ? 'Resgatando...'
+                      : rewards.season.claimed
+                      ? 'Resgatado'
+                      : rewards.season.canClaim
+                      ? `Resgatar +${rewards.season.previousShards}`
+                      : 'Em andamento'}
+                  </button>
+                </div>
+              </div>
+
+              {/* Map Milestones */}
+              <div className="space-y-2">
+                <div className="font-pixel-ui text-[10px] text-[#f3d078] uppercase px-1 flex items-center gap-1.5">
+                  <Trophy className="w-3.5 h-3.5" />
+                  <span>Marcos de Conclusão por Mapa ({rewards.milestones.filter((m) => m.claimed).length}/{rewards.milestones.length})</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {rewards.milestones.map((m) => {
+                    const pct = Math.min(100, Math.round((m.progressWave / Math.max(1, m.targetWave)) * 100));
+                    const isBusy = busyItemId === `ms_${m.id}`;
+                    return (
+                      <div
+                        key={m.id}
+                        className="instrument-bar p-2.5 flex items-center justify-between gap-2 border-l-4"
+                        style={{
+                          borderLeftColor: m.claimed ? '#4e9a67' : m.unlocked ? '#f3d078' : '#33271e',
+                        }}
+                      >
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="font-pixel-ui text-[10px] font-bold text-[#e8dcc8] truncate">
+                            {m.labelPt}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <div className="flex-1 h-2 bg-[#0e0a07] border border-[#33271e]">
+                              <div
+                                className="h-full transition-all"
+                                style={{
+                                  width: `${pct}%`,
+                                  backgroundColor: m.claimed ? '#4e9a67' : m.unlocked ? '#f3d078' : '#7dd3fc',
+                                }}
+                              />
+                            </div>
+                            <span className="font-pixel text-xs text-[#9e8f7a] tabular-nums shrink-0">
+                              W{Math.min(m.progressWave, m.targetWave)}/{m.targetWave}
+                            </span>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          data-testid={`claim-milestone-${m.id}`}
+                          disabled={!m.unlocked || m.claimed || isBusy}
+                          onClick={() =>
+                            void handleClaimReward({ kind: 'milestone', milestoneId: m.id }, `ms_${m.id}`)
+                          }
+                          className={`min-h-[32px] px-2.5 py-1 border font-pixel-ui text-[9px] font-bold shrink-0 cursor-pointer flex items-center gap-1 ${
+                            m.claimed
+                              ? 'bg-[#1a2e22] border-[#4e9a67] text-[#a7f3d0] cursor-not-allowed'
+                              : m.unlocked
+                              ? 'seal-btn-crimson border-[#f3d078] text-[#f3d078]'
+                              : 'pixel-btn-stone border-[#4a3723] opacity-70 text-[#9e8f7a] cursor-not-allowed'
+                          }`}
+                        >
+                          {m.claimed ? (
+                            <>
+                              <Check className="w-3 h-3" />
+                              <span>Pago</span>
+                            </>
+                          ) : isBusy ? (
+                            <span>...</span>
+                          ) : (
+                            <>
+                              <PixelShardIcon className="w-3 h-3" />
+                              <span>+{m.shards}</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           )
         )}

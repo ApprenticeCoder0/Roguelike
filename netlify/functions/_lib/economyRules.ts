@@ -72,6 +72,109 @@ export function getSeasonInfo(nowMs: number = Date.now()): {
   };
 }
 
+export function getPreviousIsoWeekKey(date: Date = new Date()): string {
+  const prev = new Date(date.getTime() - 7 * 86400000);
+  return getIsoWeekKey(prev);
+}
+
+export function getPreviousSeasonInfo(nowMs: number = Date.now()): {
+  seasonId: string;
+  seasonNumber: number;
+  startsAt: string;
+  endsAt: string;
+} | null {
+  const current = getSeasonInfo(nowMs);
+  if (current.seasonNumber <= 1) return null;
+  const durationMs = SEASON_DURATION_DAYS * 86400000;
+  const prevNumber = current.seasonNumber - 1;
+  const prevIndex = prevNumber - 1;
+  const startMs = SEASON_ANCHOR_MS + prevIndex * durationMs;
+  const endMs = startMs + durationMs;
+  return {
+    seasonId: `season-${prevNumber}`,
+    seasonNumber: prevNumber,
+    startsAt: new Date(startMs).toISOString(),
+    endsAt: new Date(endMs).toISOString(),
+  };
+}
+
+export interface RankRewardTier {
+  rankTier: string;
+  labelPt: string;
+  shards: number;
+}
+
+export function computeWeeklyRankReward(rank: number | null): RankRewardTier | null {
+  if (rank === null || !Number.isFinite(rank) || rank < 1) return null;
+  const r = Math.floor(rank);
+  if (r === 1) return { rankTier: 'top_1', labelPt: '1º Lugar Semanal', shards: 500 };
+  if (r === 2) return { rankTier: 'top_2', labelPt: '2º Lugar Semanal', shards: 350 };
+  if (r === 3) return { rankTier: 'top_3', labelPt: '3º Lugar Semanal', shards: 250 };
+  if (r <= 10) return { rankTier: 'top_10', labelPt: 'Top 10 Semanal', shards: 150 };
+  if (r <= 50) return { rankTier: 'top_50', labelPt: 'Top 50 Semanal', shards: 75 };
+  return { rankTier: 'participant', labelPt: 'Participação Semanal', shards: 30 };
+}
+
+export function computeSeasonRankReward(rank: number | null): RankRewardTier | null {
+  if (rank === null || !Number.isFinite(rank) || rank < 1) return null;
+  const r = Math.floor(rank);
+  if (r === 1) return { rankTier: 'top_1', labelPt: 'Campeão da Temporada', shards: 1800 };
+  if (r === 2) return { rankTier: 'top_2', labelPt: 'Vice-Campeão', shards: 1250 };
+  if (r === 3) return { rankTier: 'top_3', labelPt: '3º Lugar da Temporada', shards: 900 };
+  if (r <= 10) return { rankTier: 'top_10', labelPt: 'Top 10 da Temporada', shards: 550 };
+  if (r <= 50) return { rankTier: 'top_50', labelPt: 'Top 50 da Temporada', shards: 250 };
+  return { rankTier: 'participant', labelPt: 'Participação na Temporada', shards: 100 };
+}
+
+export const ARENA_NAMES_PT: Record<ArenaId, string> = {
+  basalt_ruins: 'Ruínas de Basalto',
+  molten_foundry: 'Forja Derretida',
+  fungal_grove: 'Bosque Fúngico',
+  chaos: 'Caos',
+  obsidian_citadel: 'Cidadela de Obsidiana',
+  eclipse_cathedral: 'Catedral do Eclipse',
+  abyssal_throne: 'Trono Abissal',
+};
+
+export interface MapMilestoneDef {
+  id: string;
+  arenaId: ArenaId;
+  arenaNamePt: string;
+  targetWave: number;
+  labelPt: string;
+  shards: number;
+  progressKey: string;
+  claimKey: string;
+}
+
+const MILESTONE_TIERS: Array<{ wave: number; baseShards: number; suffixPt: string }> = [
+  { wave: 10, baseShards: 60, suffixPt: 'Sobrevivente' },
+  { wave: 25, baseShards: 140, suffixPt: 'Veterano' },
+  { wave: 50, baseShards: 300, suffixPt: 'Lenda' },
+];
+
+export const MAP_MILESTONE_DEFS: MapMilestoneDef[] = ALLOWED_ARENA_IDS.flatMap((arenaId) => {
+  const mult = ARENA_SHARD_MULTIPLIERS[arenaId];
+  const arenaNamePt = ARENA_NAMES_PT[arenaId];
+  return MILESTONE_TIERS.map((tier) => {
+    const id = `${arenaId}_w${tier.wave}`;
+    return {
+      id,
+      arenaId,
+      arenaNamePt,
+      targetWave: tier.wave,
+      labelPt: `${arenaNamePt} · Onda ${tier.wave} (${tier.suffixPt})`,
+      shards: Math.round(tier.baseShards * mult),
+      progressKey: `best_wave_${arenaId}`,
+      claimKey: `milestone_claim:${id}`,
+    };
+  });
+});
+
+export function findMapMilestoneById(id: string): MapMilestoneDef | null {
+  return MAP_MILESTONE_DEFS.find((m) => m.id === id) || null;
+}
+
 export function sanitizeIdempotencyKey(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();

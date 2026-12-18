@@ -293,6 +293,7 @@ export class GameEngine {
   public activeConsumablesUsed: string[] = [];
   public currentMatchId: string | null = null;
   private portalBurstTimer: number = 0;
+  private spawnBurstTimer: number = 0;
 
   // Stage 2 & 3: Wave, Boss & Death Event State
   public currentWave: number = 1;
@@ -895,6 +896,7 @@ export class GameEngine {
     };
     this.activeConsumablesUsed = [];
     this.portalBurstTimer = this.activeCosmetics.portal ? 1.8 : 0;
+    this.spawnBurstTimer = this.activeCosmetics.spawnFx ? 2.1 : 0;
     const arena = INFINITE_ARENAS[this.selectedArenaId] || INFINITE_ARENAS.basalt_ruins;
     this.stats = createInitialStats(subjectId, classId, {
       doubleBaseContributions: Boolean(arena.doubleBaseStats),
@@ -974,6 +976,9 @@ export class GameEngine {
     this.turretOverclockTimer = 0;
 
     this.particleSystem.clear();
+    if (this.activeCosmetics.spawnFx) {
+      this.particleSystem.emitSpawnFx(0, 0, this.activeCosmetics.spawnFx);
+    }
     this.worldManager.clear();
     this.chestSpawnDirector.reset();
     this.spatialHash.clear();
@@ -1637,7 +1642,7 @@ export class GameEngine {
     }
     this.player.mana = 0;
     sound.playLevelUp();
-    this.particleSystem.emitLevelUp(this.player.x, this.player.y);
+    this.particleSystem.emitLevelUp(this.player.x, this.player.y, this.activeCosmetics.levelupFx);
 
     if (openModal && this.onLevelUpTrigger) {
       const options = generateUpgradeOptions(
@@ -2732,6 +2737,7 @@ export class GameEngine {
     if (this.summonSurgeTimer > 0) this.summonSurgeTimer = Math.max(0, this.summonSurgeTimer - dt);
     if (this.turretOverclockTimer > 0) this.turretOverclockTimer = Math.max(0, this.turretOverclockTimer - dt);
     if (this.portalBurstTimer > 0) this.portalBurstTimer = Math.max(0, this.portalBurstTimer - dt);
+    if (this.spawnBurstTimer > 0) this.spawnBurstTimer = Math.max(0, this.spawnBurstTimer - dt);
     for (const [eid, rem] of this.satelliteHitCooldowns.entries()) {
       if (rem - dt <= 0) this.satelliteHitCooldowns.delete(eid);
       else this.satelliteHitCooldowns.set(eid, rem - dt);
@@ -7857,18 +7863,22 @@ export class GameEngine {
     }
 
     if (isCrit && recordedDamage > 0) {
+      const critPalette = this.activeCosmetics.critFx;
       this.floatingTexts.push({
         id: this.nextTextId++,
         x: enemy.x + (Math.random() * 8 - 4),
         y: enemy.y - 18,
         text: `${recordedDamage}!`,
         type: 'crit',
-        color: '#facc15',
+        color: critPalette ? critPalette.primary : '#facc15',
         alpha: 1.0,
         vy: -55,
         life: 0.65,
         isCrit: true,
       });
+      if (critPalette) {
+        this.particleSystem.emitCritSpark(enemy.x, enemy.y - 8, critPalette);
+      }
       if (this.runTime - this.lastCritSoundTime > 0.055) {
         sound.playHit();
         this.lastCritSoundTime = this.runTime;
@@ -8087,7 +8097,13 @@ export class GameEngine {
         }
       }
 
-      this.particleSystem.emitDeathExplosion(enemy.x, enemy.y, enemy.type, enemy.color);
+      this.particleSystem.emitDeathExplosion(
+        enemy.x,
+        enemy.y,
+        enemy.type,
+        enemy.color,
+        this.activeCosmetics.deathFx
+      );
     }
   }
 
@@ -8688,7 +8704,7 @@ export class GameEngine {
             this.player.level += 1;
             this.player.requiredMana = getRequiredMana(this.player.level);
             sound.playLevelUp();
-            this.particleSystem.emitLevelUp(this.player.x, this.player.y);
+            this.particleSystem.emitLevelUp(this.player.x, this.player.y, this.activeCosmetics.levelupFx);
 
             const options = generateUpgradeOptions(
               this.activeSpells,
@@ -9477,6 +9493,37 @@ export class GameEngine {
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(px, py, Math.max(8, ringRadius - 10), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Equipped Neon Spawn FX (descending energy pillar + double ground runic ring)
+    const spawnPalette = this.activeCosmetics.spawnFx;
+    if (spawnPalette && this.spawnBurstTimer > 0) {
+      const progress = 1 - this.spawnBurstTimer / 2.1;
+      const fade = Math.max(0, 1 - progress);
+      const pillarWidth = Math.round(48 * (1 - progress * 0.65));
+      const ringRadius = Math.round(22 + progress * 108);
+      ctx.save();
+      ctx.globalAlpha = fade * 0.42;
+      ctx.fillStyle = spawnPalette.glow;
+      ctx.fillRect(Math.round(px - pillarWidth * 0.85), Math.round(py - 280), Math.round(pillarWidth * 1.7), 296);
+      ctx.globalAlpha = fade * 0.72;
+      ctx.fillStyle = spawnPalette.primary;
+      ctx.fillRect(Math.round(px - pillarWidth * 0.45), Math.round(py - 280), Math.round(pillarWidth * 0.9), 296);
+      ctx.globalAlpha = fade * 0.9;
+      ctx.fillStyle = spawnPalette.secondary;
+      ctx.fillRect(Math.round(px - Math.max(4, pillarWidth * 0.16)), Math.round(py - 280), Math.max(8, Math.round(pillarWidth * 0.32)), 296);
+      ctx.globalAlpha = fade * 0.85;
+      ctx.strokeStyle = spawnPalette.primary;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(px, py + 12, ringRadius, Math.round(ringRadius * 0.45), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = spawnPalette.secondary;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(px, py + 12, Math.max(10, Math.round(ringRadius * 0.65)), Math.max(5, Math.round(ringRadius * 0.28)), 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
