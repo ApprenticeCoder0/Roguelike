@@ -42,6 +42,7 @@ import {
   rollChaosWaveHpFactor,
 } from './chaos';
 import { BASE_SPELLS, FUSION_RECIPES, PASSIVE_MAGICS, PASSIVE_MAGIC_LIST } from './spells';
+import { CONSUMABLE_DEFS, type ActiveCosmeticLoadout } from './cosmetics';
 import { gamepad, type GamepadVendor } from './gamepad';
 import {
   computeResponsiveCanvasMetrics,
@@ -278,6 +279,20 @@ export class GameEngine {
     maxHp: 0,
     hpRegen: 0,
   };
+  private consumableBoons = {
+    maxHpMult: 1,
+    itemPickupRangeMult: 1,
+    attackAmplify: 0,
+    cooldownReduction: 0,
+    armor: 0,
+    maxShield: 0,
+    moveSpeedMult: 1,
+    evasionRate: 0,
+  };
+  public activeCosmetics: ActiveCosmeticLoadout = {};
+  public activeConsumablesUsed: string[] = [];
+  public currentMatchId: string | null = null;
+  private portalBurstTimer: number = 0;
 
   // Stage 2 & 3: Wave, Boss & Death Event State
   public currentWave: number = 1;
@@ -868,6 +883,18 @@ export class GameEngine {
       maxHp: 0,
       hpRegen: 0,
     };
+    this.consumableBoons = {
+      maxHpMult: 1,
+      itemPickupRangeMult: 1,
+      attackAmplify: 0,
+      cooldownReduction: 0,
+      armor: 0,
+      maxShield: 0,
+      moveSpeedMult: 1,
+      evasionRate: 0,
+    };
+    this.activeConsumablesUsed = [];
+    this.portalBurstTimer = this.activeCosmetics.portal ? 1.8 : 0;
     const arena = INFINITE_ARENAS[this.selectedArenaId] || INFINITE_ARENAS.basalt_ruins;
     this.stats = createInitialStats(subjectId, classId, {
       doubleBaseContributions: Boolean(arena.doubleBaseStats),
@@ -1025,6 +1052,84 @@ export class GameEngine {
     this.emitHudSnapshot();
   }
 
+  public setActiveCosmetics(loadout: ActiveCosmeticLoadout): void {
+    this.activeCosmetics = loadout || {};
+    this.needsStaticRender = true;
+  }
+
+  public applyConsumableEffect(itemId: string): { ok: boolean; label: string } {
+    const def = CONSUMABLE_DEFS[itemId];
+    if (!def) {
+      return { ok: false, label: 'Consumível desconhecido.' };
+    }
+    if (this.activeConsumablesUsed.includes(itemId)) {
+      return { ok: false, label: `${def.namePt} já está ativo nesta partida.` };
+    }
+
+    switch (itemId) {
+      case 'cons_crimson_elixir':
+        this.consumableBoons.maxHpMult *= 1.25;
+        this.recomputePlayerStats();
+        this.stats.hp = this.stats.maxHp;
+        break;
+      case 'cons_magnet_scroll':
+        this.consumableBoons.itemPickupRangeMult *= 1.6;
+        this.recomputePlayerStats();
+        break;
+      case 'cons_arcane_surge':
+        this.consumableBoons.attackAmplify += 0.18;
+        this.consumableBoons.cooldownReduction += 0.10;
+        this.recomputePlayerStats();
+        break;
+      case 'cons_aegis_talisman':
+        this.consumableBoons.maxShield += 80;
+        this.consumableBoons.armor += 8;
+        this.recomputePlayerStats();
+        this.stats.shield = Math.min(this.stats.maxShield, this.stats.shield + 80);
+        break;
+      case 'cons_swift_feather':
+        this.consumableBoons.moveSpeedMult *= 1.16;
+        this.consumableBoons.evasionRate += 0.08;
+        this.recomputePlayerStats();
+        break;
+      case 'cons_shard_elixir':
+        // Verified server-side via audit_logs when claiming match reward
+        break;
+      default:
+        return { ok: false, label: 'Efeito indisponível.' };
+    }
+
+    this.activeConsumablesUsed.push(itemId);
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      this.particleSystem.emit(
+        this.player.x + Math.cos(a) * 18,
+        this.player.y + Math.sin(a) * 18,
+        Math.cos(a) * 58,
+        Math.sin(a) * 58,
+        4,
+        def.accentColor,
+        0.55,
+        'spark'
+      );
+    }
+    this.floatingTexts.push({
+      id: this.nextTextId++,
+      x: this.player.x,
+      y: this.player.y - 34,
+      text: `${def.namePt}!`,
+      type: 'alert',
+      color: def.accentColor,
+      alpha: 1,
+      vy: -36,
+      life: 1.5,
+    });
+    sound.playPowerup();
+    this.needsStaticRender = true;
+    this.emitHudSnapshot();
+    return { ok: true, label: def.shortEffectPt };
+  }
+
   public recomputePlayerStats() {
     const prevMaxHp = this.stats.maxHp || 100;
     const prevHp = this.stats.hp;
@@ -1049,6 +1154,19 @@ export class GameEngine {
     next.manaGainMultiplier += this.runStatBoons.manaGainMultiplier;
     next.maxHp += this.runStatBoons.maxHp;
     next.hpRegen += this.runStatBoons.hpRegen;
+
+    // Active Neon consumable run buffs (persisted across recomputePlayerStats)
+    next.maxHp = Math.round(next.maxHp * this.consumableBoons.maxHpMult);
+    next.itemPickupRange = Math.round(next.itemPickupRange * this.consumableBoons.itemPickupRangeMult);
+    next.attackAmplify += this.consumableBoons.attackAmplify;
+    next.cooldownReduction = Math.min(
+      STAT_CAPS.maxCooldownReduction,
+      next.cooldownReduction + this.consumableBoons.cooldownReduction
+    );
+    next.maxShield += this.consumableBoons.maxShield;
+    next.armor += this.consumableBoons.armor;
+    next.moveSpeed = Math.round(next.moveSpeed * this.consumableBoons.moveSpeedMult);
+    next.evasionRate = Math.min(0.5, next.evasionRate + this.consumableBoons.evasionRate);
 
     // Enforce per-item stack limits internally as well as in chests/UI
     this.inventory = enforceInventoryStackCaps(this.inventory);
@@ -2613,6 +2731,7 @@ export class GameEngine {
     if (this.abyssalPactTimer > 0) this.abyssalPactTimer = Math.max(0, this.abyssalPactTimer - dt);
     if (this.summonSurgeTimer > 0) this.summonSurgeTimer = Math.max(0, this.summonSurgeTimer - dt);
     if (this.turretOverclockTimer > 0) this.turretOverclockTimer = Math.max(0, this.turretOverclockTimer - dt);
+    if (this.portalBurstTimer > 0) this.portalBurstTimer = Math.max(0, this.portalBurstTimer - dt);
     for (const [eid, rem] of this.satelliteHitCooldowns.entries()) {
       if (rem - dt <= 0) this.satelliteHitCooldowns.delete(eid);
       else this.satelliteHitCooldowns.set(eid, rem - dt);
@@ -2739,16 +2858,25 @@ export class GameEngine {
     if (isMoving) {
       this.player.facingAngle = Math.atan2(my, mx);
       sound.playFootstep();
-      if (Math.random() < 0.25) {
+      const trailPalette = this.activeCosmetics.trail;
+      const spawnChance = trailPalette ? 0.58 : 0.25;
+      if (Math.random() < spawnChance) {
+        const useSecondary = trailPalette && Math.random() < 0.45;
         this.particleSystem.emit(
-          this.player.x + (Math.random() * 8 - 4),
-          this.player.y + (Math.random() * 8 - 4),
-          -mx * 12,
-          -my * 12,
-          3 + Math.random() * 2,
-          this.berserkerState.activeTimer > 0 ? '#ef4444' : '#334155',
-          0.3,
-          'smoke'
+          this.player.x + (Math.random() * 10 - 5),
+          this.player.y + (Math.random() * 8 - 4) + (trailPalette ? 10 : 0),
+          -mx * (trailPalette ? 18 : 12),
+          -my * (trailPalette ? 18 : 12),
+          trailPalette ? 3 + Math.random() * 2.5 : 3 + Math.random() * 2,
+          trailPalette
+            ? useSecondary
+              ? trailPalette.secondary
+              : trailPalette.primary
+            : this.berserkerState.activeTimer > 0
+            ? '#ef4444'
+            : '#334155',
+          trailPalette ? 0.42 : 0.3,
+          trailPalette ? 'spark' : 'smoke'
         );
       }
     }
@@ -9333,6 +9461,82 @@ export class GameEngine {
       ctx.strokeRect(px - 26, py - 26, 52, 52);
     }
 
+    // Equipped Neon Portal Spawn Burst
+    const portalPalette = this.activeCosmetics.portal;
+    if (portalPalette && this.portalBurstTimer > 0) {
+      const progress = 1 - this.portalBurstTimer / 1.8;
+      const ringRadius = Math.round(18 + progress * 92);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, (1 - progress) * 0.85);
+      ctx.strokeStyle = portalPalette.primary;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(px, py, ringRadius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = portalPalette.secondary;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(px, py, Math.max(8, ringRadius - 10), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Equipped Neon Aura (rotating pixel rune circle beneath the hero)
+    const auraPalette = this.activeCosmetics.aura;
+    if (auraPalette) {
+      ctx.save();
+      const pulse = 1 + Math.sin(this.runTime * 4) * 0.08;
+      const auraRadius = Math.round(30 * pulse);
+      ctx.globalAlpha = 0.24;
+      ctx.fillStyle = auraPalette.glow;
+      ctx.beginPath();
+      ctx.ellipse(px, py + 14, auraRadius, Math.round(auraRadius * 0.48), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.92;
+      const dots = 8;
+      for (let i = 0; i < dots; i++) {
+        const a = this.runTime * 2.1 + (i / dots) * Math.PI * 2;
+        const ax = Math.round(px + Math.cos(a) * auraRadius);
+        const ay = Math.round(py + 14 + Math.sin(a) * auraRadius * 0.48);
+        ctx.fillStyle = i % 2 === 0 ? auraPalette.primary : auraPalette.secondary;
+        ctx.fillRect(ax - 2, ay - 2, 4, 4);
+      }
+      ctx.restore();
+    }
+
+    // Equipped Neon Class Theme (ornamental corner frame + orbiting sigils for all 29 classes)
+    const classPalette = this.activeCosmetics.classSkin;
+    if (classPalette) {
+      ctx.save();
+      ctx.globalAlpha = 0.22;
+      ctx.fillStyle = classPalette.glow;
+      ctx.beginPath();
+      ctx.arc(px, py, 27, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = classPalette.primary;
+      const cOff = 24;
+      // Top-left & top-right & bottom-left & bottom-right pixel corner sigils
+      ctx.fillRect(px - cOff, py - cOff, 6, 2);
+      ctx.fillRect(px - cOff, py - cOff, 2, 6);
+      ctx.fillRect(px + cOff - 6, py - cOff, 6, 2);
+      ctx.fillRect(px + cOff - 2, py - cOff, 2, 6);
+      ctx.fillRect(px - cOff, py + cOff - 2, 6, 2);
+      ctx.fillRect(px - cOff, py + cOff - 6, 2, 6);
+      ctx.fillRect(px + cOff - 6, py + cOff - 2, 6, 2);
+      ctx.fillRect(px + cOff - 2, py + cOff - 6, 2, 6);
+      for (let i = 0; i < 2; i++) {
+        const oa = this.runTime * 3.2 + i * Math.PI;
+        const ox = Math.round(px + Math.cos(oa) * 28);
+        const oy = Math.round(py - 2 + Math.sin(oa) * 14);
+        ctx.fillStyle = classPalette.secondary;
+        ctx.fillRect(ox - 2, oy - 2, 5, 5);
+        ctx.fillStyle = classPalette.primary;
+        ctx.fillRect(ox - 1, oy - 1, 3, 3);
+      }
+      ctx.restore();
+    }
+
     const isHitFlash = this.playerInvulnTimer > 0.25 && this.playerInvulnTimer < 0.36;
     this.playerSpriteManager.drawPlayer(
       ctx,
@@ -9374,9 +9578,27 @@ export class GameEngine {
     const minY = centerY - halfH;
     const maxY = centerY + halfH;
 
+    const spellTheme = this.activeCosmetics.spellTheme || null;
+    const fusionTheme = this.activeCosmetics.fusionTheme || null;
+
     for (const p of this.playerProjectiles) {
       if (p.x < minX || p.x > maxX || p.y < minY || p.y > maxY) continue;
-      this.spellRenderer.drawProjectile(ctx, p.spellId, p.x, p.y, p.vx, p.vy, p.radius, p.color, p.glowColor, this.runTime);
+      const isFusion = Boolean(BASE_SPELLS[p.spellId]?.isFusion);
+      const theme = isFusion ? fusionTheme : spellTheme;
+      const projColor = theme ? theme.primary : p.color;
+      const projGlow = theme ? theme.glow : p.glowColor;
+      this.spellRenderer.drawProjectile(ctx, p.spellId, p.x, p.y, p.vx, p.vy, p.radius, projColor, projGlow, this.runTime);
+      if (isFusion && fusionTheme) {
+        const sparkAngle = this.runTime * 6 + p.x * 0.05;
+        const sr = Math.max(8, p.radius + 5);
+        ctx.save();
+        ctx.globalAlpha = 0.85;
+        ctx.fillStyle = fusionTheme.secondary;
+        ctx.fillRect(Math.round(p.x + Math.cos(sparkAngle) * sr) - 2, Math.round(p.y + Math.sin(sparkAngle) * sr) - 2, 4, 4);
+        ctx.fillStyle = fusionTheme.primary;
+        ctx.fillRect(Math.round(p.x - Math.cos(sparkAngle) * sr) - 2, Math.round(p.y - Math.sin(sparkAngle) * sr) - 2, 4, 4);
+        ctx.restore();
+      }
     }
 
     const satelliteSpell = this.activeSpells.find(
@@ -9385,6 +9607,8 @@ export class GameEngine {
     if (satelliteSpell) {
       const isSolar = satelliteSpell.id === 'solar_core';
       const isAstral = satelliteSpell.id === 'astral_orbit';
+      const satIsFusion = isSolar || isAstral;
+      const satTheme = satIsFusion ? fusionTheme : spellTheme;
       const count =
         (isAstral
           ? 6
@@ -9399,7 +9623,7 @@ export class GameEngine {
         const a = (satelliteSpell.orbitAngle || 0) + (i / count) * Math.PI * 2;
         const ox = this.player.x + Math.cos(a) * orbitRadius;
         const oy = this.player.y + Math.sin(a) * orbitRadius;
-        this.spellRenderer.drawSatellite(ctx, isSolar, ox, oy, orbRadius, this.runTime, satelliteSpell.id);
+        this.spellRenderer.drawSatellite(ctx, isSolar, ox, oy, orbRadius, this.runTime, satelliteSpell.id, satTheme);
       }
     }
   }

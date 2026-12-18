@@ -26,10 +26,18 @@ const SEASON_DURATION_DAYS = 28;
 const SEASON_ANCHOR_MS = Date.UTC(2026, 11, 1, 0, 0, 0); // 2026-12-01T00:00:00Z
 
 export const MAX_SHARDS_PER_RUN = 1500;
+export const SHARD_ELIXIR_BONUS_PCT = 35;
 export const MIN_DURATION_SECONDS_FOR_REWARD = 15;
 export const MAX_WAVE_PLAUSIBLE = 250;
 export const MAX_DURATION_SECONDS_PLAUSIBLE = 6 * 60 * 60; // 6 hours
 export const MIN_SECONDS_BETWEEN_CLAIMS = 10;
+
+export function applyShardElixirBonus(baseShards: number, bonusPct: number): number {
+  const safeBase = Math.max(0, Math.floor(baseShards));
+  const safePct = Math.max(0, Math.min(100, Math.floor(bonusPct)));
+  if (safePct === 0) return Math.min(MAX_SHARDS_PER_RUN, safeBase);
+  return Math.min(MAX_SHARDS_PER_RUN, Math.floor(safeBase * (1 + safePct / 100)));
+}
 
 export function isValidArenaId(value: unknown): value is ArenaId {
   return typeof value === 'string' && (ALLOWED_ARENA_IDS as readonly string[]).includes(value);

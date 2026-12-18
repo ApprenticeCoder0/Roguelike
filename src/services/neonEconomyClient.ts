@@ -41,8 +41,33 @@ export interface NeonCatalogItem {
   priceShards: number;
   accentColor: string;
   visualKey: string;
+  maxStack?: number;
+  quantity?: number;
   owned: boolean;
   equipped: boolean;
+}
+
+export interface NeonInventoryItem {
+  itemId: string;
+  category: string;
+  equipped: boolean;
+  acquiredAt: string;
+  namePt: string;
+  rarity: string;
+  accentColor: string;
+  visualKey: string;
+}
+
+export interface NeonConsumableItem {
+  itemId: string;
+  quantity: number;
+  updatedAt: string;
+  namePt: string;
+  descriptionPt: string;
+  rarity: string;
+  accentColor: string;
+  visualKey: string;
+  maxStack: number;
 }
 
 export interface NeonRankingEntry {
@@ -95,6 +120,8 @@ async function requestJson<T>(
         error:
           typeof json.error === 'string'
             ? json.error
+            : res.status === 404
+            ? 'API econômica (/api/neon) disponível no site publicado na Netlify.'
             : `Erro HTTP ${res.status} ao comunicar com o servidor.`,
       };
     }
@@ -139,6 +166,8 @@ export async function purchaseNeonCosmetic(
     itemId: string;
     namePt: string;
     category: string;
+    isConsumable?: boolean;
+    quantity?: number;
     pricePaid: number;
     balance: number;
     idempotentReplay?: boolean;
@@ -156,16 +185,8 @@ export async function fetchNeonInventory(user: User) {
   const auth = await getAuthHeader(user);
   return requestJson<{
     ok: true;
-    items: Array<{
-      itemId: string;
-      category: string;
-      equipped: boolean;
-      acquiredAt: string;
-      namePt: string;
-      rarity: string;
-      accentColor: string;
-      visualKey: string;
-    }>;
+    items: NeonInventoryItem[];
+    consumables: NeonConsumableItem[];
   }>('/inventory', { method: 'GET', headers: auth });
 }
 
@@ -175,10 +196,41 @@ export async function setNeonCosmeticEquipped(
   equipped: boolean
 ) {
   const auth = await getAuthHeader(user);
-  return requestJson<{ ok: true; items: unknown[] }>('/inventory', {
+  return requestJson<{
+    ok: true;
+    items: NeonInventoryItem[];
+    consumables: NeonConsumableItem[];
+  }>('/inventory', {
     method: 'POST',
     headers: auth,
     body: JSON.stringify({ itemId, equipped }),
+  });
+}
+
+export async function consumeNeonItem(
+  user: User,
+  itemId: string,
+  matchId?: string | null,
+  idempotencyKey: string = createIdempotencyKey('use')
+) {
+  const auth = await getAuthHeader(user);
+  return requestJson<{
+    ok: true;
+    itemId: string;
+    namePt: string;
+    remainingQuantity: number;
+    matchId: string | null;
+    idempotentReplay?: boolean;
+  }>('/consume', {
+    method: 'POST',
+    headers: {
+      ...auth,
+      'Idempotency-Key': idempotencyKey,
+    },
+    body: JSON.stringify({
+      itemId,
+      ...(matchId ? { matchId } : {}),
+    }),
   });
 }
 
@@ -205,6 +257,7 @@ export async function submitNeonMatchReward(
     duplicate: boolean;
     matchId: string;
     shardsAwarded: number;
+    shardBonusPct?: number;
     balance: number;
     score?: number;
     seasonId: string;

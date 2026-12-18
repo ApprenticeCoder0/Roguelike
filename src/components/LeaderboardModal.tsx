@@ -13,6 +13,11 @@ import {
   type RankingSortField,
 } from '../firebase';
 import { validatePlayerDisplayNameInput } from '../game/firestoreHelpers';
+import { INFINITE_ARENA_LIST, type InfiniteArenaId } from '../game/arenas';
+import {
+  fetchNeonRankings,
+  type NeonRankingEntry,
+} from '../services/neonEconomyClient';
 import { MatchDetailModal } from './MatchDetailModal';
 import {
   GrimoireFolio,
@@ -46,6 +51,13 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
   onSignIn,
   onClose,
 }) => {
+  const [boardSource, setBoardSource] = useState<'legacy' | 'neon'>('neon');
+  const [neonArenaId, setNeonArenaId] = useState<InfiniteArenaId>('basalt_ruins');
+  const [neonScope, setNeonScope] = useState<'all_time' | 'weekly' | 'season'>('all_time');
+  const [neonEntries, setNeonEntries] = useState<NeonRankingEntry[]>([]);
+  const [neonPeriodLabel, setNeonPeriodLabel] = useState<string>('');
+  const [neonLoading, setNeonLoading] = useState<boolean>(false);
+  const [neonError, setNeonError] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<RankingSortField>('monstersSlain');
   const [entries, setEntries] = useState<RankingEntryDto[]>([]);
   const [totalPlayers, setTotalPlayers] = useState<number>(0);
@@ -155,6 +167,36 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
     void loadBoard();
   }, [loadBoard]);
 
+  const loadNeonBoard = useCallback(async () => {
+    setNeonLoading(true);
+    setNeonError(null);
+    const res = await fetchNeonRankings({
+      arenaId: neonArenaId,
+      scope: neonScope,
+      limit: 50,
+    });
+    if (res.ok) {
+      setNeonEntries(res.data.entries);
+      if (res.data.scope === 'weekly' && res.data.weekKey) {
+        setNeonPeriodLabel(`Semana ${res.data.weekKey}`);
+      } else if (res.data.scope === 'season' && res.data.seasonId) {
+        setNeonPeriodLabel(`Temporada ${res.data.seasonId}`);
+      } else {
+        setNeonPeriodLabel('Histórico Geral');
+      }
+    } else {
+      setNeonEntries([]);
+      setNeonError(res.error);
+    }
+    setNeonLoading(false);
+  }, [neonArenaId, neonScope]);
+
+  useEffect(() => {
+    if (boardSource === 'neon') {
+      void loadNeonBoard();
+    }
+  }, [boardSource, loadNeonBoard]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.code === 'Escape' && !selectedProfile) {
@@ -188,12 +230,13 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
             type="button"
             onClick={() => {
               triggerUiTick('select');
-              void loadBoard();
+              if (boardSource === 'neon') void loadNeonBoard();
+              else void loadBoard();
             }}
-            disabled={loading}
+            disabled={boardSource === 'neon' ? neonLoading : loading}
             className="px-2.5 py-1.5 pixel-btn-stone font-pixel-ui text-[10px] font-bold text-[#f3d078] flex items-center gap-1.5 cursor-pointer"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${(boardSource === 'neon' ? neonLoading : loading) ? 'animate-spin' : ''}`} />
             <span>Atualizar</span>
           </button>
         }
@@ -357,6 +400,155 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
           </div>
         )}
 
+        {/* Source Switcher: Neon Map Rankings vs Legacy Global Ranking */}
+        <div className="flex flex-wrap items-center gap-1.5 mb-2 shrink-0">
+          <button
+            type="button"
+            data-testid="ranking-source-neon"
+            aria-pressed={boardSource === 'neon'}
+            onClick={() => {
+              triggerUiTick('select');
+              setBoardSource('neon');
+            }}
+            className={`px-3 py-1.5 border-2 font-pixel-ui text-[10px] font-bold cursor-pointer ${
+              boardSource === 'neon'
+                ? 'bg-[#2b1f13] border-[#f3d078] text-[#f3d078]'
+                : 'pixel-btn-stone border-[#33271e] text-[#c4b59e]'
+            }`}
+          >
+            Por Mapa &amp; Temporada
+          </button>
+          <button
+            type="button"
+            data-testid="ranking-source-legacy"
+            aria-pressed={boardSource === 'legacy'}
+            onClick={() => {
+              triggerUiTick('select');
+              setBoardSource('legacy');
+            }}
+            className={`px-3 py-1.5 border-2 font-pixel-ui text-[10px] font-bold cursor-pointer ${
+              boardSource === 'legacy'
+                ? 'bg-[#2b1f13] border-[#f3d078] text-[#f3d078]'
+                : 'pixel-btn-stone border-[#33271e] text-[#c4b59e]'
+            }`}
+          >
+            Global (Histórico)
+          </button>
+        </div>
+
+        {boardSource === 'neon' ? (
+          <>
+            <div className="instrument-bar p-2.5 mb-2 space-y-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(['all_time', 'weekly', 'season'] as const).map((sc) => {
+                  const active = neonScope === sc;
+                  const label =
+                    sc === 'all_time'
+                      ? 'Geral'
+                      : sc === 'weekly'
+                      ? 'Semanal'
+                      : 'Temporada (28d)';
+                  return (
+                    <button
+                      key={sc}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        triggerUiTick('select');
+                        setNeonScope(sc);
+                      }}
+                      className={`px-2.5 py-1 border font-pixel-ui text-[10px] font-bold cursor-pointer ${
+                        active
+                          ? 'bg-[#1c1326] border-[#c084fc] text-[#f3e8ff]'
+                          : 'pixel-btn-stone border-[#33271e] text-[#c4b59e]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+                {neonPeriodLabel && (
+                  <span className="ml-auto font-pixel text-sm text-[#9e8f7a]">
+                    {neonPeriodLabel}
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-1">
+                {INFINITE_ARENA_LIST.map((arena) => {
+                  const active = neonArenaId === arena.id;
+                  return (
+                    <button
+                      key={arena.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        triggerUiTick('select');
+                        setNeonArenaId(arena.id);
+                      }}
+                      className={`px-2 py-1 border font-pixel-ui text-[9px] font-bold truncate cursor-pointer last:col-span-2 sm:last:col-span-1 ${
+                        active
+                          ? 'bg-[#2b1f13] border-[#f3d078] text-[#f3d078]'
+                          : 'pixel-btn-stone border-[#33271e] text-[#c4b59e]'
+                      }`}
+                    >
+                      {arena.namePt}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto touch-scroll-y pr-1">
+              {neonError ? (
+                <div className="instrument-bar p-6 text-center font-pixel text-lg text-[#fca5a5]">
+                  {neonError}
+                </div>
+              ) : neonLoading && neonEntries.length === 0 ? (
+                <div className="instrument-bar p-8 text-center font-pixel text-xl text-[#9e8f7a]">
+                  Consultando ranking do mapa...
+                </div>
+              ) : neonEntries.length === 0 ? (
+                <div className="instrument-bar p-8 text-center font-pixel text-xl text-[#9e8f7a]">
+                  Nenhum registro neste mapa/período ainda. Conclua uma expedição com conta Google verificada!
+                </div>
+              ) : (
+                <div className="space-y-1.5 min-w-0">
+                  <div className="grid grid-cols-12 gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 border-b-2 border-[#33271e] font-pixel-ui text-[9px] sm:text-[10px] text-[#9e8f7a] uppercase min-w-0">
+                    <div className="col-span-2 sm:col-span-1">#</div>
+                    <div className="col-span-5 sm:col-span-4 truncate">Sobrevivente</div>
+                    <div className="col-span-2 text-right truncate">Onda</div>
+                    <div className="col-span-3 text-right truncate">Abates</div>
+                    <div className="hidden sm:block sm:col-span-2 text-right truncate">Score</div>
+                  </div>
+                  {neonEntries.map((row) => (
+                    <div
+                      key={`${row.rank}-${row.publicTag}`}
+                      className="grid grid-cols-12 gap-1.5 sm:gap-2 items-center px-2 sm:px-3 py-2 instrument-bar"
+                    >
+                      <div className="col-span-2 sm:col-span-1 font-pixel-ui text-xs font-bold text-[#f3d078] tabular-nums">
+                        #{row.rank}
+                      </div>
+                      <div className="col-span-5 sm:col-span-4 min-w-0 truncate font-pixel text-base sm:text-lg text-[#e8dcc8]">
+                        {row.displayName}{' '}
+                        <span className="text-[#9e8f7a]">{row.publicTag}</span>
+                      </div>
+                      <div className="col-span-2 text-right font-pixel text-sm sm:text-lg text-[#7ac78f] tabular-nums">
+                        W{row.bestWave}
+                      </div>
+                      <div className="col-span-3 text-right font-pixel text-sm sm:text-lg text-[#e8dcc8] tabular-nums">
+                        {formatCompactNumber(row.bestKills)}
+                      </div>
+                      <div className="hidden sm:block sm:col-span-2 text-right font-pixel text-base text-[#f3d078] tabular-nums">
+                        {formatCompactNumber(row.score)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </>
+        ) : (
+        <>
         {/* Ranking Category Selector */}
         <GrimoireTabNav<RankingSortField>
           activeId={sortBy}
@@ -475,6 +667,8 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
             </div>
           )}
         </div>
+        </>
+        )}
       </GrimoireFolio>
 
       {selectedProfile && (

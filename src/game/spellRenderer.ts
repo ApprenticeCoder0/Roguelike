@@ -602,7 +602,8 @@ export class SpellPixelRenderer {
     y: number,
     radius: number,
     runTime: number = 0,
-    spellId?: SpellId
+    spellId?: SpellId,
+    cosmeticTint?: { primary: string; secondary: string; glow: string } | null
   ): void {
     const key = spellId === 'astral_orbit' ? 'astral_orbit' : isSolar ? 'solar_core' : 'satellite';
     const spr = this.projectileSprites.get(key);
@@ -612,30 +613,43 @@ export class SpellPixelRenderer {
 
     // Outer pulsing energy halo + rotating 4-point runic star
     const pulse = 1 + Math.sin(runTime * 8 + x * 0.04) * 0.14;
+    const haloColor =
+      cosmeticTint?.glow ||
+      (spellId === 'astral_orbit' ? '#c084fc' : isSolar ? '#ef4444' : '#f3d078');
+    const starColor =
+      cosmeticTint?.secondary ||
+      (spellId === 'astral_orbit' ? '#f3d078' : isSolar ? '#fef08a' : '#fff5e4');
     ctx.save();
-    ctx.globalAlpha = 0.34;
-    ctx.fillStyle = spellId === 'astral_orbit' ? '#c084fc' : isSolar ? '#ef4444' : '#f3d078';
+    ctx.globalAlpha = cosmeticTint ? 0.45 : 0.34;
+    ctx.fillStyle = haloColor;
     ctx.beginPath();
-    ctx.arc(ix, iy, Math.round(dim * 0.65 * pulse), 0, Math.PI * 2);
+    ctx.arc(ix, iy, Math.round(dim * 0.68 * pulse), 0, Math.PI * 2);
     ctx.fill();
-    ctx.globalAlpha = 0.9;
+    ctx.globalAlpha = 0.92;
     this.drawFourPointRunicSparkle(
       ctx,
       ix,
       iy,
-      Math.round(dim * 0.72),
+      Math.round(dim * 0.74),
       runTime * (spellId === 'astral_orbit' ? 3.8 : 2.6),
-      spellId === 'astral_orbit' ? '#f3d078' : isSolar ? '#fef08a' : '#fff5e4'
+      starColor
     );
     ctx.restore();
 
     if (spr) {
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(spr, ix - Math.round(dim / 2), iy - Math.round(dim / 2), dim, dim);
+      if (cosmeticTint) {
+        ctx.save();
+        ctx.strokeStyle = cosmeticTint.primary;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(ix - Math.round(dim * 0.42), iy - Math.round(dim * 0.42), Math.round(dim * 0.84), Math.round(dim * 0.84));
+        ctx.restore();
+      }
     } else {
-      ctx.fillStyle = spellId === 'astral_orbit' ? '#c084fc' : isSolar ? '#d96b27' : '#c89d54';
+      ctx.fillStyle = cosmeticTint?.primary || (spellId === 'astral_orbit' ? '#c084fc' : isSolar ? '#d96b27' : '#c89d54');
       ctx.fillRect(ix - 8, iy - 8, 16, 16);
-      ctx.fillStyle = '#fff5e4';
+      ctx.fillStyle = cosmeticTint?.secondary || '#fff5e4';
       ctx.fillRect(ix - 4, iy - 4, 8, 8);
     }
   }

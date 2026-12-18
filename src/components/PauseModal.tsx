@@ -1,7 +1,10 @@
 import React from 'react';
+import { FlaskConical } from 'lucide-react';
 import { PlayerStats, ActiveSpell, InventoryItem } from '../game/types';
 import { BASE_SPELLS } from '../game/spells';
 import { getItemMaxStacks, getItemStackCount } from '../game/loot';
+import type { NeonConsumableItem } from '../services/neonEconomyClient';
+import { CONSUMABLE_DEFS } from '../game/cosmetics';
 import { MusicNowPlaying } from './MusicNowPlaying';
 import {
   CAMERA_ZOOM_DEFAULT,
@@ -32,6 +35,10 @@ interface PauseModalProps {
   inventory: InventoryItem[];
   cameraZoom?: number;
   onChangeCameraZoom?: (zoom: number) => void;
+  consumables?: NeonConsumableItem[];
+  activeConsumablesUsed?: string[];
+  busyConsumableId?: string | null;
+  onConsumeItem?: (itemId: string) => void;
   onResume: () => void;
   onAbandon: () => void;
   onOpenEncyclopedia: () => void;
@@ -51,6 +58,10 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   inventory,
   cameraZoom = CAMERA_ZOOM_DEFAULT,
   onChangeCameraZoom,
+  consumables = [],
+  activeConsumablesUsed = [],
+  busyConsumableId = null,
+  onConsumeItem,
   onResume,
   onAbandon,
   onOpenEncyclopedia,
@@ -229,6 +240,52 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                   }`}
                 >
                   {pct}%
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {onConsumeItem && consumables.length > 0 && (
+        <div
+          data-testid="pause-consumables"
+          className="instrument-bar px-2.5 py-2 mb-2 shrink-0 space-y-1.5"
+        >
+          <div className="font-pixel-ui text-[10px] font-bold text-[#7ac78f] flex items-center gap-1.5">
+            <FlaskConical className="w-3.5 h-3.5 shrink-0" />
+            <span>Consumíveis Rápidos</span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {consumables.map((item) => {
+              const def = CONSUMABLE_DEFS[item.itemId];
+              const used = activeConsumablesUsed.includes(item.itemId);
+              const busy = busyConsumableId === item.itemId;
+              return (
+                <button
+                  key={item.itemId}
+                  type="button"
+                  disabled={used || busy}
+                  onClick={() => {
+                    triggerUiTick('select');
+                    onConsumeItem(item.itemId);
+                  }}
+                  title={def?.shortEffectPt || item.descriptionPt}
+                  className={`min-h-[30px] px-2.5 py-1 border font-pixel-ui text-[10px] font-bold cursor-pointer flex items-center gap-1.5 ${
+                    used
+                      ? 'bg-[#1a2e22] border-[#4e9a67] text-[#a7f3d0] cursor-not-allowed'
+                      : 'pixel-btn-stone border-[#c89d54] text-[#f3d078]'
+                  }`}
+                >
+                  <span
+                    className="w-2 h-2 shrink-0"
+                    style={{ backgroundColor: item.accentColor }}
+                    aria-hidden="true"
+                  />
+                  <span className="truncate max-w-[140px]">{item.namePt}</span>
+                  <span className="tabular-nums opacity-90">
+                    {busy ? '...' : used ? 'Ativo' : `x${item.quantity}`}
+                  </span>
                 </button>
               );
             })}

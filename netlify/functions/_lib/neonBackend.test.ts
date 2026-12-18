@@ -3,7 +3,17 @@ import crypto from 'node:crypto';
 import test from 'node:test';
 import { INFINITE_ARENA_LIST } from '../../../src/game/arenas.ts';
 import {
+  CONSUMABLE_DEFS,
+  COSMETIC_PALETTES,
+  OFFICIAL_CONSUMABLE_IDS,
+  buildActiveCosmeticLoadout,
+  resolveCosmeticPalette,
+} from '../../../src/game/cosmetics.ts';
+import {
   ALLOWED_ARENA_IDS,
+  MAX_SHARDS_PER_RUN,
+  SHARD_ELIXIR_BONUS_PCT,
+  applyShardElixirBonus,
   computeMatchRewardAndValidation,
   derivePublicTag,
   getIsoWeekKey,
@@ -243,3 +253,53 @@ test('Economy rules match all game arenas, compute 28-day seasons/weeks, and enf
   assert.equal(sanitizePublicDisplayName('  <b>Hero</b>  '), 'bHero/b');
   assert.match(derivePublicTag('uid-abc'), /^#[0-9A-F]{6}$/);
 });
+
+test('Official cosmetics palettes, 6 consumables, loadout builder, and shard elixir bonus behave accurately', () => {
+  // Shard elixir bonus math & hard cap
+  assert.equal(SHARD_ELIXIR_BONUS_PCT, 35);
+  assert.equal(applyShardElixirBonus(100, 0), 100);
+  assert.equal(applyShardElixirBonus(100, 35), 135);
+  assert.equal(applyShardElixirBonus(MAX_SHARDS_PER_RUN, 35), MAX_SHARDS_PER_RUN);
+  assert.equal(applyShardElixirBonus(-50, 35), 0);
+
+  // All 6 official consumables exist with valid labels & accent colors
+  assert.equal(OFFICIAL_CONSUMABLE_IDS.length, 6);
+  for (const id of OFFICIAL_CONSUMABLE_IDS) {
+    const def = CONSUMABLE_DEFS[id];
+    assert.ok(def && def.namePt.length > 0 && def.shortEffectPt.length > 0);
+    assert.match(def.accentColor, /^#[0-9a-fA-F]{6}$/);
+  }
+
+  // Every visual palette resolves cleanly
+  const paletteKeys = Object.keys(COSMETIC_PALETTES);
+  assert.equal(paletteKeys.length, 21);
+  for (const key of paletteKeys) {
+    const resolved = resolveCosmeticPalette(key);
+    assert.ok(resolved);
+    assert.match(resolved.primary, /^#[0-9a-fA-F]{6}$/);
+    assert.match(resolved.secondary, /^#[0-9a-fA-F]{6}$/);
+    assert.match(resolved.glow, /^#[0-9a-fA-F]{6}$/);
+  }
+
+  // Loadout maps every equipped category and skips unequipped items
+  const loadout = buildActiveCosmeticLoadout([
+    { itemId: 'aura_lunar_mist', category: 'aura', equipped: true, namePt: 'Aura Névoa Lunar', accentColor: '#7dd3fc', visualKey: 'aura_lunar' },
+    { itemId: 'aura_ember_sigil', category: 'aura', equipped: false, namePt: 'Aura Selo de Brasa', accentColor: '#f97316', visualKey: 'aura_ember' },
+    { itemId: 'class_void_emissary', category: 'class_skin', equipped: true, namePt: 'Veste Emissário', accentColor: '#a855f7', visualKey: 'class_void' },
+    { itemId: 'spell_azure_frost', category: 'spell_theme', equipped: true, namePt: 'Magias: Gelo Astral', accentColor: '#7dd3fc', visualKey: 'spell_frost' },
+    { itemId: 'fusion_abyssal_nova', category: 'fusion_theme', equipped: true, namePt: 'Fusões: Nova do Abismo', accentColor: '#f43f5e', visualKey: 'fusion_abyssal' },
+    { itemId: 'trail_starlight', category: 'trail', equipped: true, namePt: 'Rastro Poeira Estelar', accentColor: '#fde047', visualKey: 'trail_starlight' },
+    { itemId: 'frame_obsidian_gold', category: 'frame', equipped: true, namePt: 'Moldura Obsidiana', accentColor: '#f3d078', visualKey: 'frame_obsidian' },
+    { itemId: 'title_eclipse_hunter', category: 'title', equipped: true, namePt: 'Título: Caçador do Eclipse', accentColor: '#fde047', visualKey: 'title_hunter' },
+    { itemId: 'portal_blood_moon', category: 'portal', equipped: true, namePt: 'Portal Lua de Sangue', accentColor: '#f43f5e', visualKey: 'portal_blood' },
+  ]);
+  assert.equal(loadout.aura?.visualKey, 'aura_lunar');
+  assert.equal(loadout.classSkin?.visualKey, 'class_void');
+  assert.equal(loadout.spellTheme?.visualKey, 'spell_frost');
+  assert.equal(loadout.fusionTheme?.visualKey, 'fusion_abyssal');
+  assert.equal(loadout.trail?.visualKey, 'trail_starlight');
+  assert.equal(loadout.frame?.visualKey, 'frame_obsidian');
+  assert.equal(loadout.title?.namePt, 'Caçador do Eclipse');
+  assert.equal(loadout.portal?.visualKey, 'portal_blood');
+});
+

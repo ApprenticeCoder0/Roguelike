@@ -35,6 +35,7 @@ import {
   PixelCornerBrackets,
   PixelGearIcon,
   PixelGrimoireIcon,
+  PixelShardIcon,
   PixelSwordIcon,
   PixelTrophyIcon,
   PixelWaxSealDiamond,
@@ -64,6 +65,8 @@ interface TitleScreenProps {
   onStart: () => void;
   onOpenDungeonSetup: () => void;
   onOpenLeaderboard: () => void;
+  onOpenFragmentMarket?: () => void;
+  neonShardBalance?: number | null;
   onOpenEncyclopedia: () => void;
   onOpenCharacterSelect: () => void;
   onOpenAchievements: () => void;
@@ -103,6 +106,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onStart,
   onOpenDungeonSetup,
   onOpenLeaderboard,
+  onOpenFragmentMarket,
+  neonShardBalance = null,
   onOpenEncyclopedia,
   onOpenCharacterSelect,
   onOpenAchievements,
@@ -623,6 +628,31 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   <span className="text-[#c89d54] group-hover:translate-x-0.5 transition-transform shrink-0">▸</span>
                 </span>
               </button>
+
+              {onOpenFragmentMarket && (
+                <button
+                  type="button"
+                  data-testid="open-fragment-market"
+                  onClick={() => {
+                    triggerUiTick('select');
+                    onOpenFragmentMarket();
+                  }}
+                  className="group w-full px-3 sm:px-3.5 py-1.5 sm:py-2 folio-nav-plate border-[#7c4d99] flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5 sm:gap-2 cursor-pointer min-w-0"
+                >
+                  <span className="font-pixel-title text-[10px] sm:text-[11px] text-[#e9d5ff] group-hover:text-[#f3d078] flex items-center gap-2 sm:gap-2.5 min-w-0">
+                    <PixelShardIcon className="w-4 h-4 shrink-0" />
+                    <span className="truncate">MERCADO DE FRAGMENTOS</span>
+                  </span>
+                  <span className="font-pixel-title text-[8px] sm:text-[9px] text-[#c084fc] ml-auto flex items-center gap-1.5 max-w-full min-w-0 tabular-nums">
+                    <span className="truncate">
+                      {neonShardBalance !== null
+                        ? `${neonShardBalance.toLocaleString('pt-BR')} FRAG`
+                        : 'COSMÉTICOS & CARTEIRA'}
+                    </span>
+                    <span className="text-[#c89d54] group-hover:translate-x-0.5 transition-transform shrink-0">▸</span>
+                  </span>
+                </button>
+              )}
 
               <button
                 onClick={() => {

@@ -1,6 +1,8 @@
 import { getFirebaseProjectId, getSql } from './_lib/db.ts';
 import {
   MIN_SECONDS_BETWEEN_CLAIMS,
+  SHARD_ELIXIR_BONUS_PCT,
+  applyShardElixirBonus,
   computeMatchRewardAndValidation,
   derivePublicTag,
   getIsoWeekKey,
@@ -109,6 +111,20 @@ export default async function handler(req: Request): Promise<Response> {
       ON CONFLICT (season_id) DO NOTHING
     `;
 
+    // Server-side verification: grant +35% shard bonus ONLY if this exact matchId
+    // has a verified cons_shard_elixir consumption recorded in audit_logs by this uid.
+    const boostRows = (await sql`
+      SELECT id
+      FROM audit_logs
+      WHERE uid = ${uid}
+        AND action = 'consumable_use'
+        AND entity_id = 'cons_shard_elixir'
+        AND details->>'matchId' = ${d.matchId}
+      LIMIT 1
+    `) as Array<{ id: string | number }>;
+    const shardBonusPct = boostRows.length > 0 ? SHARD_ELIXIR_BONUS_PCT : 0;
+    const finalShardsAwarded = applyShardElixirBonus(d.shardsAwarded, shardBonusPct);
+
     // Single atomic CTE enforcing rate limit, match uniqueness, wallet credit,
     // ledger append, audit log, rankings, and personal milestones.
     const rows = (await sql`
@@ -125,12 +141,12 @@ export default async function handler(req: Request): Promise<Response> {
         INSERT INTO match_rewards (
           match_id, uid, arena_id, subject_id, class_id,
           wave_reached, kills, bosses_defeated, duration_seconds, damage_dealt,
-          victory, shards_awarded, season_id, week_key
+          victory, shards_awarded, shard_bonus_pct, season_id, week_key
         )
         SELECT
           ${d.matchId}, ${uid}, ${d.arenaId}, ${d.subjectId}, ${d.classId},
           ${d.waveReached}, ${d.kills}, ${d.bossesDefeated}, ${d.durationSeconds}, ${d.damageDealt},
-          ${d.victory}, ${d.shardsAwarded}, ${season.seasonId}, ${weekKey}
+          ${d.victory}, ${finalShardsAwarded}, ${shardBonusPct}, ${season.seasonId}, ${weekKey}
         FROM gate
         ON CONFLICT (match_id) DO NOTHING
         RETURNING match_id, shards_awarded
@@ -149,7 +165,12 @@ export default async function handler(req: Request): Promise<Response> {
       ins_ledger AS (
         INSERT INTO wallet_ledger (uid, entry_type, amount, balance_after, reference_id, metadata)
         SELECT ${uid}, 'match_reward', shards_awarded, shard_balance, ${d.matchId},
-               jsonb_build_object('arenaId', ${d.arenaId}, 'wave', ${d.waveReached}, 'kills', ${d.kills})
+               jsonb_build_object(
+                 'arenaId', ${d.arenaId},
+                 'wave', ${d.waveReached},
+                 'kills', ${d.kills},
+                 'shardBonusPct', ${shardBonusPct}
+               )
         FROM upd_wallet
         RETURNING id
       ),
@@ -162,6 +183,7 @@ export default async function handler(req: Request): Promise<Response> {
                  'kills', ${d.kills},
                  'durationSeconds', ${d.durationSeconds},
                  'shardsAwarded', shards_awarded,
+                 'shardBonusPct', ${shardBonusPct},
                  'seasonId', ${season.seasonId},
                  'weekKey', ${weekKey}
                )
@@ -274,6 +296,7 @@ export default async function handler(req: Request): Promise<Response> {
       matchId: d.matchId,
       arenaId: d.arenaId,
       shardsAwarded: Number(r.awarded),
+      shardBonusPct,
       balance: Number(r.new_balance ?? 0),
       score: d.score,
       seasonId: season.seasonId,

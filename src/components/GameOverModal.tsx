@@ -7,6 +7,7 @@ import {
   PixelChestIcon,
   PixelClockIcon,
   PixelCrownIcon,
+  PixelShardIcon,
   PixelSkullIcon,
   PixelSpellGlyph,
   PixelSwordIcon,
@@ -14,10 +15,18 @@ import {
   triggerUiTick,
 } from './grimoire/AbyssalPrimitives';
 
+export interface GameOverNeonRewardInfo {
+  status: 'awarded' | 'note';
+  shardsAwarded?: number;
+  balance?: number;
+  message: string;
+}
+
 interface GameOverModalProps {
   summary: RunSummary;
   subject?: SubjectId;
   charClass?: ClassId;
+  neonReward?: GameOverNeonRewardInfo | null;
   onRestart: () => void;
   onHome: () => void;
 }
@@ -26,6 +35,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   summary,
   subject = 'human',
   charClass = 'wizard',
+  neonReward = null,
   onRestart,
   onHome,
 }) => {
@@ -155,6 +165,20 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
             </span>
           </div>
         </div>
+
+        {neonReward && (
+          <div
+            data-testid="gameover-neon-reward"
+            className={`w-full mb-3 px-3 py-2 border flex flex-wrap items-center justify-center gap-2 font-pixel text-base ${
+              neonReward.status === 'awarded'
+                ? 'bg-[#1c1326] border-[#a855f7] text-[#f3e8ff]'
+                : 'bg-[#14100c] border-[#4a3723] text-[#c4b59e]'
+            }`}
+          >
+            <PixelShardIcon className="w-4 h-4 shrink-0" />
+            <span>{neonReward.message}</span>
+          </div>
+        )}
 
         {/* Magics Wielded */}
         {summary.activeSpells.length > 0 && (

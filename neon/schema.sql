@@ -47,13 +47,25 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_wallet_ledger_unique_ref
 -- 3. Official server-authoritative Fragment Market catalog
 CREATE TABLE IF NOT EXISTS market_catalog (
   item_id                TEXT PRIMARY KEY,
-  category               TEXT NOT NULL CHECK (category IN ('aura', 'trail', 'frame', 'title', 'staff_tint', 'portal')),
+  category               TEXT NOT NULL CHECK (category IN (
+                           'aura',
+                           'class_skin',
+                           'spell_theme',
+                           'fusion_theme',
+                           'trail',
+                           'frame',
+                           'title',
+                           'staff_tint',
+                           'portal',
+                           'consumable'
+                         )),
   name_pt                TEXT NOT NULL,
   description_pt         TEXT NOT NULL,
   rarity                 TEXT NOT NULL CHECK (rarity IN ('common', 'rare', 'epic', 'legendary', 'mythic')),
   price_shards           INTEGER NOT NULL CHECK (price_shards > 0),
   accent_color           TEXT NOT NULL DEFAULT '#c89d54',
   visual_key             TEXT NOT NULL,
+  max_stack              INTEGER NOT NULL DEFAULT 1,
   is_active              BOOLEAN NOT NULL DEFAULT TRUE,
   sort_order             INTEGER NOT NULL DEFAULT 0,
   created_at             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -61,6 +73,8 @@ CREATE TABLE IF NOT EXISTS market_catalog (
 );
 
 -- 4. Completed purchases (immutable record of price paid at purchase time)
+-- Repeat purchases are allowed for stackable consumables; permanent cosmetics
+-- remain unique via cosmetic_inventory PRIMARY KEY (uid, item_id) + purchase check.
 CREATE TABLE IF NOT EXISTS purchases (
   id                     BIGSERIAL PRIMARY KEY,
   uid                    TEXT NOT NULL REFERENCES wallets(uid) ON DELETE RESTRICT,
@@ -68,7 +82,6 @@ CREATE TABLE IF NOT EXISTS purchases (
   price_paid             INTEGER NOT NULL CHECK (price_paid > 0),
   idempotency_key        TEXT NOT NULL,
   created_at             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE (uid, item_id),
   UNIQUE (uid, idempotency_key)
 );
 CREATE INDEX IF NOT EXISTS idx_purchases_uid_created
@@ -86,6 +99,17 @@ CREATE TABLE IF NOT EXISTS cosmetic_inventory (
 CREATE INDEX IF NOT EXISTS idx_cosmetic_inventory_uid
   ON cosmetic_inventory (uid);
 
+-- 5b. Stackable consumable inventory (server-owned charges)
+CREATE TABLE IF NOT EXISTS consumable_inventory (
+  uid                    TEXT NOT NULL REFERENCES wallets(uid) ON DELETE RESTRICT,
+  item_id                TEXT NOT NULL REFERENCES market_catalog(item_id) ON DELETE RESTRICT,
+  quantity               INTEGER NOT NULL DEFAULT 0 CHECK (quantity >= 0),
+  updated_at             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (uid, item_id)
+);
+CREATE INDEX IF NOT EXISTS idx_consumable_inventory_uid
+  ON consumable_inventory (uid);
+
 -- 6. Match rewards (1 reward claim per match_id, server-validated)
 CREATE TABLE IF NOT EXISTS match_rewards (
   match_id               TEXT PRIMARY KEY,
@@ -100,6 +124,7 @@ CREATE TABLE IF NOT EXISTS match_rewards (
   damage_dealt           BIGINT NOT NULL DEFAULT 0 CHECK (damage_dealt >= 0),
   victory                BOOLEAN NOT NULL DEFAULT FALSE,
   shards_awarded         INTEGER NOT NULL CHECK (shards_awarded >= 0),
+  shard_bonus_pct        INTEGER NOT NULL DEFAULT 0,
   season_id              TEXT NOT NULL,
   week_key               TEXT NOT NULL,
   created_at             TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -251,23 +276,52 @@ CREATE INDEX IF NOT EXISTS idx_audit_logs_uid_created
   ON audit_logs (uid, created_at DESC);
 
 -- =============================================================================
--- Initial Official Fragment Market Catalog Seed (idempotent)
--- Only cosmetics — zero pay-to-win stats.
+-- Official Fragment Market Catalog Seed (29 products — idempotent)
 -- =============================================================================
 INSERT INTO market_catalog (
-  item_id, category, name_pt, description_pt, rarity, price_shards, accent_color, visual_key, sort_order
+  item_id, category, name_pt, description_pt, rarity, price_shards, accent_color, visual_key, max_stack, sort_order
 ) VALUES
-  ('aura_ember_sigil',     'aura',       'Aura Selo de Brasa',       'Anel rúnico incandescente que pulsa sob o personagem.',            'common',    250,  '#f97316', 'aura_ember',     10),
-  ('aura_lunar_mist',      'aura',       'Aura Névoa Lunar',         'Bruma prateada estelar girando ao redor da silhueta.',            'rare',      600,  '#7dd3fc', 'aura_lunar',     20),
-  ('aura_eclipse_crown',   'aura',       'Aura Coroa do Eclipse',    'Halo violeta e dourado inspirado no Soberano do Eclipse.',         'legendary', 1800, '#c084fc', 'aura_eclipse',   30),
-  ('trail_ash_sparks',     'trail',      'Rastro Faíscas de Cinza',  'Centelhas discretas deixadas ao caminhar pela arena.',             'common',    200,  '#fb923c', 'trail_ash',      40),
-  ('trail_void_petals',    'trail',      'Rastro Pétalas do Vazio',  'Fragmentos etéreos violeta que se dissipam no ar.',                'epic',      1100, '#a855f7', 'trail_void',     50),
-  ('frame_obsidian_gold',  'frame',      'Moldura Obsidiana & Ouro', 'Borda de grimório para destaque no Ranking Global.',               'rare',      550,  '#f3d078', 'frame_obsidian', 60),
-  ('frame_crimson_seal',   'frame',      'Moldura Selo Carmesim',    'Selo imperial de sangue para seu perfil no ranking.',              'epic',      1200, '#e11d48', 'frame_crimson',  70),
-  ('title_abyss_walker',   'title',      'Título: Errante do Abismo','Título exibido ao lado do seu nome nas tabelas de classificação.', 'rare',      450,  '#94a3b8', 'title_walker',   80),
-  ('title_eclipse_hunter', 'title',      'Título: Caçador do Eclipse','Título lendário reservado aos veteranos do Abismo.',              'legendary', 2000, '#fde047', 'title_hunter',   90),
-  ('portal_blood_moon',    'portal',     'Portal Lua de Sangue',     'Efeito visual carmesim ao iniciar e encerrar expedições.',         'mythic',    3200, '#f43f5e', 'portal_blood',   100)
-ON CONFLICT (item_id) DO NOTHING;
+  ('aura_ember_sigil',       'aura',         'Aura Selo de Brasa',          'Anel rúnico incandescente que gira sob o personagem.',                    'common',    250,  '#f97316', 'aura_ember',          1,  10),
+  ('aura_lunar_mist',        'aura',         'Aura Névoa Lunar',            'Bruma prateada estelar girando ao redor da silhueta.',                    'rare',      600,  '#7dd3fc', 'aura_lunar',          1,  20),
+  ('aura_eclipse_crown',     'aura',         'Aura Coroa do Eclipse',       'Halo violeta e dourado inspirado no Soberano do Eclipse.',                 'legendary', 1800, '#c084fc', 'aura_eclipse',        1,  30),
+  ('aura_celestial_halo',    'aura',         'Aura Halo Celestial',         'Círculo dourado sagrado com partículas de luz em torno dos pés.',         'mythic',    2600, '#fef08a', 'aura_celestial',      1,  35),
+  ('class_arcane_royal',     'class_skin',   'Manto Arcano Real',           'Contorno azul-real e runas douradas flutuantes em qualquer classe.',       'rare',      900,  '#60a5fa', 'class_royal',         1,  40),
+  ('class_crimson_sovereign','class_skin',   'Traje Soberano Carmesim',     'Aura de sangue e brasão carmesim ao redor da silhueta da classe.',        'epic',      1600, '#e11d48', 'class_crimson',       1,  45),
+  ('class_void_emissary',    'class_skin',   'Veste Emissário do Vazio',    'Cristais etéreos violeta orbitando o personagem em combate.',             'legendary', 2400, '#a855f7', 'class_void',          1,  50),
+  ('class_golden_archon',    'class_skin',   'Indumentária Arconte Dourado','Halo imperial dourado e faíscas solares exclusivas do Arconte.',         'mythic',    3500, '#facc15', 'class_archon',        1,  55),
+  ('spell_azure_frost',      'spell_theme',  'Magias: Gelo Astral',         'Aplica paleta glacial celeste a todos os projéteis de magia.',            'rare',      750,  '#7dd3fc', 'spell_frost',         1,  60),
+  ('spell_crimson_blood',    'spell_theme',  'Magias: Chama de Sangue',     'Tinge projéteis arcanos e satélites com brilho carmesim intenso.',        'epic',      1250, '#fb7185', 'spell_crimson',       1,  65),
+  ('spell_emerald_plague',   'spell_theme',  'Magias: Esmeralda Tóxica',    'Converte o brilho das magias em energia esmeralda abissal.',              'epic',      1100, '#4ade80', 'spell_emerald',       1,  70),
+  ('spell_eclipse_violet',   'spell_theme',  'Magias: Eclipse Violeta',     'Projéteis com núcleo violeta e rastro astral do Eclipse.',                'legendary', 2100, '#c084fc', 'spell_eclipse',       1,  75),
+  ('fusion_supernova_gold',  'fusion_theme', 'Fusões: Supernova Dourada',   'Fusões brilham em ouro incandescente com halo solar pulsante.',           'epic',      1500, '#fbbf24', 'fusion_supernova',    1,  80),
+  ('fusion_astral_prism',    'fusion_theme', 'Fusões: Prisma Astral',       'Fusões emanam energia ciano e magenta prismática em combate.',            'legendary', 2200, '#38bdf8', 'fusion_prism',        1,  85),
+  ('fusion_abyssal_nova',    'fusion_theme', 'Fusões: Nova do Abismo',      'Efeito mítico carmesim e dourado exclusivo para magias fundidas.',        'mythic',    3400, '#f43f5e', 'fusion_abyssal',      1,  90),
+  ('trail_ash_sparks',       'trail',        'Rastro Faíscas de Cinza',     'Centelhas discretas deixadas ao caminhar pela arena.',                    'common',    200,  '#fb923c', 'trail_ash',           1,  95),
+  ('trail_void_petals',      'trail',        'Rastro Pétalas do Vazio',     'Fragmentos etéreos violeta que se dissipam no ar.',                       'epic',      1100, '#a855f7', 'trail_void',          1, 100),
+  ('trail_starlight',        'trail',        'Rastro Poeira Estelar',       'Partículas douradas e azuis cintilando a cada passo.',                    'legendary', 1900, '#fde047', 'trail_starlight',     1, 105),
+  ('frame_obsidian_gold',    'frame',        'Moldura Obsidiana & Ouro',    'Borda de grimório para destaque no Ranking Global.',                      'rare',      550,  '#f3d078', 'frame_obsidian',      1, 110),
+  ('frame_crimson_seal',     'frame',        'Moldura Selo Carmesim',       'Selo imperial de sangue para seu perfil no ranking.',                     'epic',      1200, '#e11d48', 'frame_crimson',       1, 115),
+  ('title_abyss_walker',     'title',        'Título: Errante do Abismo',   'Título exibido ao lado do seu nome nas tabelas de classificação.',        'rare',      450,  '#94a3b8', 'title_walker',        1, 120),
+  ('title_eclipse_hunter',   'title',        'Título: Caçador do Eclipse',  'Título lendário reservado aos veteranos do Abismo.',                      'legendary', 2000, '#fde047', 'title_hunter',        1, 125),
+  ('portal_blood_moon',      'portal',       'Portal Lua de Sangue',        'Efeito visual carmesim ao iniciar expedições na arena.',                  'mythic',    3200, '#f43f5e', 'portal_blood',        1, 130),
+  ('cons_crimson_elixir',    'consumable',   'Elixir Carmesim',             'Uso em partida: cura 100% da Vida e concede +25% HP Máximo.',             'common',    120,  '#ef4444', 'cons_crimson_elixir', 99, 140),
+  ('cons_magnet_scroll',     'consumable',   'Pergaminho do Ímã',           'Uso em partida: +60% alcance de coleta de orbes até o fim da run.',       'common',    100,  '#38bdf8', 'cons_magnet_scroll',  99, 145),
+  ('cons_arcane_surge',      'consumable',   'Essência do Surto Arcano',    'Uso em partida: +18% dano arcano e -10% recarga até o fim da run.',       'rare',      180,  '#a855f7', 'cons_arcane_surge',   99, 150),
+  ('cons_aegis_talisman',    'consumable',   'Talismã da Égide',            'Uso em partida: +80 Escudo imediato e +8 Armadura na expedição.',         'rare',      150,  '#7dd3fc', 'cons_aegis_talisman', 99, 155),
+  ('cons_swift_feather',     'consumable',   'Pena da Ventania',            'Uso em partida: +16% velocidade e +8% evasão até o fim da run.',          'common',    110,  '#4ade80', 'cons_swift_feather',  99, 160),
+  ('cons_shard_elixir',      'consumable',   'Tônico de Fragmentos',        'Uso em partida: +35% Fragmentos permanentes ao encerrar a expedição.',    'epic',      220,  '#f3d078', 'cons_shard_elixir',   99, 165)
+ON CONFLICT (item_id) DO UPDATE SET
+  category = EXCLUDED.category,
+  name_pt = EXCLUDED.name_pt,
+  description_pt = EXCLUDED.description_pt,
+  rarity = EXCLUDED.rarity,
+  price_shards = EXCLUDED.price_shards,
+  accent_color = EXCLUDED.accent_color,
+  visual_key = EXCLUDED.visual_key,
+  max_stack = EXCLUDED.max_stack,
+  sort_order = EXCLUDED.sort_order,
+  is_active = TRUE,
+  updated_at = NOW();
 
 -- Seed Season 1 (28-day cycle anchored cleanly in UTC)
 INSERT INTO seasons (season_id, season_number, name_pt, starts_at, ends_at, status)

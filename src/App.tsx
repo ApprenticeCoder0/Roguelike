@@ -100,12 +100,24 @@ import { ChestModal } from './components/ChestModal';
 import { BlackMarketModal } from './components/BlackMarketModal';
 import { AchievementsModal } from './components/AchievementsModal';
 import { SpiritContractsModal } from './components/SpiritContractsModal';
-import { GameOverModal } from './components/GameOverModal';
+import { GameOverModal, type GameOverNeonRewardInfo } from './components/GameOverModal';
 import { CharacterSelectModal } from './components/CharacterSelectModal';
 import { SettingsModal } from './components/SettingsModal';
 import { TutorialModal } from './components/TutorialModal';
 import { AdminTestModal } from './components/AdminTestModal';
 import { LeaderboardModal } from './components/LeaderboardModal';
+import { FragmentMarketModal } from './components/FragmentMarketModal';
+import {
+  consumeNeonItem,
+  fetchNeonInventory,
+  fetchNeonWallet,
+  submitNeonMatchReward,
+  type NeonConsumableItem,
+} from './services/neonEconomyClient';
+import {
+  buildActiveCosmeticLoadout,
+  type ActiveCosmeticLoadout,
+} from './game/cosmetics';
 import { DungeonSetupModal } from './components/dungeon/DungeonSetupModal';
 import { DungeonHUD } from './components/dungeon/DungeonHUD';
 import {
@@ -274,6 +286,15 @@ export default function App() {
   const [showTutorial, setShowTutorial] = useState<boolean>(false);
   const [showAdminSandbox, setShowAdminSandbox] = useState<boolean>(false);
   const [showLeaderboard, setShowLeaderboard] = useState<boolean>(false);
+  const [showFragmentMarket, setShowFragmentMarket] = useState<boolean>(false);
+  const [neonShardBalance, setNeonShardBalance] = useState<number | null>(null);
+  const [activeCosmetics, setActiveCosmetics] = useState<ActiveCosmeticLoadout>({});
+  const [neonConsumables, setNeonConsumables] = useState<NeonConsumableItem[]>([]);
+  const [busyConsumableId, setBusyConsumableId] = useState<string | null>(null);
+  const activeCosmeticsRef = useRef<ActiveCosmeticLoadout>({});
+  activeCosmeticsRef.current = activeCosmetics;
+  const activeMatchIdRef = useRef<string | null>(null);
+  const [lastNeonReward, setLastNeonReward] = useState<GameOverNeonRewardInfo | null>(null);
   const [serverStatus, setServerStatus] = useState<ServerStatusDto | null>(null);
   const activeRankingSessionRef = useRef<RankingSessionDto | null>(null);
   const activeRankingSessionPromiseRef = useRef<Promise<RankingSessionDto | null> | null>(null);
@@ -719,8 +740,89 @@ export default function App() {
         );
         if (prog) setServerProgression(prog);
       }
+
+      // Sync permanent shard reward & map/weekly/season ranking to Neon PostgreSQL
+      if (!currentUser.isAnonymous && currentUser.emailVerified && !summary.sandboxTainted) {
+        const matchId =
+          activeMatchIdRef.current ||
+          session?.runId ||
+          `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+        const neonRes = await submitNeonMatchReward(currentUser, {
+          matchId,
+          arenaId: selectedArenaId,
+          subjectId: summary.subject,
+          classId: summary.characterClass,
+          waveReached: Math.max(1, summary.waveReached),
+          kills: Math.max(0, summary.enemiesSlain),
+          bossesDefeated: Math.max(0, summary.bossesSlain),
+          durationSeconds: Math.max(0, Math.round(summary.survivedTime)),
+          damageDealt: Math.max(0, Math.round(summary.totalDamage)),
+          victory: false,
+          displayName: playerNameProfile?.displayName || currentUser.displayName || 'Viajante',
+        });
+        if (neonRes.ok) {
+          setNeonShardBalance(neonRes.data.balance);
+          const bonusTag =
+            neonRes.data.shardBonusPct && neonRes.data.shardBonusPct > 0
+              ? ` (+${neonRes.data.shardBonusPct}% Tônico)`
+              : '';
+          setLastNeonReward({
+            status: 'awarded',
+            shardsAwarded: neonRes.data.shardsAwarded,
+            balance: neonRes.data.balance,
+            message: `+${neonRes.data.shardsAwarded.toLocaleString('pt-BR')} Fragmentos Permanentes${bonusTag} · Saldo: ${neonRes.data.balance.toLocaleString('pt-BR')}`,
+          });
+        } else if (neonRes.status === 400 || neonRes.status === 403 || neonRes.status === 429) {
+          setLastNeonReward({
+            status: 'note',
+            message: neonRes.error,
+          });
+        }
+      }
     },
-    [showNotice]
+    [playerNameProfile, selectedArenaId, showNotice]
+  );
+
+  const handleConsumeNeonItem = useCallback(
+    async (itemId: string): Promise<{ ok: boolean; message: string }> => {
+      const currentUser = auth.currentUser;
+      const eng = engineRef.current;
+      if (!currentUser || currentUser.isAnonymous || !currentUser.emailVerified) {
+        return { ok: false, message: 'Entre com Google para usar consumíveis.' };
+      }
+      if (!eng || (eng.gameState !== 'playing' && eng.gameState !== 'paused')) {
+        return { ok: false, message: 'Inicie uma partida antes de usar um consumível.' };
+      }
+      if (eng.activeConsumablesUsed.includes(itemId)) {
+        return { ok: false, message: 'Este consumível já está ativo nesta partida.' };
+      }
+      if (busyConsumableId) {
+        return { ok: false, message: 'Aguarde o uso anterior concluir.' };
+      }
+
+      setBusyConsumableId(itemId);
+      const matchId = activeMatchIdRef.current || eng.currentMatchId;
+      const res = await consumeNeonItem(currentUser, itemId, matchId);
+      setBusyConsumableId(null);
+
+      if (!res.ok) {
+        showNotice(res.error, false);
+        return { ok: false, message: res.error };
+      }
+
+      const applied = eng.applyConsumableEffect(itemId);
+      setNeonConsumables((prev) =>
+        prev
+          .map((c) => (c.itemId === itemId ? { ...c, quantity: res.data.remainingQuantity } : c))
+          .filter((c) => c.quantity > 0)
+      );
+      const msg = applied.ok
+        ? `${res.data.namePt} ativado! (${applied.label})`
+        : `${res.data.namePt} consumido.`;
+      showNotice(msg, true);
+      return { ok: true, message: msg };
+    },
+    [busyConsumableId, showNotice]
   );
 
   // Start new run
@@ -737,6 +839,7 @@ export default function App() {
       setLevelUpData(null);
       setChestPayload(null);
       setRunSummary(null);
+      setLastNeonReward(null);
       setBossDialogue(null);
       setEclipseCutscene(null);
       setShowEncyclopedia(false);
@@ -747,6 +850,13 @@ export default function App() {
       setShowAdminSandbox(false);
 
       setActiveMode('infinite');
+      const runMatchId =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? `run-${crypto.randomUUID()}`
+          : `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+      activeMatchIdRef.current = runMatchId;
+      engineRef.current.currentMatchId = runMatchId;
+      engineRef.current.setActiveCosmetics(activeCosmeticsRef.current);
       engineRef.current.isAdminAuthorizedForGod = isAdminAuthorizedForGod;
       engineRef.current.setArena(selectedArenaId);
       const chosenSpeed = uxSettingsRef.current.selectedGameSpeed;
@@ -1636,6 +1746,7 @@ export default function App() {
       showSpiritContracts ||
       showAdminSandbox ||
       showLeaderboard ||
+      showFragmentMarket ||
       showAchievements ||
       showCharacterSelect ||
       showDungeonSetup ||
@@ -1723,6 +1834,7 @@ export default function App() {
       showSpiritContracts ||
       showAdminSandbox ||
       showLeaderboard ||
+      showFragmentMarket ||
       Boolean(eclipseCutscene);
   }, [
     activeMode,
@@ -1736,8 +1848,38 @@ export default function App() {
     showSpiritContracts,
     showAdminSandbox,
     showLeaderboard,
+    showFragmentMarket,
     eclipseCutscene,
   ]);
+
+  // Hydrate permanent Neon wallet balance, equipped cosmetics & consumable stock
+  useEffect(() => {
+    if (!authUser || authUser.isAnonymous || !authUser.emailVerified) {
+      setNeonShardBalance(null);
+      setActiveCosmetics({});
+      setNeonConsumables([]);
+      engineRef.current?.setActiveCosmetics({});
+      return;
+    }
+    let cancelled = false;
+    void Promise.all([fetchNeonWallet(authUser), fetchNeonInventory(authUser)]).then(
+      ([walletRes, invRes]) => {
+        if (cancelled) return;
+        if (walletRes.ok) {
+          setNeonShardBalance(walletRes.data.wallet.balance);
+        }
+        if (invRes.ok) {
+          const loadout = buildActiveCosmeticLoadout(invRes.data.items || []);
+          setActiveCosmetics(loadout);
+          setNeonConsumables(invRes.data.consumables || []);
+          engineRef.current?.setActiveCosmetics(loadout);
+        }
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [authUser]);
 
   // Global DOM Gamepad Navigation for Xbox, PlayStation (PS4/PS5), Switch & Generic Controllers
   useEffect(() => {
@@ -1832,6 +1974,7 @@ export default function App() {
     if (!canvasRef.current) return;
     const engine = new GameEngine(canvasRef.current);
     engine.setCameraZoom(uxSettingsRef.current.cameraZoom);
+    engine.setActiveCosmetics(activeCosmeticsRef.current);
     engineRef.current = engine;
     (window as unknown as { __engine?: GameEngine; __sound?: typeof sound }).__engine = engine;
     (window as unknown as { __sound?: typeof sound }).__sound = sound;
@@ -2032,7 +2175,8 @@ export default function App() {
     showTutorial ||
     showAchievements ||
     showDungeonSetup ||
-    showLeaderboard;
+    showLeaderboard ||
+    showFragmentMarket;
 
   const triggerGodAscension = useCallback(async () => {
     const authRes = await requestGodEvolutionAuthorization(authUser);
@@ -2148,6 +2292,8 @@ export default function App() {
           onStart={() => handleStartGame()}
           onOpenDungeonSetup={() => setShowDungeonSetup(true)}
           onOpenLeaderboard={() => setShowLeaderboard(true)}
+          onOpenFragmentMarket={() => setShowFragmentMarket(true)}
+          neonShardBalance={neonShardBalance}
           onOpenEncyclopedia={() => {
             setEncyclopediaTarget(null);
             setShowEncyclopedia(true);
@@ -2187,6 +2333,24 @@ export default function App() {
             onPlayerNameUpdated={(profile) => setPlayerNameProfile(profile)}
             onSignIn={() => void handleSignIn()}
             onClose={() => setShowLeaderboard(false)}
+          />
+        )}
+
+        {/* Fragment Market, Cosmetic Inventory & Permanent Wallet Modal (Neon) */}
+        {showFragmentMarket && (
+          <FragmentMarketModal
+            authUser={authUser}
+            onSignIn={() => void handleSignIn()}
+            onWalletUpdated={(bal) => setNeonShardBalance(bal)}
+            onLoadoutUpdated={(loadout) => {
+              setActiveCosmetics(loadout);
+              engineRef.current?.setActiveCosmetics(loadout);
+            }}
+            onConsumablesUpdated={(nextCons) => setNeonConsumables(nextCons)}
+            gameActive={gameState === 'playing' || gameState === 'paused'}
+            activeConsumablesUsed={engineRef.current?.activeConsumablesUsed || []}
+            onConsumeItem={handleConsumeNeonItem}
+            onClose={() => setShowFragmentMarket(false)}
           />
         )}
 
@@ -2388,6 +2552,10 @@ export default function App() {
                   cameraZoom: sanitizeCameraZoom(nextZoom),
                 })
               }
+              consumables={neonConsumables}
+              activeConsumablesUsed={engineRef.current?.activeConsumablesUsed || []}
+              busyConsumableId={busyConsumableId}
+              onConsumeItem={(itemId) => void handleConsumeNeonItem(itemId)}
               onResume={handleResume}
               onAbandon={handleAbandon}
               onOpenEncyclopedia={() => {
@@ -2469,6 +2637,7 @@ export default function App() {
             summary={runSummary}
             subject={selectedSubject}
             charClass={selectedClass}
+            neonReward={lastNeonReward}
             onRestart={() => handleStartGame()}
             onHome={handleAbandon}
           />

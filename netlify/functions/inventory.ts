@@ -67,23 +67,46 @@ export default async function handler(req: Request): Promise<Response> {
       }
     }
 
-    const rows = (await sql`
-      SELECT inv.item_id, inv.category, inv.equipped, inv.acquired_at,
-             cat.name_pt, cat.rarity, cat.accent_color, cat.visual_key
-      FROM cosmetic_inventory inv
-      INNER JOIN market_catalog cat ON cat.item_id = inv.item_id
-      WHERE inv.uid = ${uid}
-      ORDER BY inv.acquired_at DESC
-    `) as Array<{
-      item_id: string;
-      category: string;
-      equipped: boolean;
-      acquired_at: string;
-      name_pt: string;
-      rarity: string;
-      accent_color: string;
-      visual_key: string;
-    }>;
+    const [rows, consumableRows] = (await Promise.all([
+      sql`
+        SELECT inv.item_id, inv.category, inv.equipped, inv.acquired_at,
+               cat.name_pt, cat.rarity, cat.accent_color, cat.visual_key
+        FROM cosmetic_inventory inv
+        INNER JOIN market_catalog cat ON cat.item_id = inv.item_id
+        WHERE inv.uid = ${uid}
+        ORDER BY inv.acquired_at DESC
+      `,
+      sql`
+        SELECT ci.item_id, ci.quantity, ci.updated_at,
+               cat.name_pt, cat.description_pt, cat.rarity, cat.accent_color, cat.visual_key, cat.max_stack
+        FROM consumable_inventory ci
+        INNER JOIN market_catalog cat ON cat.item_id = ci.item_id
+        WHERE ci.uid = ${uid} AND ci.quantity > 0
+        ORDER BY cat.sort_order ASC
+      `,
+    ])) as [
+      Array<{
+        item_id: string;
+        category: string;
+        equipped: boolean;
+        acquired_at: string;
+        name_pt: string;
+        rarity: string;
+        accent_color: string;
+        visual_key: string;
+      }>,
+      Array<{
+        item_id: string;
+        quantity: number;
+        updated_at: string;
+        name_pt: string;
+        description_pt: string;
+        rarity: string;
+        accent_color: string;
+        visual_key: string;
+        max_stack: number | null;
+      }>,
+    ];
 
     return jsonResponse(req, 200, {
       ok: true,
@@ -96,6 +119,17 @@ export default async function handler(req: Request): Promise<Response> {
         rarity: row.rarity,
         accentColor: row.accent_color,
         visualKey: row.visual_key,
+      })),
+      consumables: consumableRows.map((row) => ({
+        itemId: row.item_id,
+        quantity: Math.max(0, Number(row.quantity) || 0),
+        updatedAt: row.updated_at,
+        namePt: row.name_pt,
+        descriptionPt: row.description_pt,
+        rarity: row.rarity,
+        accentColor: row.accent_color,
+        visualKey: row.visual_key,
+        maxStack: Math.max(1, Number(row.max_stack ?? 99)),
       })),
     });
   } catch {
