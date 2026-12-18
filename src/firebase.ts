@@ -21,8 +21,6 @@ import {
   limit,
   memoryLocalCache,
   orderBy,
-  persistentLocalCache,
-  persistentMultipleTabManager,
   query,
   runTransaction,
   serverTimestamp,
@@ -111,26 +109,12 @@ function createFirestoreInstance(): Firestore {
       {
         experimentalForceLongPolling: true,
         ignoreUndefinedProperties: true,
-        localCache: persistentLocalCache({
-          tabManager: persistentMultipleTabManager(),
-        }),
+        localCache: memoryLocalCache(),
       },
       firebaseConfig.firestoreDatabaseId
     );
   } catch {
-    try {
-      created = initializeFirestore(
-        app,
-        {
-          experimentalForceLongPolling: true,
-          ignoreUndefinedProperties: true,
-          localCache: memoryLocalCache(),
-        },
-        firebaseConfig.firestoreDatabaseId
-      );
-    } catch {
-      created = getFirestore(app, firebaseConfig.firestoreDatabaseId);
-    }
+    created = getFirestore(app, firebaseConfig.firestoreDatabaseId);
   }
   globalForFirestore.__abyssFirestoreDb = created;
   return created;
@@ -1568,13 +1552,31 @@ export async function fetchGlobalLeaderboard(
     ]);
 
     const fromCache = Boolean(snap.metadata?.fromCache);
-    const entries: RankingEntryDto[] = snap.docs.map((docSnap, idx) =>
+    let entries: RankingEntryDto[] = snap.docs.map((docSnap, idx) =>
       docToRankingEntry(docSnap.id, docSnap.data(), idx + 1, callerUid)
     );
     const totalPlayers = Math.max(
       entries.length,
       countSnap ? Number(countSnap.data().count || 0) : 0
     );
+
+    // Defensive recovery: if server count reports more docs than orderBy returned (e.g. missing/mismatched
+    // field type or transient cache discrepancy), read up to 50 docs without orderBy and sort client-side.
+    if (entries.length < Math.min(totalPlayers, 50)) {
+      const unorderedSnap = await getDocsServerFirst(query(boardCol, limit(50))).catch(() => null);
+      if (unorderedSnap && unorderedSnap.docs.length > entries.length) {
+        const merged = unorderedSnap.docs.map((docSnap) =>
+          docToRankingEntry(docSnap.id, docSnap.data(), 0, callerUid)
+        );
+        merged.sort(
+          (a, b) =>
+            b[sortBy] - a[sortBy] ||
+            b.bestWave - a.bestWave ||
+            b.monstersSlain - a.monstersSlain
+        );
+        entries = merged.map((entry, idx) => ({ ...entry, rank: idx + 1 }));
+      }
+    }
 
     let me: {
       eligible: boolean;
