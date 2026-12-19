@@ -26,7 +26,7 @@ export const ELEMENTALIST_CONTRACTS: SpiritContractSpec[] = [
     minLevel: 1,
     damage: 48,
     cooldown: 1.05,
-    descriptionPt: 'Dispara faíscas flamejantes contínuas nos inimigos próximos.',
+    descriptionPt: 'Acólito Ígnis: dispara 2 fagulhas flamejantes gêmeas com leve queimadura.',
     color: '#f97316',
   },
   {
@@ -39,7 +39,7 @@ export const ELEMENTALIST_CONTRACTS: SpiritContractSpec[] = [
     minLevel: 2,
     damage: 62,
     cooldown: 1.5,
-    descriptionPt: 'Arremessa estilhaços rochosos pesados com alto impacto e empurrão.',
+    descriptionPt: 'Acólito Basalto: lança estilhaço rochoso pesado com empurrão e lentidão.',
     color: '#a8a29e',
   },
   {
@@ -52,7 +52,7 @@ export const ELEMENTALIST_CONTRACTS: SpiritContractSpec[] = [
     minLevel: 4,
     damage: 118,
     cooldown: 1.2,
-    descriptionPt: 'Lança esferas solares explosivas que aplicam Queimadura.',
+    descriptionPt: 'Piromante Ígnis: conjura leque de 3 orbes solares explosivos com Queimadura.',
     color: '#ef4444',
   },
   {
@@ -65,7 +65,7 @@ export const ELEMENTALIST_CONTRACTS: SpiritContractSpec[] = [
     minLevel: 4,
     damage: 145,
     cooldown: 1.8,
-    descriptionPt: 'Esmaga o solo com ondas sísmicas que atordoam e desaceleram hordas.',
+    descriptionPt: 'Guardião Monolito: emite onda sísmica expansiva seguida de tremor secundário.',
     color: '#d6d3d1',
   },
   {
@@ -78,7 +78,7 @@ export const ELEMENTALIST_CONTRACTS: SpiritContractSpec[] = [
     minLevel: 7,
     damage: 265,
     cooldown: 1.5,
-    descriptionPt: 'Conjura pilares infernais em cascata por toda a arena.',
+    descriptionPt: 'Solaris: invoca 3 pilares infernais em cascata e libera um anel solar ardente.',
     color: '#facc15',
   },
   {
@@ -91,7 +91,7 @@ export const ELEMENTALIST_CONTRACTS: SpiritContractSpec[] = [
     minLevel: 7,
     damage: 310,
     cooldown: 2.0,
-    descriptionPt: 'Invoca meteoros telúricos e fortalece a armadura do Elementalista.',
+    descriptionPt: 'Terravorn: convoca chuva de 3 meteoros telúricos e concede Bastião de Escudo.',
     color: '#c89d54',
   },
   {
@@ -105,7 +105,7 @@ export const ELEMENTALIST_CONTRACTS: SpiritContractSpec[] = [
     requiresSpiritMastery: 4, // Requires at least 4 prior spirit contracts active/unlocked
     damage: 520,
     cooldown: 0.95,
-    descriptionPt: 'Contrato Lendário Supremo: irradia tempestades elementais combinadas de Fogo, Pedra e Luz.',
+    descriptionPt: 'Soberano Supremo: Corrente Celeste (3x), Pilar Solar, Onda Telúrica e 2 Lâminas Astrais.',
     color: '#fff5e4',
   },
 ];

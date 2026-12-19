@@ -113,10 +113,10 @@ async function requestJson<T>(
       },
     });
     const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-    if (!res.ok) {
+    if (!res.ok || json.ok === false) {
       return {
         ok: false,
-        status: res.status,
+        status: res.ok && json.code === 'NEON_NOT_CONFIGURED' ? 503 : res.status,
         error:
           typeof json.error === 'string'
             ? json.error

@@ -93,10 +93,8 @@ export default async function handler(req: Request): Promise<Response> {
       ins_audit AS (
         INSERT INTO audit_logs (uid, action, entity_type, entity_id, details)
         SELECT ${uid}, 'consumable_use', 'market_catalog', d.item_id,
-               jsonb_build_object(
-                 'matchId', ${matchId},
-                 'remainingQuantity', d.quantity,
-                 'idempotencyKey', ${idempotencyKey}
+               ${JSON.stringify({ matchId, idempotencyKey })}::jsonb || jsonb_build_object(
+                 'remainingQuantity', d.quantity
                )
         FROM decremented d
         RETURNING id
@@ -149,7 +147,12 @@ export default async function handler(req: Request): Promise<Response> {
     `;
 
     return jsonResponse(req, 200, successBody);
-  } catch {
+  } catch (err) {
+    const pgErr = err as { code?: string; message?: string };
+    console.error('[consume] error', {
+      code: pgErr?.code || null,
+      message: pgErr?.message || String(err),
+    });
     return jsonResponse(req, 500, {
       ok: false,
       error: 'Erro interno ao ativar o item consumível.',

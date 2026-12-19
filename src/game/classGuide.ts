@@ -267,11 +267,11 @@ export const CLASS_GUIDE_ENTRIES: Record<ClassId, ClassGuideMetaEntry> = {
     roleLabelPt: 'Contratos Espirituais · Escalonamento por Fragmentos',
     innateStatSummaryPt: '+45% Dano Invocação · +1 Limite Invocação · Dano Escalonado por Nível',
     innateMechanicPt:
-      'Abre a barra de Contratos Espirituais no HUD [V]: contrate Espíritos de Fogo e Pedra (Comum, Elite, Rei) usando Fragmentos Abissais até liberar o Deus dos Espíritos no Nv.10 (exige 4 contratos prévios). Todos os espíritos escalam com Ataque, Nível e Dano de Invocação.',
+      'Invoca magos espirituais humanoides via Contratos [V]: de Acólitos (Rank I) e Piromantes/Monolitos (Rank II) até os Reis Solaris/Terravorn (Rank III) e o Deus dos Espíritos (Supremo, Nv.10 + 4 contratos). Cada rank libera magias mais complexas, auras rúnicas e formações exclusivas.',
     activeCooldownBase: 8,
-    activeSkillScalingPt: '2.0× dano do espírito + AoE para Reis/Deus · +25% Fúria Invocação (5s)',
+    activeSkillScalingPt: '2.0× golpe assinatura do rank · +25% Fúria Invocação (5s)',
     activeSkillDetailsPt:
-      'Zera o cooldown de todos os espíritos contratados, dispara golpes sincronizados até 520px (com ondas em área nos Reis e no Deus dos Espíritos) e concede +25% Dano de Invocação por 5s.',
+      'Zera a recarga de todos os espíritos contratados e força uma conjuração sincronizada até 520px (pilares infernais/meteoros nos Reis, Bastião de Escudo em Terravorn e corrente celeste + pilar divino no Deus dos Espíritos), concedendo +25% Dano de Invocação por 5s.',
     metaStrategyPt:
       'Meta único: economize Fragmentos nos primeiros minutos para fechar 4 contratos rápido e ativar o Deus dos Espíritos no Nv.10. Use Convergência Espiritual a cada 8s para empilhar a fúria de +25% nos seus espíritos e magias de invocação.',
     recommendedRaces: ['necrolord', 'clockwork_automaton', 'jack_o_lantern'],

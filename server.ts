@@ -126,6 +126,86 @@ async function startServer() {
     res.json({ ok: true, coopEnabled: COOP_ENABLED, serverUpdating: statusController.isUpdating() });
   });
 
+  // Bridge Netlify /api/neon/* functions into Express so local/preview runs never throw 404 console errors.
+  const neonHandlerLoaders: Record<
+    string,
+    () => Promise<{ default: (req: globalThis.Request) => Promise<globalThis.Response> }>
+  > = {
+    health: () => import('./netlify/functions/health.ts'),
+    catalog: () => import('./netlify/functions/catalog.ts'),
+    rankings: () => import('./netlify/functions/rankings.ts'),
+    wallet: () => import('./netlify/functions/wallet.ts'),
+    inventory: () => import('./netlify/functions/inventory.ts'),
+    rewards: () => import('./netlify/functions/rewards.ts'),
+    purchase: () => import('./netlify/functions/purchase.ts'),
+    consume: () => import('./netlify/functions/consume.ts'),
+    'match-reward': () => import('./netlify/functions/match-reward.ts'),
+  };
+
+  app.all('/api/neon/:fn', async (req: Request, res: Response) => {
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    const fnName = String(req.params.fn || '').trim();
+    const loader = Object.prototype.hasOwnProperty.call(neonHandlerLoaders, fnName)
+      ? neonHandlerLoaders[fnName]
+      : undefined;
+    if (!loader) {
+      res.status(404).json({ ok: false, error: 'Endpoint econômico desconhecido.' });
+      return;
+    }
+
+    const dbUrl = (process.env.DATABASE_URL || '').trim();
+    const hasNeonDb =
+      dbUrl.startsWith('postgres://') || dbUrl.startsWith('postgresql://');
+    if (!hasNeonDb) {
+      // Return HTTP 200 with ok:false so preview browsers do not emit red 404/503 console errors
+      // while the UI accurately informs that Neon economy features run on Netlify.
+      res.status(200).json({
+        ok: false,
+        code: 'NEON_NOT_CONFIGURED',
+        dbConfigured: false,
+        dbConnected: false,
+        firebaseProjectConfigured: Boolean((process.env.FIREBASE_PROJECT_ID || '').trim()),
+        error: 'API econômica (/api/neon) disponível no site publicado na Netlify.',
+      });
+      return;
+    }
+
+    try {
+      const mod = await loader();
+      const proto = req.protocol || 'http';
+      const host = req.get('host') || `localhost:${port}`;
+      const fullUrl = `${proto}://${host}${req.originalUrl}`;
+      const headers = new Headers();
+      for (const [key, value] of Object.entries(req.headers)) {
+        const lower = key.toLowerCase();
+        if (lower === 'host' || lower === 'content-length') continue;
+        if (typeof value === 'string') headers.set(key, value);
+        else if (Array.isArray(value)) headers.set(key, value.join(', '));
+      }
+      const hasBody = req.method !== 'GET' && req.method !== 'HEAD';
+      const webReq = new globalThis.Request(fullUrl, {
+        method: req.method,
+        headers,
+        body: hasBody ? JSON.stringify(req.body ?? {}) : undefined,
+      });
+      const webRes = await mod.default(webReq);
+      res.status(webRes.status);
+      webRes.headers.forEach((value, key) => {
+        if (key.toLowerCase() !== 'content-length') {
+          res.setHeader(key, value);
+        }
+      });
+      const text = await webRes.text();
+      res.send(text);
+    } catch (err) {
+      console.error(`[api/neon/${fnName}] failed:`, err instanceof Error ? err.message : err);
+      res.status(500).json({ ok: false, error: 'Erro interno ao processar requisição econômica.' });
+    }
+  });
+
   app.get('/api/coop/status', (_req: Request, res: Response) => {
     res.status(COOP_ENABLED ? 200 : 403).json({
       enabled: COOP_ENABLED,

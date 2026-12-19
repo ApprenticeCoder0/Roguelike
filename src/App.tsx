@@ -630,17 +630,78 @@ export default function App() {
 
   const submitInfiniteRunSummary = useCallback(
     async (summary: RunSummary) => {
+      const capturedMatchId = activeMatchIdRef.current;
+      activeMatchIdRef.current = null;
+
       if (summary.sandboxTainted || engineRef.current?.isSandboxTainted) {
         activeRankingSessionRef.current = null;
         activeRankingSessionPromiseRef.current = null;
+        setLastNeonReward({
+          status: 'note',
+          message: 'Partida em Modo Sandbox QA / Deus dos Guardiões não concede Fragmentos Permanentes.',
+        });
         showNotice(
-          'Partida em Modo Sandbox QA / Deus dos Guardiões não entra no Ranking Global.',
+          'Partida em Modo Sandbox QA / Deus dos Guardiões não entra no Ranking Global nem concede Fragmentos.',
           false
         );
         return;
       }
       const currentUser = auth.currentUser;
-      if (!currentUser || !currentUser.emailVerified) return;
+      if (!currentUser || currentUser.isAnonymous || !currentUser.emailVerified) {
+        setLastNeonReward({
+          status: 'note',
+          message: 'Entre com uma conta Google verificada para acumular Fragmentos Permanentes.',
+        });
+        return;
+      }
+
+      const fallbackMatchId =
+        capturedMatchId ||
+        activeRankingSessionRef.current?.runId ||
+        `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
+      // Start Neon permanent shard reward & map/weekly/season ranking in parallel
+      // so fast restarts or slow Firestore calls cannot drop or collide matchId.
+      const neonRewardPromise = submitNeonMatchReward(currentUser, {
+        matchId: fallbackMatchId,
+        arenaId: selectedArenaId,
+        subjectId: summary.subject,
+        classId: summary.characterClass,
+        waveReached: Math.max(1, summary.waveReached),
+        kills: Math.max(0, summary.enemiesSlain),
+        bossesDefeated: Math.max(0, summary.bossesSlain),
+        durationSeconds: Math.max(0, Math.round(summary.survivedTime)),
+        damageDealt: Math.max(0, Math.round(summary.totalDamage)),
+        victory: false,
+        displayName: playerNameProfile?.displayName || currentUser.displayName || 'Viajante',
+      }).then((neonRes) => {
+        if (neonRes.ok) {
+          setNeonShardBalance(neonRes.data.balance);
+          const bonusTag =
+            neonRes.data.shardBonusPct && neonRes.data.shardBonusPct > 0
+              ? ` (+${neonRes.data.shardBonusPct}% Tônico)`
+              : '';
+          const msg = `+${neonRes.data.shardsAwarded.toLocaleString('pt-BR')} Fragmentos Permanentes${bonusTag} · Saldo: ${neonRes.data.balance.toLocaleString('pt-BR')}`;
+          setLastNeonReward({
+            status: 'awarded',
+            shardsAwarded: neonRes.data.shardsAwarded,
+            balance: neonRes.data.balance,
+            message: msg,
+          });
+          if (!neonRes.data.duplicate && neonRes.data.shardsAwarded > 0) {
+            showNotice(
+              `+${neonRes.data.shardsAwarded.toLocaleString('pt-BR')} Fragmentos Permanentes${bonusTag}!`,
+              true
+            );
+          }
+        } else {
+          setLastNeonReward({
+            status: 'note',
+            message: `Fragmentos não registrados: ${neonRes.error}`,
+          });
+          showNotice(`Fragmentos não registrados: ${neonRes.error}`, false);
+        }
+      });
 
       const latestAch = achievementsStateRef.current;
       achievementsCloudDirtyRef.current = false;
@@ -651,16 +712,14 @@ export default function App() {
           totalKills: Math.max(latestAch.metrics.total_kills || 0, summary.enemiesSlain),
           achievementsUnlocked: latestAch.unlockedIds.length,
         }).catch(() => undefined),
-        !currentUser.isAnonymous
-          ? syncMyAchievements(currentUser, latestAch)
-              .then((syncedAch) => {
-                syncedAchSnapshot = syncedAch;
-                achievementsStateRef.current = syncedAch;
-                saveAchievementsState(syncedAch);
-                setAchievementsState(syncedAch);
-              })
-              .catch(() => undefined)
-          : Promise.resolve(),
+        syncMyAchievements(currentUser, latestAch)
+          .then((syncedAch) => {
+            syncedAchSnapshot = syncedAch;
+            achievementsStateRef.current = syncedAch;
+            saveAchievementsState(syncedAch);
+            setAchievementsState(syncedAch);
+          })
+          .catch(() => undefined),
       ]);
 
       let session =
@@ -671,69 +730,67 @@ export default function App() {
       activeRankingSessionPromiseRef.current = null;
 
       let progressionSynced = false;
-      if (!currentUser.isAnonymous) {
-        if (!session) {
-          session = await createRankingSession(currentUser);
+      if (!session) {
+        session = await createRankingSession(currentUser);
+      }
+      if (session) {
+        const res = await submitRankingRun(currentUser, {
+          runId: session.runId,
+          sessionToken: session.signature,
+          issuedAt: session.issuedAt,
+          monstersSlain: summary.enemiesSlain,
+          totalDamageDealt: Math.round(summary.totalDamage),
+          bestWave: Math.max(1, summary.waveReached),
+          durationSeconds: Math.max(1, Math.round(summary.survivedTime)),
+          mode: 'infinite',
+          matchDetails: {
+            characterClass: summary.characterClass,
+            subject: summary.subject,
+            bossesSlain: summary.bossesSlain,
+            highestHit: Math.round(summary.highestSingleHit || 0),
+            levelReached: summary.levelReached,
+            chestsOpened: summary.chestsOpened,
+            deathWavesSurvived: summary.deathWavesSurvived,
+            achievementsUnlocked: syncedAchSnapshot.unlockedIds.length,
+            gameSpeed: summary.gameSpeed,
+            activeSpells: summary.activeSpells.map((s) => ({
+              id: s.id,
+              level: s.level,
+              infusions: s.infusions,
+              totalDamageDealt: Math.round(s.totalDamageDealt || 0),
+            })),
+            fusedSpells: summary.fusedSpells,
+            items: summary.inventory.map((it) => ({
+              id: it.id,
+              namePt: it.namePt,
+              level: it.level,
+              rarity: it.rarity,
+              kind: it.kind,
+            })),
+            activePassives: (summary.activePassives || []).map((p) => ({
+              id: p.id,
+              level: p.level,
+            })),
+            activeSkill: summary.activeSkill,
+          },
+        });
+        if (res.progression) {
+          setServerProgression(res.progression);
+          progressionSynced = true;
         }
-        if (session) {
-          const res = await submitRankingRun(currentUser, {
-            runId: session.runId,
-            sessionToken: session.signature,
-            issuedAt: session.issuedAt,
-            monstersSlain: summary.enemiesSlain,
-            totalDamageDealt: Math.round(summary.totalDamage),
-            bestWave: Math.max(1, summary.waveReached),
-            durationSeconds: Math.max(1, Math.round(summary.survivedTime)),
-            mode: 'infinite',
-            matchDetails: {
-              characterClass: summary.characterClass,
-              subject: summary.subject,
-              bossesSlain: summary.bossesSlain,
-              highestHit: Math.round(summary.highestSingleHit || 0),
-              levelReached: summary.levelReached,
-              chestsOpened: summary.chestsOpened,
-              deathWavesSurvived: summary.deathWavesSurvived,
-              achievementsUnlocked: syncedAchSnapshot.unlockedIds.length,
-              gameSpeed: summary.gameSpeed,
-              activeSpells: summary.activeSpells.map((s) => ({
-                id: s.id,
-                level: s.level,
-                infusions: s.infusions,
-                totalDamageDealt: Math.round(s.totalDamageDealt || 0),
-              })),
-              fusedSpells: summary.fusedSpells,
-              items: summary.inventory.map((it) => ({
-                id: it.id,
-                namePt: it.namePt,
-                level: it.level,
-                rarity: it.rarity,
-                kind: it.kind,
-              })),
-              activePassives: (summary.activePassives || []).map((p) => ({
-                id: p.id,
-                level: p.level,
-              })),
-              activeSkill: summary.activeSkill,
-            },
-          });
-          if (res.progression) {
-            setServerProgression(res.progression);
-            progressionSynced = true;
-          }
-          if (res.ok) {
-            showNotice('Partida registrada no Ranking Global!', true);
-          } else if (res.offlineQueued) {
-            showNotice(
-              res.reason || 'Offline: partida salva localmente e será enviada ao Ranking.',
-              false
-            );
-          } else if (res.reason) {
-            showNotice(res.reason, false);
-          }
+        if (res.ok) {
+          showNotice('Partida registrada no Ranking Global!', true);
+        } else if (res.offlineQueued) {
+          showNotice(
+            res.reason || 'Offline: partida salva localmente e será enviada ao Ranking.',
+            false
+          );
+        } else if (res.reason) {
+          showNotice(res.reason, false);
         }
       }
 
-      if (!currentUser.isAnonymous && !progressionSynced) {
+      if (!progressionSynced) {
         const prog = await syncMyRaceProgression(
           currentUser,
           buildLocalRaceProgress(syncedAchSnapshot, loadDungeonSave())
@@ -741,44 +798,7 @@ export default function App() {
         if (prog) setServerProgression(prog);
       }
 
-      // Sync permanent shard reward & map/weekly/season ranking to Neon PostgreSQL
-      if (!currentUser.isAnonymous && currentUser.emailVerified && !summary.sandboxTainted) {
-        const matchId =
-          activeMatchIdRef.current ||
-          session?.runId ||
-          `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-        const neonRes = await submitNeonMatchReward(currentUser, {
-          matchId,
-          arenaId: selectedArenaId,
-          subjectId: summary.subject,
-          classId: summary.characterClass,
-          waveReached: Math.max(1, summary.waveReached),
-          kills: Math.max(0, summary.enemiesSlain),
-          bossesDefeated: Math.max(0, summary.bossesSlain),
-          durationSeconds: Math.max(0, Math.round(summary.survivedTime)),
-          damageDealt: Math.max(0, Math.round(summary.totalDamage)),
-          victory: false,
-          displayName: playerNameProfile?.displayName || currentUser.displayName || 'Viajante',
-        });
-        if (neonRes.ok) {
-          setNeonShardBalance(neonRes.data.balance);
-          const bonusTag =
-            neonRes.data.shardBonusPct && neonRes.data.shardBonusPct > 0
-              ? ` (+${neonRes.data.shardBonusPct}% Tônico)`
-              : '';
-          setLastNeonReward({
-            status: 'awarded',
-            shardsAwarded: neonRes.data.shardsAwarded,
-            balance: neonRes.data.balance,
-            message: `+${neonRes.data.shardsAwarded.toLocaleString('pt-BR')} Fragmentos Permanentes${bonusTag} · Saldo: ${neonRes.data.balance.toLocaleString('pt-BR')}`,
-          });
-        } else if (neonRes.status === 400 || neonRes.status === 403 || neonRes.status === 429) {
-          setLastNeonReward({
-            status: 'note',
-            message: neonRes.error,
-          });
-        }
-      }
+      await neonRewardPromise;
     },
     [playerNameProfile, selectedArenaId, showNotice]
   );

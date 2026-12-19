@@ -91,7 +91,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
             data-testid="sandbox-tainted-banner"
             className="w-full mb-3 px-3 py-2 bg-[#2a1510] border border-[#d98a4e] text-[#f3d078] font-pixel text-base leading-snug text-center"
           >
-            Partida em Modo Sandbox QA / Deus dos Guardiões — não contabilizada no Ranking Global nem em conquistas.
+            Partida em Modo Sandbox QA / Deus dos Guardiões — não contabilizada no Ranking Global, em conquistas nem em Fragmentos Permanentes.
           </div>
         )}
 

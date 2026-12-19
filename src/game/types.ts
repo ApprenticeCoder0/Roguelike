@@ -635,6 +635,14 @@ export type SummonKind =
   | 'chronos_clone'
   | 'guardian_sentinel';
 
+export type UndeadArchetype =
+  | 'soldier'
+  | 'heavy_bruiser'
+  | 'archer'
+  | 'mage'
+  | 'knight'
+  | 'champion';
+
 export interface SummonedAlly {
   id: number;
   kind: SummonKind;
@@ -649,6 +657,25 @@ export interface SummonedAlly {
   orbitAngle: number;
   color: string;
   label: string;
+  /** Optional animation state used by Elementalist spirit mages */
+  spawnTimer?: number;
+  castTimer?: number;
+  castMaxTimer?: number;
+  facingX?: number;
+  castCount?: number;
+  hoverPhase?: number;
+  elevationY?: number;
+  /** Optional identity & animation state used by Lich undead army */
+  undeadArchetype?: UndeadArchetype;
+  undeadTierRank?: 1 | 2 | 3;
+  sourceEnemyType?: EnemyArchetype;
+  sourceEnemyRace?: EnemyRace;
+  sourceEnemyTier?: EnemyTier;
+  sourceAccentColor?: string;
+  isMoving?: boolean;
+  attackTimer?: number;
+  attackMaxTimer?: number;
+  attackAngle?: number;
 }
 
 export type OrbType =

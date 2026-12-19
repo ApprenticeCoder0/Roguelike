@@ -43,6 +43,18 @@ import {
 } from './chaos';
 import { BASE_SPELLS, FUSION_RECIPES, PASSIVE_MAGICS, PASSIVE_MAGIC_LIST } from './spells';
 import { CONSUMABLE_DEFS, type ActiveCosmeticLoadout } from './cosmetics';
+import {
+  computeSpiritOrbitPosition,
+  getSpiritBehaviorSpec,
+  isElementalistSpirit,
+} from './spiritBehaviors';
+import {
+  computeUndeadFormationPosition,
+  getUndeadArchetypeSpec,
+  isUndeadSummonKind,
+  resolveUndeadConversion,
+  type UndeadConversionSource,
+} from './undeadArmy';
 import { gamepad, type GamepadVendor } from './gamepad';
 import {
   computeResponsiveCanvasMetrics,
@@ -189,6 +201,33 @@ interface LightningStrike {
   maxLife: number;
   color: string;
   segments: { x: number; y: number }[];
+}
+
+interface SpiritShockwave {
+  x: number;
+  y: number;
+  radius: number;
+  life: number;
+  maxLife: number;
+  color: string;
+  glowColor: string;
+  kind: 'seismic' | 'solar' | 'divine' | 'summon';
+}
+
+interface SpiritPillar {
+  x: number;
+  y: number;
+  radius: number;
+  damage: number;
+  timer: number;
+  maxTimer: number;
+  detonated: boolean;
+  color: string;
+  glowColor: string;
+  variant: 'fire' | 'stone' | 'divine';
+  isCrit: boolean;
+  applySlow: boolean;
+  applyBurn: boolean;
 }
 
 export interface HudSnapshot {
@@ -349,6 +388,8 @@ export class GameEngine {
   private hazardZones: HazardZone[] = [];
   private delayedDetonations: DelayedDetonation[] = [];
   private lightningStrikes: LightningStrike[] = [];
+  private spiritShockwaves: SpiritShockwave[] = [];
+  private spiritPillars: SpiritPillar[] = [];
   private manaOrbs: ManaOrb[] = [];
   private particles: Particle[] = [];
   private floatingTexts: FloatingText[] = [];
@@ -1002,6 +1043,8 @@ export class GameEngine {
     this.hazardZones = [];
     this.delayedDetonations = [];
     this.lightningStrikes = [];
+    this.spiritShockwaves = [];
+    this.spiritPillars = [];
     this.manaOrbs = [];
     this.particles = [];
     this.floatingTexts = [];
@@ -1975,7 +2018,24 @@ export class GameEngine {
               this.player.level,
               this.getEffectiveDamageMultiplier()
             );
-            this.createExplosion(ally.x, ally.y, 145 * this.stats.sizeMultiplier, scaledAllyDmg * 4.0, '#34d399', '#059669', 'frost_nova');
+            const burstColor = ally.sourceAccentColor || '#34d399';
+            this.createExplosion(ally.x, ally.y, 145 * this.stats.sizeMultiplier, scaledAllyDmg * 4.0, burstColor, '#059669', 'frost_nova');
+            // Bone shards & ascending soul wisps from sacrificed undead soldier
+            for (let p = 0; p < 10; p++) {
+              const ang = (p / 10) * Math.PI * 2 + Math.random() * 0.35;
+              const spd = 55 + Math.random() * 85;
+              this.particleSystem.emit(
+                ally.x,
+                ally.y,
+                Math.cos(ang) * spd,
+                Math.sin(ang) * spd - 30,
+                p % 2 === 0 ? 3.2 : 2.6,
+                p % 2 === 0 ? '#e8dcc8' : burstColor,
+                0.42 + Math.random() * 0.25,
+                p % 2 === 0 ? 'ink_splatter' : 'void_mote',
+                burstColor
+              );
+            }
             this.summonedAllies = this.summonedAllies.filter((s) => s.id !== ally.id);
           }
           const heal = Math.round(this.stats.maxHp * 0.05 * toSacrifice.length);
@@ -2065,20 +2125,52 @@ export class GameEngine {
         break;
       }
       case 'elementalist': {
-        // Synchronized spirit surge + +25% summon damage buff for 5s!
+        // Synchronized spirit convergence + +25% summon damage buff for 5s!
         this.summonSurgeTimer = 5.0;
         for (const ally of this.summonedAllies) {
           ally.attackCooldown = 0;
-          const target = this.getClosestEnemy(ally.x, ally.y, 520);
+          const spec = getSpiritBehaviorSpec(ally.kind);
+          const target = this.getClosestEnemy(ally.x, ally.y, spec ? Math.max(520, spec.range) : 520);
+          if (spec) {
+            ally.castTimer = spec.castWindupDuration;
+            ally.castMaxTimer = spec.castWindupDuration;
+          }
           if (target) {
+            ally.facingX = target.x >= ally.x ? 1 : -1;
             const burstDmg = computeSummonAllyDamage(
               ally.damage,
               this.stats,
               this.player.level,
               this.getEffectiveDamageMultiplier() * 1.25
             ) * 2.0;
-            const radius = ally.kind.includes('king') || ally.kind === 'god_of_spirits' ? 110 : 78;
-            this.createExplosion(target.x, target.y, radius * this.stats.sizeMultiplier, burstDmg, ally.color, '#fff5e4', 'fireball');
+            if (ally.kind === 'god_of_spirits') {
+              const chain = this.getClosestEnemies(target.x, target.y, 290, 3);
+              let px = ally.x;
+              let py = ally.y - 12;
+              for (const t of chain) {
+                this.createLightningStrike(px, py, t.x, t.y, '#fff5e4');
+                this.damageEnemy(t, Math.round(burstDmg * 0.9), true, px, py, 60, undefined, 'electric');
+                px = t.x;
+                py = t.y;
+              }
+              this.spawnSpiritPillar(target.x, target.y, 128 * this.stats.sizeMultiplier, burstDmg * 1.15, '#fde047', '#c084fc', 'divine', 0.35, true, true, true);
+              this.spawnSpiritShockwave(ally.x, ally.y + 8, 165, 0.55, '#fde047', '#c084fc', 'divine');
+            } else if (ally.kind === 'fire_spirit_king') {
+              this.spawnSpiritPillar(target.x, target.y, 118 * this.stats.sizeMultiplier, burstDmg, '#facc15', '#ef4444', 'fire', 0.32, true, false, true);
+              this.spawnSpiritShockwave(target.x, target.y, 128, 0.48, '#fb923c', '#ef4444', 'solar');
+            } else if (ally.kind === 'stone_spirit_king') {
+              this.spawnSpiritPillar(target.x, target.y, 126 * this.stats.sizeMultiplier, burstDmg, '#d4a24c', '#a8a29e', 'stone', 0.36, true, true, false);
+              this.spawnSpiritShockwave(target.x, target.y, 145, 0.52, '#f3d078', '#a8a29e', 'seismic');
+              this.stats.maxShield = Math.max(this.stats.maxShield, 45);
+              this.stats.shield = Math.min(this.stats.maxShield, this.stats.shield + 20);
+            } else if (spec?.element === 'stone') {
+              this.spawnSpiritShockwave(target.x, target.y, (spec.shockwaveRadius || 86) * this.stats.sizeMultiplier, 0.45, '#d6d3d1', '#f59e0b', 'seismic');
+              this.createExplosion(target.x, target.y, 92 * this.stats.sizeMultiplier, burstDmg, ally.color, '#fff5e4', 'fireball');
+              target.slowTimer = Math.max(target.slowTimer, 2.0);
+            } else {
+              this.spawnSpiritShockwave(ally.x, ally.y + 6, 76, 0.36, ally.color, '#fff5e4', 'solar');
+              this.createExplosion(target.x, target.y, 82 * this.stats.sizeMultiplier, burstDmg, ally.color, '#fff5e4', 'fireball');
+            }
           }
         }
         sound.playFusionChime();
@@ -2935,6 +3027,7 @@ export class GameEngine {
     this.updateProjectiles(dt);
     this.updateZones(dt);
     this.updateDelayedDetonations(dt);
+    this.updateSpiritEffects(dt);
     if (this.gameState !== 'playing') return;
     this.updateBossTelegraphs(dt);
     if (this.gameState !== 'playing') return;
@@ -4426,7 +4519,8 @@ export class GameEngine {
     x: number,
     y: number,
     duration: number,
-    spec?: SpiritContractSpec
+    spec?: SpiritContractSpec,
+    undeadSource?: UndeadConversionSource
   ) {
     const labelMap: Record<SummonKind, string> = {
       fire_spirit_common: 'Espírito Fogo',
@@ -4437,9 +4531,9 @@ export class GameEngine {
       stone_spirit_king: 'Rei Pedra',
       god_of_spirits: 'Deus dos Espíritos',
       wisp_familiar: 'Familiar Espectral',
-      skeleton_warrior: 'Guerreiro Osso',
-      skeleton_archer: 'Arqueiro Osso',
-      bone_knight: 'Cavaleiro Osso',
+      skeleton_warrior: 'Guerreiro Morto-Vivo',
+      skeleton_archer: 'Arqueiro Espectral',
+      bone_knight: 'Cavaleiro Morto-Vivo',
       arcane_turret: 'Torre Arcana',
       chronos_clone: 'Clone Temporal',
       guardian_sentinel: 'Sentinela Celeste',
@@ -4463,6 +4557,18 @@ export class GameEngine {
       ? 52
       : 60;
 
+    const spiritSpec = getSpiritBehaviorSpec(kind);
+    const undeadConv = isUndeadSummonKind(kind)
+      ? resolveUndeadConversion(
+          kind as 'skeleton_warrior' | 'skeleton_archer' | 'bone_knight',
+          undeadSource
+        )
+      : undefined;
+    const undeadSpec = undeadConv
+      ? getUndeadArchetypeSpec(kind, undeadConv.archetype)
+      : undefined;
+    const hoverPhase = (this.nextSummonId * 1.37) % (Math.PI * 2);
+
     this.summonedAllies.push({
       id: this.nextSummonId++,
       kind,
@@ -4471,29 +4577,296 @@ export class GameEngine {
       hp: 180,
       maxHp: 180,
       damage: baseDamage,
-      attackCooldown: 0.2,
+      attackCooldown: spiritSpec ? 0.35 + spiritSpec.rank * 0.08 : undeadSpec ? 0.28 : 0.2,
       life: duration > 0 ? duration * this.stats.summonDurationMult : -1,
       maxLife: duration > 0 ? duration * this.stats.summonDurationMult : -1,
       orbitAngle: Math.random() * Math.PI * 2,
-      color: spec?.color || (kind === 'wisp_familiar' ? '#c084fc' : '#34d399'),
-      label: labelMap[kind] || 'Invocação',
+      color:
+        spec?.color ||
+        spiritSpec?.primaryColor ||
+        undeadConv?.accentColor ||
+        (kind === 'wisp_familiar' ? '#c084fc' : '#34d399'),
+      label: undeadConv?.label || labelMap[kind] || 'Invocação',
+      spawnTimer: spiritSpec?.spawnDuration ?? undeadSpec?.spawnDuration,
+      castTimer: 0,
+      castMaxTimer: spiritSpec?.castWindupDuration,
+      facingX: 1,
+      castCount: 0,
+      hoverPhase,
+      elevationY: 0,
+      undeadArchetype: undeadConv?.archetype,
+      undeadTierRank: undeadConv?.rank,
+      sourceEnemyType: undeadSource?.enemyType,
+      sourceEnemyRace: undeadSource?.enemyRace,
+      sourceEnemyTier: undeadSource?.enemyTier,
+      sourceAccentColor: undeadConv?.accentColor,
+      isMoving: false,
+      attackTimer: 0,
+      attackMaxTimer: undeadSpec?.attackWindupDuration,
+      attackAngle: 0,
     });
+
+    if (spiritSpec) {
+      // Dramatic summoning entrance shockwave + swirling elemental motes
+      this.spawnSpiritShockwave(
+        x,
+        y + 10,
+        42 + spiritSpec.rank * 24,
+        0.55 + spiritSpec.rank * 0.12,
+        spiritSpec.secondaryColor,
+        spiritSpec.glowColor,
+        'summon'
+      );
+      const burstCount = 10 + spiritSpec.rank * 6;
+      for (let p = 0; p < burstCount; p++) {
+        const a = (p / burstCount) * Math.PI * 2 + Math.random() * 0.3;
+        const spd = 45 + Math.random() * (55 + spiritSpec.rank * 25);
+        this.particleSystem.emit(
+          x,
+          y,
+          Math.cos(a) * spd,
+          Math.sin(a) * spd - 35,
+          2.5 + spiritSpec.rank * 0.7,
+          p % 2 === 0 ? spiritSpec.primaryColor : spiritSpec.secondaryColor,
+          0.45 + Math.random() * 0.35,
+          'spark',
+          spiritSpec.glowColor
+        );
+      }
+      if (spiritSpec.rank >= 3) {
+        this.triggerCameraShake(spiritSpec.rank === 4 ? 10 : 5);
+      }
+    } else if (undeadSpec && undeadConv) {
+      // Necromantic grave-rise shockwave + earth/bone shards & rising soul wisps
+      this.spawnSpiritShockwave(
+        x,
+        y + 12,
+        28 + undeadSpec.rank * 16,
+        0.48 + undeadSpec.rank * 0.08,
+        undeadConv.accentColor,
+        '#064e3b',
+        'summon'
+      );
+      const count = 8 + undeadSpec.rank * 5;
+      for (let p = 0; p < count; p++) {
+        const isBone = p % 3 === 0;
+        const a = (p / count) * Math.PI * 2 + Math.random() * 0.4;
+        const spd = 24 + Math.random() * (34 + undeadSpec.rank * 14);
+        this.particleSystem.emit(
+          x + (Math.random() - 0.5) * 18,
+          y + 10,
+          Math.cos(a) * spd * 0.7,
+          -32 - Math.random() * (38 + undeadSpec.rank * 16),
+          isBone ? 2.6 : 2.1 + undeadSpec.rank * 0.4,
+          isBone ? '#d9cbb3' : undeadConv.accentColor,
+          0.38 + Math.random() * 0.28,
+          isBone ? 'ink_splatter' : 'void_mote',
+          undeadConv.accentColor
+        );
+      }
+      if (undeadSpec.rank >= 3) {
+        this.triggerCameraShake(4);
+      }
+    }
+  }
+
+  private spawnSpiritShockwave(
+    x: number,
+    y: number,
+    radius: number,
+    maxLife: number,
+    color: string,
+    glowColor: string,
+    kind: SpiritShockwave['kind']
+  ) {
+    if (this.spiritShockwaves.length >= 28) {
+      this.spiritShockwaves.shift();
+    }
+    this.spiritShockwaves.push({ x, y, radius, life: maxLife, maxLife, color, glowColor, kind });
+  }
+
+  private spawnSpiritPillar(
+    x: number,
+    y: number,
+    radius: number,
+    damage: number,
+    color: string,
+    glowColor: string,
+    variant: SpiritPillar['variant'],
+    delay: number,
+    isCrit: boolean,
+    applySlow: boolean,
+    applyBurn: boolean
+  ) {
+    if (this.spiritPillars.length >= 22) {
+      this.spiritPillars.shift();
+    }
+    const maxTimer = delay + 0.34;
+    this.spiritPillars.push({
+      x,
+      y,
+      radius,
+      damage,
+      timer: maxTimer,
+      maxTimer,
+      detonated: false,
+      color,
+      glowColor,
+      variant,
+      isCrit,
+      applySlow,
+      applyBurn,
+    });
+  }
+
+  private updateSpiritEffects(dt: number) {
+    for (let i = this.spiritShockwaves.length - 1; i >= 0; i--) {
+      const sw = this.spiritShockwaves[i];
+      sw.life -= dt;
+      if (sw.life <= 0) {
+        this.spiritShockwaves.splice(i, 1);
+      }
+    }
+
+    for (let i = this.spiritPillars.length - 1; i >= 0; i--) {
+      const pl = this.spiritPillars[i];
+      pl.timer -= dt;
+      const progress = 1 - Math.max(0, pl.timer) / Math.max(0.05, pl.maxTimer);
+      if (!pl.detonated && progress >= 0.62) {
+        pl.detonated = true;
+        const sizeMult = this.stats.sizeMultiplier;
+        const r = pl.radius * sizeMult;
+        this.spatialHash.queryRadius(pl.x, pl.y, r, (enemy) => {
+          if (enemy.hp <= 0 || enemy.isDying) return;
+          this.damageEnemy(
+            enemy,
+            Math.round(pl.damage),
+            pl.isCrit,
+            pl.x,
+            pl.y,
+            pl.variant === 'stone' ? 145 : 95,
+            undefined,
+            pl.variant === 'divine' ? 'electric' : pl.variant === 'fire' ? 'fire' : 'arcane'
+          );
+          if (pl.applySlow) enemy.slowTimer = Math.max(enemy.slowTimer, pl.variant === 'stone' ? 2.4 : 1.5);
+          if (pl.applyBurn) this.applyBurn(enemy, 3.5, Math.max(1, pl.damage * 0.25));
+        });
+        this.spawnSpiritShockwave(
+          pl.x,
+          pl.y,
+          r * 1.12,
+          0.42,
+          pl.color,
+          pl.glowColor,
+          pl.variant === 'stone' ? 'seismic' : pl.variant === 'divine' ? 'divine' : 'solar'
+        );
+        for (let p = 0; p < 12; p++) {
+          const a = Math.random() * Math.PI * 2;
+          const spd = 60 + Math.random() * (r * 1.9);
+          this.particleSystem.emit(
+            pl.x,
+            pl.y,
+            Math.cos(a) * spd,
+            Math.sin(a) * spd - 45,
+            3 + Math.random() * 2.5,
+            p % 2 === 0 ? pl.color : '#fffdf5',
+            0.35 + Math.random() * 0.2,
+            'spark',
+            pl.glowColor
+          );
+        }
+        if (pl.variant === 'stone') {
+          this.triggerCameraShake(5);
+        } else {
+          sound.playFireball();
+        }
+      }
+      if (pl.timer <= 0) {
+        this.spiritPillars.splice(i, 1);
+      }
+    }
   }
 
   private updateSummonedAllies(dt: number) {
     const surgeMult = this.summonSurgeTimer > 0 ? 1.25 : 1.0;
+
+    // Pre-group Elementalist spirit ring slots for clean non-overlapping escort formation
+    const ringTotals: Record<'inner' | 'mid' | 'flank' | 'crown', number> = {
+      inner: 0,
+      mid: 0,
+      flank: 0,
+      crown: 0,
+    };
+    const ringCursor: Record<'inner' | 'mid' | 'flank' | 'crown', number> = {
+      inner: 0,
+      mid: 0,
+      flank: 0,
+      crown: 0,
+    };
+    const undeadRingTotals: Record<'vanguard' | 'backline' | 'guard', number> = {
+      vanguard: 0,
+      backline: 0,
+      guard: 0,
+    };
+    const undeadRingCursor: Record<'vanguard' | 'backline' | 'guard', number> = {
+      vanguard: 0,
+      backline: 0,
+      guard: 0,
+    };
+    for (const ally of this.summonedAllies) {
+      const sp = getSpiritBehaviorSpec(ally.kind);
+      if (sp) ringTotals[sp.orbitRing]++;
+      if (isUndeadSummonKind(ally.kind)) {
+        const uSp = getUndeadArchetypeSpec(ally.kind, ally.undeadArchetype);
+        undeadRingTotals[uSp.formationRing]++;
+      }
+    }
 
     for (let i = this.summonedAllies.length - 1; i >= 0; i--) {
       const ally = this.summonedAllies[i];
       if (ally.life > 0) {
         ally.life -= dt;
         if (ally.life <= 0) {
+          if (isUndeadSummonKind(ally.kind)) {
+            // Subtle bone-crumb & ascending emerald soul dissipation when summon expires
+            const soulColor = ally.sourceAccentColor || '#34d399';
+            for (let p = 0; p < 7; p++) {
+              const isBone = p % 2 === 0;
+              this.particleSystem.emit(
+                ally.x + (Math.random() - 0.5) * 14,
+                ally.y + (Math.random() - 0.5) * 12,
+                (Math.random() - 0.5) * 38,
+                isBone ? 12 + Math.random() * 20 : -24 - Math.random() * 34,
+                isBone ? 2.4 : 2.1,
+                isBone ? '#d9cbb3' : soulColor,
+                0.42 + Math.random() * 0.24,
+                isBone ? 'ink_splatter' : 'void_mote',
+                soulColor
+              );
+            }
+          }
           this.summonedAllies.splice(i, 1);
           continue;
         }
       }
 
-      // Movement: Recall distant Turrets/Clones, Orbiting Spirits/Familiars/Sentinels, Fast Chasing Undead
+      // Advance optional Elementalist spirit & Lich undead timers
+      if (ally.spawnTimer && ally.spawnTimer > 0) {
+        ally.spawnTimer = Math.max(0, ally.spawnTimer - dt);
+      }
+      if (ally.castTimer && ally.castTimer > 0) {
+        ally.castTimer = Math.max(0, ally.castTimer - dt);
+      }
+      if (ally.attackTimer && ally.attackTimer > 0) {
+        ally.attackTimer = Math.max(0, ally.attackTimer - dt);
+      }
+
+      const spiritSpec = getSpiritBehaviorSpec(ally.kind);
+      const undeadSpec = isUndeadSummonKind(ally.kind)
+        ? getUndeadArchetypeSpec(ally.kind, ally.undeadArchetype)
+        : undefined;
+
+      // Movement: Recall distant Turrets/Clones, Structured Escort for Elementalist Spirits, Orbiting Familiars/Sentinels, Chasing Undead
       if (ally.kind === 'arcane_turret' || ally.kind === 'chronos_clone') {
         const recallDist = ally.kind === 'arcane_turret' ? 520 : 420;
         const distToPlayer = Math.hypot(ally.x - this.player.x, ally.y - this.player.y);
@@ -4503,27 +4876,107 @@ export class GameEngine {
           ally.y = this.player.y + Math.sin(ang) * 56;
           this.particleSystem.emit(ally.x, ally.y, 0, 0, 5, '#67e8f9', 0.35, 'spark');
         }
-      } else if (ally.kind.includes('spirit') || ally.kind === 'guardian_sentinel' || ally.kind === 'wisp_familiar') {
+      } else if (spiritSpec) {
+        const slot = ringCursor[spiritSpec.orbitRing]++;
+        const total = ringTotals[spiritSpec.orbitRing];
+        const phase = ally.hoverPhase ?? ally.id * 1.37;
+        const targetPos = computeSpiritOrbitPosition(
+          this.player.x,
+          this.player.y,
+          spiritSpec,
+          slot,
+          total,
+          this.runTime,
+          phase
+        );
+        const lerpRate = Math.min(1, dt * (spiritSpec.rank >= 3 ? 6.5 : 8.0));
+        ally.x += (targetPos.x - ally.x) * lerpRate;
+        ally.y += (targetPos.y - ally.y) * lerpRate;
+        ally.elevationY = targetPos.elevationY;
+        // Ambient elemental wisp motes while escorting (lightweight & scaled by rank)
+        if (Math.random() < dt * (1.2 + spiritSpec.rank * 1.1)) {
+          this.particleSystem.emit(
+            ally.x + (Math.random() - 0.5) * 18,
+            ally.y + (Math.random() - 0.5) * 16 + (ally.elevationY || 0),
+            (Math.random() - 0.5) * 16,
+            -18 - Math.random() * 22,
+            1.8 + spiritSpec.rank * 0.4,
+            Math.random() > 0.45 ? spiritSpec.primaryColor : spiritSpec.secondaryColor,
+            0.35 + Math.random() * 0.25,
+            'spark',
+            spiritSpec.glowColor
+          );
+        }
+      } else if (ally.kind === 'guardian_sentinel' || ally.kind === 'wisp_familiar') {
         ally.orbitAngle += dt * (ally.kind === 'wisp_familiar' ? 2.3 : 1.9);
         const orbitR =
-          ally.kind === 'god_of_spirits'
-            ? 78
-            : ally.kind === 'wisp_familiar'
+          ally.kind === 'wisp_familiar'
             ? 52 + (ally.id % 3) * 14
             : 58 + (ally.id % 3) * 18;
         const tx = this.player.x + Math.cos(ally.orbitAngle) * orbitR;
         const ty = this.player.y + Math.sin(ally.orbitAngle) * orbitR;
         ally.x += (tx - ally.x) * Math.min(1, dt * 8);
         ally.y += (ty - ally.y) * Math.min(1, dt * 8);
+      } else if (undeadSpec) {
+        // Lich undead army: marches toward closest foe or holds disciplined escort formation around the Lich
+        const slot = undeadRingCursor[undeadSpec.formationRing]++;
+        const total = undeadRingTotals[undeadSpec.formationRing];
+        const target = this.getClosestEnemy(ally.x, ally.y, 480);
+        const prevX = ally.x;
+        const prevY = ally.y;
+        if (target) {
+          const dx = target.x - ally.x;
+          const dy = target.y - ally.y;
+          const d = Math.hypot(dx, dy) || 1;
+          ally.facingX = dx >= 0 ? 1 : -1;
+          if (d > undeadSpec.engagementRange) {
+            ally.x += (dx / d) * undeadSpec.moveSpeed * dt;
+            ally.y += (dy / d) * undeadSpec.moveSpeed * dt;
+          }
+        } else {
+          const formPos = computeUndeadFormationPosition(
+            this.player.x,
+            this.player.y,
+            this.player.facingAngle,
+            undeadSpec,
+            slot,
+            total
+          );
+          const fdx = formPos.x - ally.x;
+          const fdy = formPos.y - ally.y;
+          const fd = Math.hypot(fdx, fdy);
+          if (fd > 6) {
+            const step = Math.min(fd, undeadSpec.moveSpeed * dt);
+            ally.x += (fdx / fd) * step;
+            ally.y += (fdy / fd) * step;
+            if (Math.abs(fdx) > 2) ally.facingX = fdx >= 0 ? 1 : -1;
+          }
+        }
+        const movedDist = Math.hypot(ally.x - prevX, ally.y - prevY);
+        ally.isMoving = movedDist > 18 * dt;
+        // Subtle rank III soul-aura trail motes
+        if (undeadSpec.rank >= 3 && Math.random() < dt * 2.2) {
+          const accent = ally.sourceAccentColor || undeadSpec.baseAccentColor;
+          this.particleSystem.emit(
+            ally.x + (Math.random() - 0.5) * 18,
+            ally.y + (Math.random() - 0.5) * 14,
+            (Math.random() - 0.5) * 12,
+            -16 - Math.random() * 18,
+            2.0,
+            accent,
+            0.34,
+            'spark',
+            accent
+          );
+        }
       } else {
-        // Undead army patrols around player or rushes closest foe at 210 px/s
+        // Fallback safety for any future non-undead summon
         const target = this.getClosestEnemy(ally.x, ally.y, 480);
         if (target) {
           const dx = target.x - ally.x;
           const dy = target.y - ally.y;
           const d = Math.hypot(dx, dy) || 1;
-          const range = ally.kind === 'skeleton_archer' ? 165 : 30;
-          if (d > range) {
+          if (d > 30) {
             ally.x += (dx / d) * 210 * dt;
             ally.y += (dy / d) * 210 * dt;
           }
@@ -4538,7 +4991,7 @@ export class GameEngine {
 
       ally.attackCooldown -= dt;
       if (ally.attackCooldown <= 0) {
-        const range = ally.kind === 'god_of_spirits' ? 520 : ally.kind === 'arcane_turret' ? 420 : 390;
+        const range = spiritSpec ? spiritSpec.range : ally.kind === 'arcane_turret' ? 420 : 390;
         const target = this.getClosestEnemy(ally.x, ally.y, range);
         if (target) {
           const dmg = computeSummonAllyDamage(
@@ -4550,17 +5003,239 @@ export class GameEngine {
           const isCrit = Math.random() < this.stats.critRate * 0.55;
           const finalDmg = isCrit ? Math.round(dmg * 1.75) : dmg;
 
-          if (ally.kind === 'god_of_spirits') {
-            this.createLightningStrike(ally.x, ally.y, target.x, target.y, '#fff5e4');
-            this.createExplosion(target.x, target.y, 96, finalDmg, '#f3d078', '#ef4444');
-            // Chain lightning to 1 secondary foe
-            const extraTargets = this.getClosestEnemies(target.x, target.y, 240, 2);
-            const secondary = extraTargets.find((e) => e.id !== target.id);
-            if (secondary) {
-              this.createLightningStrike(target.x, target.y, secondary.x, secondary.y, '#fde047');
-              this.damageEnemy(secondary, Math.round(finalDmg * 0.7), isCrit, target.x, target.y, 40, undefined, 'electric');
+          if (spiritSpec) {
+            ally.facingX = target.x >= ally.x ? 1 : -1;
+            ally.castTimer = spiritSpec.castWindupDuration;
+            ally.castMaxTimer = spiritSpec.castWindupDuration;
+            ally.castCount = (ally.castCount ?? 0) + 1;
+
+            const baseAngle = Math.atan2(target.y - ally.y, target.x - ally.x);
+            const castX = ally.x + (ally.facingX >= 0 ? 14 : -14);
+            const castY = ally.y + (ally.elevationY || 0) - 4;
+
+            switch (spiritSpec.attackPattern) {
+              case 'ember_twin_bolts': {
+                // Rank I Fire: 2 quick twin ember sparks with narrow spread
+                const spreads = [-0.14, 0.14];
+                for (const off of spreads) {
+                  const a = baseAngle + off;
+                  this.playerProjectiles.push({
+                    x: castX,
+                    y: castY,
+                    vx: Math.cos(a) * 465,
+                    vy: Math.sin(a) * 465,
+                    radius: 8,
+                    damage: Math.round(finalDmg * 0.62),
+                    isCrit,
+                    pierce: 1,
+                    life: 1.35,
+                    maxLife: 1.35,
+                    spellId: 'fireball',
+                    color: '#f97316',
+                    glowColor: '#fed7aa',
+                    explosionRadius: 28,
+                  });
+                }
+                ally.attackCooldown = spiritSpec.baseCooldown;
+                break;
+              }
+              case 'basalt_boulder': {
+                // Rank I Stone: heavy rolling basalt shard with knockback burst & brief slow
+                this.playerProjectiles.push({
+                  x: castX,
+                  y: castY,
+                  vx: Math.cos(baseAngle) * 340,
+                  vy: Math.sin(baseAngle) * 340,
+                  radius: 13,
+                  damage: finalDmg,
+                  isCrit,
+                  pierce: 1,
+                  life: 1.6,
+                  maxLife: 1.6,
+                  spellId: 'meteor',
+                  color: '#78716c',
+                  glowColor: '#d6d3d1',
+                  explosionRadius: 52,
+                });
+                target.slowTimer = Math.max(target.slowTimer, 1.0);
+                this.spawnSpiritShockwave(target.x, target.y, 44, 0.3, '#a8a29e', '#57534e', 'seismic');
+                ally.attackCooldown = spiritSpec.baseCooldown;
+                break;
+              }
+              case 'solar_flare_fan': {
+                // Rank II Fire: 3 explosive solar spheres in a fan + guaranteed burn & ignition spark
+                const spreads = [-0.26, 0, 0.26];
+                for (let k = 0; k < spreads.length; k++) {
+                  const a = baseAngle + spreads[k];
+                  this.playerProjectiles.push({
+                    x: castX,
+                    y: castY,
+                    vx: Math.cos(a) * 440,
+                    vy: Math.sin(a) * 440,
+                    radius: k === 1 ? 13 : 10,
+                    damage: Math.round(finalDmg * (k === 1 ? 0.65 : 0.45)),
+                    isCrit,
+                    pierce: 1,
+                    life: 1.5,
+                    maxLife: 1.5,
+                    spellId: 'solar_core',
+                    color: '#ef4444',
+                    glowColor: '#facc15',
+                    explosionRadius: k === 1 ? 68 : 48,
+                  });
+                }
+                this.applyBurn(target, 3.5, Math.max(1, finalDmg * 0.25));
+                this.spawnSpiritShockwave(castX, castY, 42, 0.26, '#fb923c', '#ef4444', 'solar');
+                ally.attackCooldown = spiritSpec.baseCooldown;
+                break;
+              }
+              case 'seismic_shockwave': {
+                // Rank II Stone: expanding ground seismic wave ring + delayed secondary fissure tremor
+                const waveR = spiritSpec.shockwaveRadius * this.stats.sizeMultiplier;
+                this.spatialHash.queryRadius(target.x, target.y, waveR, (e) => {
+                  if (e.hp <= 0 || e.isDying) return;
+                  this.damageEnemy(e, finalDmg, isCrit, target.x, target.y, 130, undefined, 'arcane');
+                  e.slowTimer = Math.max(e.slowTimer, 2.2);
+                });
+                this.spawnSpiritShockwave(target.x, target.y, waveR, 0.46, '#d6d3d1', '#f59e0b', 'seismic');
+                this.spawnSpiritPillar(
+                  target.x,
+                  target.y,
+                  waveR * 0.72,
+                  Math.round(finalDmg * 0.65),
+                  '#f59e0b',
+                  '#a8a29e',
+                  'stone',
+                  0.45,
+                  isCrit,
+                  true,
+                  false
+                );
+                ally.attackCooldown = spiritSpec.baseCooldown;
+                break;
+              }
+              case 'infernal_pillar_cascade': {
+                // Rank III Fire King (Solaris): 3 cascading infernal flame pillars + solar wave from King
+                const targets = this.getClosestEnemies(this.player.x, this.player.y, spiritSpec.range + 60, 3);
+                const pillarTargets = targets.length > 0 ? targets : [target];
+                for (let k = 0; k < 3; k++) {
+                  const pt = pillarTargets[k % pillarTargets.length];
+                  const ox = k === 0 ? pt.x : pt.x + (Math.cos(k * 2.1 + this.runTime) * 44);
+                  const oy = k === 0 ? pt.y : pt.y + (Math.sin(k * 2.1 + this.runTime) * 32);
+                  this.spawnSpiritPillar(
+                    ox,
+                    oy,
+                    92,
+                    Math.round(finalDmg * 0.78),
+                    '#facc15',
+                    '#ef4444',
+                    'fire',
+                    0.26 + k * 0.16,
+                    isCrit,
+                    false,
+                    true
+                  );
+                }
+                this.spawnSpiritShockwave(ally.x, ally.y + 10, spiritSpec.shockwaveRadius, 0.48, '#facc15', '#ea580c', 'solar');
+                ally.attackCooldown = spiritSpec.baseCooldown;
+                break;
+              }
+              case 'telluric_meteor_bastion': {
+                // Rank III Stone King (Terravorn): 3 heavy telluric meteors + periodic shield bastion for hero
+                const targets = this.getClosestEnemies(this.player.x, this.player.y, spiritSpec.range + 60, 3);
+                const meteorTargets = targets.length > 0 ? targets : [target];
+                for (let k = 0; k < 3; k++) {
+                  const pt = meteorTargets[k % meteorTargets.length];
+                  const ox = k === 0 ? pt.x : pt.x + Math.cos(k * 2.3 + this.runTime) * 52;
+                  const oy = k === 0 ? pt.y : pt.y + Math.sin(k * 2.3 + this.runTime) * 36;
+                  this.spawnSpiritPillar(
+                    ox,
+                    oy,
+                    98,
+                    Math.round(finalDmg * 0.85),
+                    '#d4a24c',
+                    '#a8a29e',
+                    'stone',
+                    0.32 + k * 0.18,
+                    isCrit,
+                    true,
+                    false
+                  );
+                }
+                if (ally.castCount % spiritSpec.shieldEveryCasts === 0 && spiritSpec.shieldGrant > 0) {
+                  this.stats.maxShield = Math.max(this.stats.maxShield, 45);
+                  this.stats.shield = Math.min(this.stats.maxShield, this.stats.shield + spiritSpec.shieldGrant);
+                  this.spawnSpiritShockwave(this.player.x, this.player.y + 8, 72, 0.45, '#f3d078', '#d4a24c', 'summon');
+                }
+                ally.attackCooldown = spiritSpec.baseCooldown;
+                break;
+              }
+              case 'sovereign_tri_storm': {
+                // Rank IV God of Spirits: Lightning Chain (3 foes) + Solar Pillar + Telluric Shockwave + 2 Homing Astral Blades!
+                const chain = this.getClosestEnemies(target.x, target.y, 280, 3);
+                let prevX = castX;
+                let prevY = castY;
+                for (let k = 0; k < chain.length; k++) {
+                  const foe = chain[k];
+                  this.createLightningStrike(prevX, prevY, foe.x, foe.y, k === 0 ? '#fff5e4' : '#fde047');
+                  this.damageEnemy(
+                    foe,
+                    Math.round(finalDmg * (k === 0 ? 0.85 : 0.62)),
+                    isCrit,
+                    prevX,
+                    prevY,
+                    55,
+                    undefined,
+                    'electric'
+                  );
+                  prevX = foe.x;
+                  prevY = foe.y;
+                }
+                this.spawnSpiritPillar(
+                  target.x,
+                  target.y,
+                  112,
+                  Math.round(finalDmg * 0.92),
+                  '#fde047',
+                  '#c084fc',
+                  'divine',
+                  0.28,
+                  isCrit,
+                  true,
+                  true
+                );
+                this.spawnSpiritShockwave(ally.x, ally.y + 12, spiritSpec.shockwaveRadius, 0.52, '#fff5e4', '#c084fc', 'divine');
+                // Launch 2 homing astral spirit blades toward flank foes
+                const bladeTargets = this.getClosestEnemies(ally.x, ally.y, spiritSpec.range, 2);
+                for (let b = 0; b < 2; b++) {
+                  const bTarget = bladeTargets[b % bladeTargets.length] || target;
+                  const bAngle = baseAngle + (b === 0 ? -0.55 : 0.55);
+                  this.playerProjectiles.push({
+                    x: castX,
+                    y: castY,
+                    vx: Math.cos(bAngle) * 520,
+                    vy: Math.sin(bAngle) * 520,
+                    radius: 10,
+                    damage: Math.round(finalDmg * 0.55),
+                    isCrit,
+                    pierce: 3,
+                    life: 1.6,
+                    maxLife: 1.6,
+                    spellId: 'spirit_blade',
+                    color: '#fde047',
+                    glowColor: '#c084fc',
+                    isHoming: true,
+                    targetEnemyId: bTarget.id,
+                  });
+                }
+                if (ally.castCount % spiritSpec.shieldEveryCasts === 0 && spiritSpec.shieldGrant > 0) {
+                  this.stats.maxShield = Math.max(this.stats.maxShield, 45);
+                  this.stats.shield = Math.min(this.stats.maxShield, this.stats.shield + spiritSpec.shieldGrant);
+                }
+                ally.attackCooldown = spiritSpec.baseCooldown;
+                break;
+              }
             }
-            ally.attackCooldown = 0.95;
           } else if (ally.kind === 'wisp_familiar') {
             const a = Math.atan2(target.y - ally.y, target.x - ally.x);
             this.playerProjectiles.push({
@@ -4581,37 +5256,42 @@ export class GameEngine {
               targetEnemyId: target.id,
             });
             ally.attackCooldown = 0.85;
-          } else if (ally.kind.includes('fire_spirit')) {
+          } else if (ally.kind === 'skeleton_archer') {
             const a = Math.atan2(target.y - ally.y, target.x - ally.x);
+            const isMage = undeadSpec?.role === 'ranged_mage';
+            const accent = ally.sourceAccentColor || undeadSpec?.baseAccentColor || '#34d399';
+            ally.facingX = target.x >= ally.x ? 1 : -1;
+            ally.attackAngle = a;
+            ally.attackTimer = undeadSpec?.attackWindupDuration ?? 0.24;
+            ally.attackMaxTimer = ally.attackTimer;
             this.playerProjectiles.push({
-              x: ally.x,
-              y: ally.y,
-              vx: Math.cos(a) * 450,
-              vy: Math.sin(a) * 450,
-              radius: ally.kind === 'fire_spirit_king' ? 16 : 10,
+              x: ally.x + (ally.facingX >= 0 ? 12 : -12),
+              y: ally.y - (isMage ? 8 : 3),
+              vx: Math.cos(a) * (isMage ? 450 : 510),
+              vy: Math.sin(a) * (isMage ? 450 : 510),
+              radius: isMage ? 9 : 8,
               damage: finalDmg,
               isCrit,
               pierce: 1,
               life: 1.5,
               maxLife: 1.5,
-              spellId: 'fireball',
-              color: ally.color,
-              glowColor: '#ef4444',
-              explosionRadius: ally.kind === 'fire_spirit_common' ? 38 : 72,
+              spellId: isMage ? 'spirit' : 'energy_bolt',
+              color: accent,
+              glowColor: isMage ? '#ecfdf5' : '#a7f3d0',
             });
-            ally.attackCooldown = ally.kind === 'fire_spirit_king' ? 1.25 : 1.05;
-          } else if (ally.kind.includes('stone_spirit')) {
-            this.createExplosion(
-              target.x,
-              target.y,
-              ally.kind === 'stone_spirit_king' ? 105 : 62,
-              finalDmg,
-              '#a8a29e',
-              '#c89d54'
+            this.particleSystem.emit(
+              ally.x + (ally.facingX >= 0 ? 14 : -14),
+              ally.y - (isMage ? 9 : 3),
+              Math.cos(a) * 45,
+              Math.sin(a) * 45,
+              isMage ? 2.8 : 2.0,
+              accent,
+              0.22,
+              'spark',
+              accent
             );
-            target.slowTimer = Math.max(target.slowTimer, 1.5);
-            ally.attackCooldown = ally.kind === 'stone_spirit_king' ? 1.65 : 1.4;
-          } else if (ally.kind === 'skeleton_archer' || ally.kind === 'arcane_turret' || ally.kind === 'chronos_clone' || ally.kind === 'guardian_sentinel') {
+            ally.attackCooldown = 0.95;
+          } else if (ally.kind === 'arcane_turret' || ally.kind === 'chronos_clone' || ally.kind === 'guardian_sentinel') {
             const a = Math.atan2(target.y - ally.y, target.x - ally.x);
             const isTurret = ally.kind === 'arcane_turret';
             const isClone = ally.kind === 'chronos_clone';
@@ -4643,17 +5323,48 @@ export class GameEngine {
               ally.attackCooldown = 0.95;
             }
           } else {
-            // Skeleton warrior / Bone knight melee strike (Bone Knight cleaves 68px AoE!)
+            // Skeleton warrior / Heavy bruiser / Bone knight / Champion melee strike (Bone Knight / Champion cleave 68px AoE!)
             if (Math.hypot(target.x - ally.x, target.y - ally.y) < 56) {
+              const a = Math.atan2(target.y - ally.y, target.x - ally.x);
+              const accent = ally.sourceAccentColor || undeadSpec?.baseAccentColor || '#34d399';
+              ally.facingX = target.x >= ally.x ? 1 : -1;
+              ally.attackAngle = a;
+              ally.attackTimer = undeadSpec?.attackWindupDuration ?? 0.26;
+              ally.attackMaxTimer = ally.attackTimer;
               if (ally.kind === 'bone_knight') {
                 this.spatialHash.queryRadius(target.x, target.y, 68, (e) => {
                   if (e.hp > 0 && !e.isDying) {
                     this.damageEnemy(e, finalDmg, isCrit, ally.x, ally.y, 90, undefined, 'arcane');
                   }
                 });
+                for (let p = 0; p < 5; p++) {
+                  const sa = a + (p - 2) * 0.35;
+                  this.particleSystem.emit(
+                    target.x,
+                    target.y,
+                    Math.cos(sa) * (65 + Math.random() * 40),
+                    Math.sin(sa) * (65 + Math.random() * 40),
+                    2.6,
+                    p % 2 === 0 ? accent : '#f8fafc',
+                    0.26,
+                    'spark',
+                    accent
+                  );
+                }
                 ally.attackCooldown = 0.78;
               } else {
                 this.damageEnemy(target, finalDmg, isCrit, ally.x, ally.y, 90, undefined, 'arcane');
+                this.particleSystem.emit(
+                  target.x,
+                  target.y,
+                  Math.cos(a) * 55,
+                  Math.sin(a) * 55,
+                  2.2,
+                  accent,
+                  0.2,
+                  'spark',
+                  accent
+                );
                 ally.attackCooldown = 0.78;
               }
             } else {
@@ -7931,7 +8642,11 @@ export class GameEngine {
             : roll < 0.56
             ? 'skeleton_archer'
             : 'skeleton_warrior';
-          this.spawnSummonAlly(kind, enemy.x, enemy.y, 36);
+          this.spawnSummonAlly(kind, enemy.x, enemy.y, 36, undefined, {
+            enemyType: enemy.type,
+            enemyRace: enemy.race,
+            enemyTier: enemy.tier,
+          });
           this.emitAchievementMetric({ undead_raised: { add: 1 } });
         }
       }
@@ -9004,6 +9719,16 @@ export class GameEngine {
       ctx.fillStyle = 'rgba(255,255,255,0.12)';
       ctx.fillRect(ix - inner, iy - inner, inner * 2, inner * 2);
     }
+    for (const sw of this.spiritShockwaves) {
+      if (sw.x < minX || sw.x > maxX || sw.y < minY || sw.y > maxY) continue;
+      const progress = 1 - Math.max(0, sw.life) / Math.max(0.05, sw.maxLife);
+      this.spellRenderer.drawSpiritShockwave(ctx, sw.x, sw.y, progress, sw.radius, sw.color, sw.glowColor, sw.kind);
+    }
+    for (const pl of this.spiritPillars) {
+      if (pl.x < minX || pl.x > maxX || pl.y < minY || pl.y > maxY) continue;
+      const progress = 1 - Math.max(0, pl.timer) / Math.max(0.05, pl.maxTimer);
+      this.spellRenderer.drawSpiritPillar(ctx, pl.x, pl.y, pl.radius, progress, pl.color, pl.glowColor, pl.variant);
+    }
   }
 
   private renderZones(ctx: CanvasRenderingContext2D) {
@@ -9124,9 +9849,15 @@ export class GameEngine {
       visibleEnemies[j + 1] = curr;
     }
 
-    // Draw Summoned Allies (Spirits, Undead Army, Turrets, Clones, Sentinels)
+    // Draw Summoned Allies (Elementalist Humanoid Spirit Mages, Lich Undead Army, Turrets, Clones, Sentinels)
     for (const ally of this.summonedAllies) {
-      this.spellRenderer.drawSummonedAlly(ctx, ally.kind, ally.x, ally.y, this.runTime);
+      if (isElementalistSpirit(ally.kind)) {
+        this.spellRenderer.drawElementalistSpirit(ctx, ally, this.runTime);
+      } else if (isUndeadSummonKind(ally.kind)) {
+        this.spellRenderer.drawUndeadAlly(ctx, ally, this.runTime);
+      } else {
+        this.spellRenderer.drawSummonedAlly(ctx, ally.kind, ally.x, ally.y, this.runTime);
+      }
     }
 
     let playerDrawn = false;
@@ -9582,6 +10313,11 @@ export class GameEngine {
         ctx.fillRect(ox - 1, oy - 1, 3, 3);
       }
       ctx.restore();
+    }
+
+    // Lich Commander necromantic sigil aura beneath feet
+    if (this.selectedClass === 'lich') {
+      this.spellRenderer.drawLichCommanderAura(ctx, px, py + 20, this.runTime);
     }
 
     const isHitFlash = this.playerInvulnTimer > 0.25 && this.playerInvulnTimer < 0.36;

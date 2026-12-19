@@ -265,14 +265,14 @@ export default async function handler(req: Request): Promise<Response> {
         ins_ledger AS (
           INSERT INTO wallet_ledger (uid, entry_type, amount, balance_after, reference_id, metadata)
           SELECT ${uid}, 'weekly_reward', shards_awarded, shard_balance, ${refId},
-                 jsonb_build_object('weekKey', ${previousWeekKey}, 'rank', ${bestRank}, 'tier', ${reward.rankTier})
+                 ${JSON.stringify({ weekKey: previousWeekKey, rank: bestRank, tier: reward.rankTier })}::jsonb
           FROM upd_wallet
           RETURNING id
         ),
         ins_audit AS (
           INSERT INTO audit_logs (uid, action, entity_type, entity_id, details)
           SELECT ${uid}, 'weekly_reward_claim', 'weekly_reward_claims', ${refId},
-                 jsonb_build_object('weekKey', ${previousWeekKey}, 'rank', ${bestRank}, 'shardsAwarded', shards_awarded)
+                 ${JSON.stringify({ weekKey: previousWeekKey, rank: bestRank })}::jsonb || jsonb_build_object('shardsAwarded', shards_awarded)
           FROM upd_wallet
           RETURNING id
         )
@@ -340,14 +340,14 @@ export default async function handler(req: Request): Promise<Response> {
         ins_ledger AS (
           INSERT INTO wallet_ledger (uid, entry_type, amount, balance_after, reference_id, metadata)
           SELECT ${uid}, 'season_reward', shards_awarded, shard_balance, ${refId},
-                 jsonb_build_object('seasonId', ${previousSeason.seasonId}, 'rank', ${bestRank}, 'tier', ${reward.rankTier})
+                 ${JSON.stringify({ seasonId: previousSeason.seasonId, rank: bestRank, tier: reward.rankTier })}::jsonb
           FROM upd_wallet
           RETURNING id
         ),
         ins_audit AS (
           INSERT INTO audit_logs (uid, action, entity_type, entity_id, details)
           SELECT ${uid}, 'season_reward_claim', 'season_reward_claims', ${refId},
-                 jsonb_build_object('seasonId', ${previousSeason.seasonId}, 'rank', ${bestRank}, 'shardsAwarded', shards_awarded)
+                 ${JSON.stringify({ seasonId: previousSeason.seasonId, rank: bestRank })}::jsonb || jsonb_build_object('shardsAwarded', shards_awarded)
           FROM upd_wallet
           RETURNING id
         )
@@ -415,14 +415,14 @@ export default async function handler(req: Request): Promise<Response> {
       ins_ledger AS (
         INSERT INTO wallet_ledger (uid, entry_type, amount, balance_after, reference_id, metadata)
         SELECT ${uid}, 'milestone_reward', ${milestone.shards}, shard_balance, ${refId},
-               jsonb_build_object('milestoneId', ${milestone.id}, 'arenaId', ${milestone.arenaId}, 'targetWave', ${milestone.targetWave})
+               ${JSON.stringify({ milestoneId: milestone.id, arenaId: milestone.arenaId, targetWave: milestone.targetWave })}::jsonb
         FROM upd_wallet
         RETURNING id
       ),
       ins_audit AS (
         INSERT INTO audit_logs (uid, action, entity_type, entity_id, details)
         SELECT ${uid}, 'milestone_reward_claim', 'personal_milestones', ${milestone.id},
-               jsonb_build_object('arenaId', ${milestone.arenaId}, 'targetWave', ${milestone.targetWave}, 'shardsAwarded', ${milestone.shards})
+               ${JSON.stringify({ arenaId: milestone.arenaId, targetWave: milestone.targetWave, shardsAwarded: milestone.shards })}::jsonb
         FROM upd_wallet
         RETURNING id
       )
@@ -461,7 +461,12 @@ export default async function handler(req: Request): Promise<Response> {
       `;
     }
     return jsonResponse(req, 200, body);
-  } catch {
+  } catch (err) {
+    const pgErr = err as { code?: string; message?: string };
+    console.error('[rewards] error', {
+      code: pgErr?.code || null,
+      message: pgErr?.message || String(err),
+    });
     return jsonResponse(req, 500, {
       ok: false,
       error: 'Erro interno ao processar recompensas.',

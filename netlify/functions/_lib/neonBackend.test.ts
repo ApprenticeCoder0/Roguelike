@@ -222,6 +222,24 @@ test('Economy rules match all game arenas, compute 28-day seasons/weeks, and enf
     assert.ok(!basalt.data.displayName.includes('<'));
   }
 
+  // Legitimate high-wave horde run (e.g. Wave 63 / 78.8K kills) is accepted
+  const lateGame = computeMatchRewardAndValidation({
+    matchId: 'run-late-0001',
+    arenaId: 'basalt_ruins',
+    subjectId: 'human',
+    classId: 'wizard',
+    waveReached: 63,
+    kills: 78798,
+    bossesDefeated: 12,
+    durationSeconds: 2800,
+    damageDealt: 715050000,
+    victory: false,
+  });
+  assert.equal(lateGame.ok, true);
+  if (lateGame.ok) {
+    assert.ok(lateGame.data.shardsAwarded > 0);
+  }
+
   // Reject impossible forged wave for short duration
   const forged = computeMatchRewardAndValidation({
     matchId: 'run-forged-0001',

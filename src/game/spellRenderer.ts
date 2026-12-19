@@ -1,5 +1,28 @@
 import { SpriteBaker } from './spriteBaker';
-import { BossTelegraph, ChestTier, EnemyProjectile, HazardZone, ManaOrb, SpellId, SummonKind } from './types';
+import {
+  ELEMENTALIST_SPIRIT_KINDS,
+  ElementalistSpiritKind,
+  SPIRIT_BEHAVIOR_SPECS,
+  computeSpiritSpawnProgress,
+  getSpiritBehaviorSpec,
+} from './spiritBehaviors';
+import {
+  UNDEAD_ARCHETYPE_SPECS,
+  UndeadArchetypeSpec,
+  buildUndeadPaletteForAccent,
+  computeUndeadSpawnProgress,
+  getUndeadArchetypeSpec,
+} from './undeadArmy';
+import {
+  BossTelegraph,
+  ChestTier,
+  EnemyProjectile,
+  HazardZone,
+  ManaOrb,
+  SpellId,
+  SummonKind,
+  SummonedAlly,
+} from './types';
 
 /**
  * 16-Bit Dark Fantasy Pixel Spell, Chest Tier, Summon, Hazard & Directional Indicator Renderer
@@ -15,6 +38,16 @@ export class SpellPixelRenderer {
   private runeDestruction: HTMLCanvasElement;
   private enemySpore: HTMLCanvasElement;
   private summonSprites: Record<string, HTMLCanvasElement>;
+  private spiritFrameSprites: Partial<
+    Record<
+      ElementalistSpiritKind,
+      { idleA: HTMLCanvasElement; idleB: HTMLCanvasElement; cast: HTMLCanvasElement }
+    >
+  > = {};
+  private undeadFrameCache = new Map<
+    string,
+    { idle: HTMLCanvasElement; walk: HTMLCanvasElement; attack: HTMLCanvasElement }
+  >();
   private projectileSprites = new Map<string, HTMLCanvasElement>();
 
   constructor() {
@@ -79,26 +112,33 @@ export class SpellPixelRenderer {
       '#090705'
     );
 
-    // Summoned Ally Pixel Sprites (Spirits, Undead, Turrets, Clones, Guardians)
+    // Summoned Ally Pixel Sprites (Spirits, Turrets, Clones, Guardians + Humanoid Undead Army defaults)
     const spiritMatrix = ['..LL..', '.LWWL.', 'LMMMMM', '.MMMM.', '..DD..'];
-    const skelMatrix = ['..WW..', '.WKKW.', '.WWWW.', 'KWWWWK', '.W..W.', '.K..K.'];
+    const cloneMatrix = ['..WW..', '.WKKW.', '.WWWW.', 'KWWWWK', '.W..W.', '.K..K.'];
     const turretMatrix = ['.GGGG.', 'GSSSSG', 'GDDDDG', '.GGGG.', 'DD..DD'];
+    const soldierFrames = this.getUndeadFrames(UNDEAD_ARCHETYPE_SPECS.soldier, UNDEAD_ARCHETYPE_SPECS.soldier.baseAccentColor);
+    const archerFrames = this.getUndeadFrames(UNDEAD_ARCHETYPE_SPECS.archer, UNDEAD_ARCHETYPE_SPECS.archer.baseAccentColor);
+    const knightFrames = this.getUndeadFrames(UNDEAD_ARCHETYPE_SPECS.knight, UNDEAD_ARCHETYPE_SPECS.knight.baseAccentColor);
     this.summonSprites = {
-      fire_spirit_common: SpriteBaker.bake(spiritMatrix, { D: '#9a3412', M: '#f97316', L: '#fed7aa', W: '#fff5e4' }, 3.0, '#090705'),
-      fire_spirit_elite: SpriteBaker.bake(spiritMatrix, { D: '#7f1d1d', M: '#ef4444', L: '#fca5a5', W: '#fef08a' }, 3.6, '#090705'),
-      fire_spirit_king: SpriteBaker.bake(spiritMatrix, { D: '#b45309', M: '#facc15', L: '#fef08a', W: '#ffffff' }, 4.2, '#090705'),
-      stone_spirit_common: SpriteBaker.bake(spiritMatrix, { D: '#44403c', M: '#78716c', L: '#d6d3d1', W: '#fde68a' }, 3.0, '#090705'),
-      stone_spirit_elite: SpriteBaker.bake(spiritMatrix, { D: '#292524', M: '#57534e', L: '#a8a29e', W: '#f59e0b' }, 3.6, '#090705'),
-      stone_spirit_king: SpriteBaker.bake(spiritMatrix, { D: '#451a03', M: '#c89d54', L: '#f3d078', W: '#ffffff' }, 4.2, '#090705'),
-      god_of_spirits: SpriteBaker.bake(spiritMatrix, { D: '#c89d54', M: '#f3d078', L: '#fff5e4', W: '#ffffff' }, 4.8, '#090705'),
       wisp_familiar: SpriteBaker.bake(spiritMatrix, { D: '#581c87', M: '#a855f7', L: '#e9d5ff', W: '#fff5e4' }, 3.2, '#090705'),
-      skeleton_warrior: SpriteBaker.bake(skelMatrix, { W: '#e8dcc8', K: '#090705' }, 3.0, '#090705'),
-      skeleton_archer: SpriteBaker.bake(skelMatrix, { W: '#a7f3d0', K: '#090705' }, 3.0, '#090705'),
-      bone_knight: SpriteBaker.bake(skelMatrix, { W: '#c89d54', K: '#1e1b18' }, 3.7, '#090705'),
+      skeleton_warrior: soldierFrames.idle,
+      skeleton_archer: archerFrames.idle,
+      bone_knight: knightFrames.idle,
       arcane_turret: SpriteBaker.bake(turretMatrix, { G: '#c89d54', S: '#60a5fa', D: '#292524' }, 3.2, '#090705'),
-      chronos_clone: SpriteBaker.bake(skelMatrix, { W: '#67e8f9', K: '#0e7490' }, 3.2, '#090705'),
+      chronos_clone: SpriteBaker.bake(cloneMatrix, { W: '#67e8f9', K: '#0e7490' }, 3.2, '#090705'),
       guardian_sentinel: SpriteBaker.bake(spiritMatrix, { D: '#b45309', M: '#f3d078', L: '#fff5e4', W: '#ffffff' }, 4.2, '#090705'),
     };
+
+    // Bake distinct humanoid spirit mage animation frames (idleA, idleB, cast) for all 7 Elementalist contracts
+    for (const kind of ELEMENTALIST_SPIRIT_KINDS) {
+      const spec = SPIRIT_BEHAVIOR_SPECS[kind];
+      const { idleA, idleB, cast, palette, pixelSize, outlineColor } = spec.sprites;
+      const frameA = SpriteBaker.bake(idleA, palette, pixelSize, outlineColor);
+      const frameB = SpriteBaker.bake(idleB, palette, pixelSize, outlineColor);
+      const frameCast = SpriteBaker.bake(cast, palette, pixelSize, outlineColor);
+      this.spiritFrameSprites[kind] = { idleA: frameA, idleB: frameB, cast: frameCast };
+      this.summonSprites[kind] = frameA;
+    }
 
     this.bakeProjectileSprites();
   }
@@ -187,6 +227,652 @@ export class SpellPixelRenderer {
     ctx.fillRect(Math.round(x - spr.width * 0.3), Math.round(y + spr.height * 0.35), Math.round(spr.width * 0.6), 4);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(spr, ix, iy);
+  }
+
+  private getUndeadFrames(
+    spec: UndeadArchetypeSpec,
+    accentHex?: string
+  ): { idle: HTMLCanvasElement; walk: HTMLCanvasElement; attack: HTMLCanvasElement } {
+    const normalizedAccent = (accentHex || spec.baseAccentColor).toLowerCase();
+    const cacheKey = `${spec.id}:${normalizedAccent}`;
+    const existing = this.undeadFrameCache.get(cacheKey);
+    if (existing) return existing;
+
+    const palette = buildUndeadPaletteForAccent(spec, accentHex);
+    const { idle, walk, attack, pixelSize, outlineColor } = spec.sprites;
+    const baked = {
+      idle: SpriteBaker.bake(idle, palette, pixelSize, outlineColor),
+      walk: SpriteBaker.bake(walk, palette, pixelSize, outlineColor),
+      attack: SpriteBaker.bake(attack, palette, pixelSize, outlineColor),
+    };
+    this.undeadFrameCache.set(cacheKey, baked);
+    return baked;
+  }
+
+  /**
+   * Subtle dark-emerald necromantic command sigil rendered beneath the Lich player sprite.
+   */
+  public drawLichCommanderAura(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    groundY: number,
+    runTime: number
+  ): void {
+    const cx = Math.round(x);
+    const gy = Math.round(groundY);
+    const pulse = 1 + Math.sin(runTime * 2.6) * 0.06;
+    const rx = Math.round(28 * pulse);
+    const ry = Math.round(11 * pulse);
+
+    ctx.save();
+    ctx.globalAlpha = 0.16;
+    ctx.fillStyle = '#059669';
+    ctx.beginPath();
+    ctx.ellipse(cx, gy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.globalAlpha = 0.52;
+    ctx.strokeStyle = '#34d399';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(cx, gy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.globalAlpha = 0.42;
+    ctx.strokeStyle = '#8ce3c3';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(cx, gy, Math.round(rx * 0.68), Math.round(ry * 0.68), 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 6 orbiting grave-rune ticks
+    ctx.globalAlpha = 0.78;
+    for (let i = 0; i < 6; i++) {
+      const a = runTime * 0.85 + (i / 6) * Math.PI * 2;
+      const tx = Math.round(cx + Math.cos(a) * rx);
+      const ty = Math.round(gy + Math.sin(a) * ry);
+      ctx.fillStyle = i % 2 === 0 ? '#a7f3d0' : '#34d399';
+      ctx.fillRect(tx - 1, ty - 1, 3, 3);
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Renders a humanoid Lich undead army servant with grave-rise resurrection entrance,
+   * race-tinted spectral accents, rank-scaled necrotic base aura, idle/walk/attack frames,
+   * and crisp melee cleave / bow glint / necromantic cast overlays.
+   */
+  public drawUndeadAlly(
+    ctx: CanvasRenderingContext2D,
+    ally: SummonedAlly,
+    runTime: number
+  ): void {
+    const spec = getUndeadArchetypeSpec(ally.kind, ally.undeadArchetype);
+    const accent = ally.sourceAccentColor || spec.baseAccentColor;
+    const frames = this.getUndeadFrames(spec, accent);
+
+    const phase = ally.hoverPhase ?? ally.id * 1.37;
+    const spawnProgress = computeUndeadSpawnProgress(ally.spawnTimer, spec);
+    const isSpawning = spawnProgress < 1;
+    const isAttacking = (ally.attackTimer ?? 0) > 0;
+    const attackMax = Math.max(0.05, ally.attackMaxTimer ?? spec.attackWindupDuration);
+    const attackRatio = isAttacking ? Math.max(0, Math.min(1, (ally.attackTimer ?? 0) / attackMax)) : 0;
+    const isMoving = Boolean(ally.isMoving);
+
+    // Choose crisp animation frame: attack > alternating walk stride > idle
+    const walkToggle = Math.floor(runTime * 6.5 + phase) % 2 === 0;
+    const spr = isAttacking
+      ? frames.attack
+      : isMoving && walkToggle
+      ? frames.walk
+      : frames.idle;
+
+    // Grounded march step vs subtle standing breath (unlike floating Elementalist spirits)
+    const stepBob = isMoving && !isAttacking ? (walkToggle ? -2 : 0) : Math.round(Math.sin(runTime * 2.8 + phase) * 0.6);
+    const lungeDist = isAttacking && spec.role === 'melee' ? Math.sin(attackRatio * Math.PI) * (spec.rank >= 3 ? 6 : 4) : 0;
+    const lungeAngle = ally.attackAngle ?? ((ally.facingX ?? 1) < 0 ? Math.PI : 0);
+
+    const cx = Math.round(ally.x + Math.cos(lungeAngle) * lungeDist);
+    const groundY = Math.round(ally.y + spr.height * 0.38);
+    const drawY = Math.round(ally.y + stepBob + Math.sin(lungeAngle) * lungeDist * 0.5);
+
+    ctx.save();
+
+    // 1. Dark contact shadow under boots
+    ctx.fillStyle = 'rgba(5,4,3,0.62)';
+    ctx.beginPath();
+    ctx.ellipse(
+      cx,
+      groundY,
+      Math.round(spr.width * 0.34),
+      Math.round(4 + spec.rank * 0.8),
+      0,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+
+    // 2. Rank-scaled necrotic ground circle (muted for Rank I, ornate for Rank II/III)
+    const pulse = 1 + Math.sin(runTime * 2.6 + phase) * 0.05;
+    const ringR = Math.round(spec.auraRadius * pulse);
+    if (spec.rank >= 2 || isSpawning) {
+      ctx.globalAlpha = isSpawning ? 0.28 : 0.12 + spec.rank * 0.04;
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.ellipse(cx, groundY, Math.round(ringR * 1.05), Math.round(ringR * 0.38), 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.globalAlpha = isAttacking ? 0.72 : 0.22 + spec.rank * 0.14;
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = spec.rank >= 3 ? 2 : 1.25;
+    ctx.beginPath();
+    ctx.ellipse(cx, groundY, ringR, Math.round(ringR * 0.35), 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    if (spec.rank >= 2) {
+      const tickCount = spec.rank === 3 ? 6 : 4;
+      const rot = -runTime * (spec.rank === 3 ? 1.1 : 0.75) + phase;
+      ctx.globalAlpha = isAttacking ? 0.9 : 0.6;
+      for (let i = 0; i < tickCount; i++) {
+        const a = rot + (i / tickCount) * Math.PI * 2;
+        const tx = Math.round(cx + Math.cos(a) * ringR);
+        const ty = Math.round(groundY + Math.sin(a) * ringR * 0.35);
+        ctx.fillStyle = i % 2 === 0 ? accent : '#a7f3d0';
+        const s = spec.rank === 3 ? 3 : 2;
+        ctx.fillRect(tx - 1, ty - 1, s, s);
+      }
+    }
+
+    // 3. Back spectral mantle aura for Rank III Sepulcher Champions
+    if (spec.rank >= 3) {
+      ctx.globalAlpha = isAttacking ? 0.32 : 0.18;
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.arc(cx, drawY - 4, 22 + Math.round(Math.sin(runTime * 4 + phase) * 2), 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalAlpha = 0.48;
+      ctx.strokeStyle = '#b8944f';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(cx, drawY - 8, 17, Math.PI * 1.1, Math.PI * 1.9);
+      ctx.stroke();
+    }
+
+    // 4. Resurrection grave-rise entrance beam & expanding crack ring
+    if (isSpawning) {
+      const fade = 1 - spawnProgress;
+      const enterR = Math.round((spec.auraRadius + 8) * (0.45 + spawnProgress * 1.15));
+      ctx.globalAlpha = fade * 0.92;
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(cx, groundY, enterR, Math.round(enterR * 0.38), 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const colW = Math.round((14 + spec.rank * 6) * (1 - spawnProgress * 0.5));
+      const colH = 44 + spec.rank * 12;
+      const grad = ctx.createLinearGradient(cx, groundY - colH, cx, groundY);
+      grad.addColorStop(0, 'rgba(16,185,129,0)');
+      grad.addColorStop(0.55, accent);
+      grad.addColorStop(1, 'rgba(9,7,5,0.85)');
+      ctx.globalAlpha = fade * 0.55;
+      ctx.fillStyle = grad;
+      ctx.fillRect(cx - Math.round(colW * 0.8), groundY - colH, Math.round(colW * 1.6), colH + 2);
+    }
+
+    // 5. Render the pixel-art humanoid sprite (clipped below ground plane during grave-rise)
+    ctx.save();
+    if (isSpawning) {
+      ctx.beginPath();
+      ctx.rect(cx - 56, groundY - 96, 112, 99);
+      ctx.clip();
+    }
+    const riseOffsetY = isSpawning ? Math.round((1 - spawnProgress) * (spr.height * 0.88)) : 0;
+    const scaleX = (ally.facingX ?? 1) < 0 ? -1 : 1;
+    // Slight low-life flicker during final 2.5s before dissipating
+    const lifeFade =
+      ally.life > 0 && ally.life < 2.2
+        ? 0.5 + 0.5 * Math.sin(runTime * 18 + phase)
+        : 1;
+    ctx.globalAlpha = (isSpawning ? Math.min(1, 0.35 + spawnProgress * 0.75) : 1) * lifeFade;
+
+    ctx.translate(cx, drawY + riseOffsetY);
+    ctx.scale(scaleX, 1);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(spr, Math.round(-spr.width / 2), Math.round(-spr.height / 2));
+
+    // Staff cast flare for Necromantic Mage / Bow glint for Spectral Archer
+    if (isAttacking && spec.role === 'ranged_mage') {
+      const flareArm = Math.round(5 + Math.sin(attackRatio * Math.PI) * 5);
+      const fx = Math.round(spr.width * 0.34);
+      const fy = -Math.round(spr.height * 0.32);
+      ctx.globalAlpha = 0.85 * attackRatio;
+      ctx.fillStyle = accent;
+      ctx.fillRect(fx - flareArm, fy - 1, flareArm * 2, 2);
+      ctx.fillRect(fx - 1, fy - flareArm, 2, flareArm * 2);
+      ctx.fillStyle = '#ecfdf5';
+      ctx.fillRect(fx - 2, fy - 2, 4, 4);
+    } else if (isAttacking && spec.role === 'ranged_bow') {
+      const fx = Math.round(spr.width * 0.38);
+      const fy = -Math.round(spr.height * 0.14);
+      ctx.globalAlpha = 0.9 * attackRatio;
+      ctx.fillStyle = accent;
+      ctx.fillRect(fx - 4, fy - 1, 9, 2);
+      ctx.fillStyle = '#fffdf5';
+      ctx.fillRect(fx, fy - 2, 3, 4);
+    }
+    ctx.restore();
+
+    // 6. Crisp melee cleave slash arc oriented toward target
+    if (isAttacking && spec.role === 'melee') {
+      const swingProg = 1 - attackRatio;
+      const slashR =
+        spec.id === 'champion' ? 40 : spec.id === 'knight' ? 34 : spec.id === 'heavy_bruiser' ? 29 : 24;
+      const sweep = spec.id === 'champion' ? 1.65 : spec.id === 'knight' ? 1.4 : 1.15;
+      const a0 = -sweep * 0.55 + swingProg * 0.28;
+      const a1 = sweep * 0.55 + swingProg * 0.28;
+      ctx.save();
+      ctx.translate(cx, drawY - 2);
+      ctx.rotate(lungeAngle);
+
+      ctx.globalAlpha = Math.max(0, attackRatio * 0.22);
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.arc(4, 0, slashR, a0, a1);
+      ctx.arc(4, 0, Math.max(6, slashR - (spec.rank >= 3 ? 16 : 11)), a1, a0, true);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.globalAlpha = Math.max(0, attackRatio * 0.94);
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = spec.rank >= 3 ? 5.5 : spec.rank >= 2 ? 4 : 3;
+      ctx.beginPath();
+      ctx.arc(4, 0, slashR, a0, a1);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = spec.rank >= 3 ? 2.5 : 1.6;
+      ctx.beginPath();
+      ctx.arc(5, 0, slashR - 1, a0 + 0.12, a1 - 0.12);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * Renders an Elementalist humanoid spirit mage with rank-scaled ground runes,
+   * summoning entrance pillar, idle/cast sprite animation, orbiting elemental sigils
+   * (Kings & God), and crisp horizontal target facing.
+   */
+  public drawElementalistSpirit(
+    ctx: CanvasRenderingContext2D,
+    ally: SummonedAlly,
+    runTime: number
+  ): void {
+    const spec = getSpiritBehaviorSpec(ally.kind);
+    const frames = spec ? this.spiritFrameSprites[spec.kind] : undefined;
+    if (!spec || !frames) {
+      this.drawSummonedAlly(ctx, ally.kind, ally.x, ally.y, runTime);
+      return;
+    }
+
+    const phase = ally.hoverPhase ?? ally.id * 1.37;
+    const spawnProgress = computeSpiritSpawnProgress(ally.spawnTimer, spec);
+    const isSpawning = spawnProgress < 1;
+    const isCasting = (ally.castTimer ?? 0) > 0;
+    const castRatio =
+      isCasting && ally.castMaxTimer ? Math.max(0, Math.min(1, (ally.castTimer ?? 0) / ally.castMaxTimer)) : 0;
+
+    const bob =
+      ally.elevationY !== undefined
+        ? Math.round(ally.elevationY)
+        : Math.round(Math.sin(runTime * spec.bobSpeed + phase) * spec.bobAmplitude);
+    const castLift = isCasting ? -Math.round(Math.sin(castRatio * Math.PI) * (3 + spec.rank)) : 0;
+
+    const spr = isCasting
+      ? frames.cast
+      : Math.floor(runTime * (3.2 + spec.rank * 0.35) + phase) % 2 === 0
+      ? frames.idleA
+      : frames.idleB;
+
+    const cx = Math.round(ally.x);
+    const groundY = Math.round(ally.y + spr.height * 0.36);
+    const drawY = Math.round(ally.y + bob + castLift);
+
+    // 1. Soft grounded shadow (shrinks subtly with hover height)
+    const shadowScale = Math.max(0.55, 1 - (bob + castLift) * -0.02);
+    ctx.save();
+    ctx.fillStyle = 'rgba(6,4,3,0.52)';
+    ctx.beginPath();
+    ctx.ellipse(
+      cx,
+      groundY,
+      Math.round(spr.width * 0.32 * shadowScale),
+      Math.round(4 + spec.rank * 0.8),
+      0,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+
+    // 2. Rank-scaled mystic ground rune ring / aura
+    const pulse = 1 + Math.sin(runTime * (3.2 + spec.rank * 0.5) + phase) * 0.08;
+    const ringR = Math.round(spec.auraRadius * pulse);
+    if (spec.rank >= 2) {
+      ctx.globalAlpha = 0.16 + spec.rank * 0.045;
+      ctx.fillStyle = spec.glowColor;
+      ctx.beginPath();
+      ctx.ellipse(cx, groundY, Math.round(ringR * 0.95), Math.round(ringR * 0.36), 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.globalAlpha = isCasting ? 0.85 : 0.25 + spec.rank * 0.12;
+    ctx.strokeStyle = spec.rank >= 3 ? spec.secondaryColor : spec.primaryColor;
+    ctx.lineWidth = spec.rank >= 3 ? 2 : 1.5;
+    ctx.beginPath();
+    ctx.ellipse(cx, groundY, ringR, Math.round(ringR * 0.34), 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Rotating pixel glyph ticks on Elite/King/God ground circles
+    if (spec.rank >= 2) {
+      const tickCount = spec.rank === 4 ? 8 : spec.rank === 3 ? 6 : 4;
+      const rot = runTime * (spec.rank === 4 ? 1.5 : 1.1) * (spec.element === 'stone' ? -1 : 1) + phase;
+      ctx.globalAlpha = isCasting ? 0.95 : 0.55 + spec.rank * 0.1;
+      for (let i = 0; i < tickCount; i++) {
+        const a = rot + (i / tickCount) * Math.PI * 2;
+        const tx = Math.round(cx + Math.cos(a) * ringR);
+        const ty = Math.round(groundY + Math.sin(a) * ringR * 0.34);
+        ctx.fillStyle = i % 2 === 0 ? spec.secondaryColor : spec.primaryColor;
+        const s = spec.rank >= 4 ? 4 : 3;
+        ctx.fillRect(tx - Math.floor(s / 2), ty - Math.floor(s / 2), s, s);
+      }
+    }
+
+    // 3. Back halo & radiant wing glow for Kings (Rank III) and God of Spirits (Rank IV)
+    if (spec.rank >= 3) {
+      const haloY = drawY - Math.round(spr.height * 0.22);
+      const haloR = spec.rank === 4 ? 26 : 16;
+      ctx.globalAlpha = isCasting ? 0.42 : spec.rank === 4 ? 0.28 : 0.2;
+      ctx.fillStyle = spec.secondaryColor;
+      ctx.beginPath();
+      ctx.arc(cx, haloY, haloR + Math.round(Math.sin(runTime * 5 + phase) * 2), 0, Math.PI * 2);
+      ctx.fill();
+
+      if (spec.rank === 4) {
+        ctx.globalAlpha = 0.72;
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, haloY - 2, 22, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
+    // 4. Dramatic summoning pillar during spawn entrance (soft tapered top fade)
+    if (isSpawning) {
+      const fade = 1 - spawnProgress;
+      const beamW = Math.round((16 + spec.rank * 9) * (1 - spawnProgress * 0.55));
+      const beamH = 148 + spec.rank * 16;
+      const grad = ctx.createLinearGradient(cx, groundY - beamH, cx, groundY);
+      grad.addColorStop(0, 'rgba(255,255,255,0)');
+      grad.addColorStop(0.55, spec.glowColor);
+      grad.addColorStop(1, spec.primaryColor);
+      ctx.globalAlpha = fade * 0.48;
+      ctx.fillStyle = grad;
+      ctx.fillRect(cx - Math.round(beamW * 0.85), groundY - beamH, Math.round(beamW * 1.7), beamH + 2);
+
+      const coreGrad = ctx.createLinearGradient(cx, groundY - beamH, cx, groundY);
+      coreGrad.addColorStop(0, 'rgba(255,253,245,0)');
+      coreGrad.addColorStop(0.6, spec.secondaryColor);
+      coreGrad.addColorStop(1, '#fffdf5');
+      ctx.globalAlpha = fade * 0.85;
+      ctx.fillStyle = coreGrad;
+      ctx.fillRect(cx - Math.max(2, Math.round(beamW * 0.24)), groundY - beamH, Math.max(4, Math.round(beamW * 0.48)), beamH + 2);
+
+      // Expanding entrance ring on floor
+      const enterR = Math.round(ringR * (0.45 + spawnProgress * 1.65));
+      ctx.globalAlpha = fade * 0.9;
+      ctx.strokeStyle = '#fffdf5';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(cx, groundY, enterR, Math.round(enterR * 0.36), 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 5. Render the humanoid pixel-art spirit mage sprite (flipped cleanly toward target)
+    ctx.globalAlpha = isSpawning ? Math.min(1, spawnProgress * 1.25) : 1;
+    const scaleX = (ally.facingX ?? 1) < 0 ? -1 : 1;
+    const scaleMag = isSpawning ? 0.55 + spawnProgress * 0.45 : isCasting ? 1 + Math.sin(castRatio * Math.PI) * 0.08 : 1;
+
+    ctx.translate(cx, drawY);
+    ctx.scale(scaleX * scaleMag, scaleMag);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(spr, Math.round(-spr.width / 2), Math.round(-spr.height / 2));
+
+    // Crisp pixel star-burst cast flare at outstretched staff/orb tip
+    if (isCasting) {
+      const flareArm = Math.round((5 + spec.rank * 2.4) * (0.7 + Math.sin(castRatio * Math.PI) * 0.45));
+      const fx = Math.round(spr.width * 0.43);
+      const fy = -Math.round(spr.height * 0.09);
+      ctx.globalAlpha = 0.35 * castRatio;
+      ctx.fillStyle = spec.glowColor;
+      ctx.beginPath();
+      ctx.arc(fx, fy, Math.round(flareArm * 1.15), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.9 * castRatio;
+      ctx.fillStyle = spec.secondaryColor;
+      ctx.fillRect(fx - flareArm, fy - 1, flareArm * 2, 2);
+      ctx.fillRect(fx - 1, fy - flareArm, 2, flareArm * 2);
+      const diag = Math.max(2, Math.round(flareArm * 0.52));
+      ctx.fillRect(fx - diag, fy - diag, 2, 2);
+      ctx.fillRect(fx + diag - 2, fy - diag, 2, 2);
+      ctx.fillRect(fx - diag, fy + diag - 2, 2, 2);
+      ctx.fillRect(fx + diag - 2, fy + diag - 2, 2, 2);
+      ctx.globalAlpha = 1 * castRatio;
+      ctx.fillStyle = '#fffdf5';
+      ctx.fillRect(fx - 2, fy - 2, 4, 4);
+    }
+    ctx.restore();
+
+    // 6. Orbiting elemental motes / sovereign tri-element sigils in front
+    if (spec.rank === 4) {
+      const orbColors = ['#f97316', '#d6d3d1', '#fde047'];
+      for (let i = 0; i < 3; i++) {
+        const a = runTime * 2.4 + (i * Math.PI * 2) / 3;
+        const ox = Math.round(cx + Math.cos(a) * 34);
+        const oy = Math.round(drawY - 8 + Math.sin(a) * 14);
+        ctx.save();
+        ctx.fillStyle = '#090705';
+        ctx.fillRect(ox - 5, oy - 5, 10, 10);
+        ctx.fillStyle = orbColors[i];
+        ctx.fillRect(ox - 3, oy - 3, 6, 6);
+        ctx.fillStyle = '#fffdf5';
+        ctx.fillRect(ox - 1, oy - 1, 2, 2);
+        ctx.restore();
+      }
+    } else if (spec.rank === 3) {
+      for (let i = 0; i < 2; i++) {
+        const a = runTime * 2.8 + phase + i * Math.PI;
+        const ox = Math.round(cx + Math.cos(a) * 26);
+        const oy = Math.round(drawY - 4 + Math.sin(a) * 9);
+        ctx.save();
+        ctx.fillStyle = '#090705';
+        ctx.fillRect(ox - 4, oy - 4, 8, 8);
+        ctx.fillStyle = spec.secondaryColor;
+        ctx.fillRect(ox - 2, oy - 2, 4, 4);
+        ctx.restore();
+      }
+    } else if (spec.rank === 2) {
+      const a = runTime * 3.1 + phase;
+      const ox = Math.round(cx + Math.cos(a) * 20);
+      const oy = Math.round(drawY - 6 + Math.sin(a) * 6);
+      ctx.save();
+      ctx.fillStyle = spec.secondaryColor;
+      ctx.fillRect(ox - 2, oy - 2, 4, 4);
+      ctx.restore();
+    }
+  }
+
+  public drawSpiritShockwave(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    progress: number,
+    maxRadius: number,
+    color: string,
+    glowColor: string,
+    kind: 'seismic' | 'solar' | 'divine' | 'summon'
+  ): void {
+    const p = Math.max(0, Math.min(1, progress));
+    const fade = 1 - p;
+    const r = Math.max(6, Math.round(maxRadius * (0.18 + p * 0.82)));
+    const ix = Math.round(x);
+    const iy = Math.round(y);
+    const squashY = kind === 'seismic' || kind === 'summon' ? 0.56 : 0.72;
+
+    ctx.save();
+    ctx.globalAlpha = fade * 0.25;
+    ctx.fillStyle = glowColor;
+    ctx.beginPath();
+    ctx.ellipse(ix, iy, r, Math.round(r * squashY), 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.globalAlpha = fade * 0.92;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = kind === 'divine' ? 4 : kind === 'seismic' ? 3.5 : 3;
+    ctx.beginPath();
+    ctx.ellipse(ix, iy, r, Math.round(r * squashY), 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Inner bright echo ring
+    if (r > 18) {
+      ctx.globalAlpha = fade * 0.72;
+      ctx.strokeStyle = '#fffdf5';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(ix, iy, Math.round(r * 0.78), Math.round(r * 0.78 * squashY), 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Crisp pixel crack / solar flare ticks around perimeter
+    const segments = kind === 'divine' ? 12 : kind === 'seismic' ? 8 : 10;
+    ctx.fillStyle = kind === 'seismic' ? '#f59e0b' : '#fffdf5';
+    ctx.globalAlpha = fade * 0.85;
+    for (let i = 0; i < segments; i++) {
+      const a = (i / segments) * Math.PI * 2 + p * (kind === 'seismic' ? 0.4 : 1.1);
+      const px = Math.round(ix + Math.cos(a) * r);
+      const py = Math.round(iy + Math.sin(a) * r * squashY);
+      ctx.fillRect(px - 2, py - 2, 4, 4);
+    }
+    ctx.restore();
+  }
+
+  public drawSpiritPillar(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    radius: number,
+    progress: number,
+    color: string,
+    glowColor: string,
+    variant: 'fire' | 'stone' | 'divine'
+  ): void {
+    const p = Math.max(0, Math.min(1, progress));
+    const ix = Math.round(x);
+    const iy = Math.round(y);
+    const r = Math.max(12, Math.round(radius));
+
+    ctx.save();
+    if (p < 0.62) {
+      // Telegraph rune ring on ground converging toward strike
+      const t = p / 0.62;
+      ctx.globalAlpha = 0.25 + t * 0.45;
+      ctx.strokeStyle = t > 0.75 ? '#fffdf5' : color;
+      ctx.lineWidth = t > 0.75 ? 3 : 2;
+      ctx.beginPath();
+      ctx.ellipse(ix, iy, r, Math.round(r * 0.52), 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.globalAlpha = 0.14 + t * 0.2;
+      ctx.fillStyle = variant === 'stone' ? '#a8a29e' : glowColor;
+      ctx.beginPath();
+      ctx.ellipse(ix, iy, Math.round(r * t), Math.round(r * 0.52 * t), 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (variant === 'stone') {
+        // Descending jagged burning meteor boulder with ember tail
+        const dropY = Math.round(iy - (1 - t) * 230);
+        const tailGrad = ctx.createLinearGradient(ix, dropY - 64, ix, dropY);
+        tailGrad.addColorStop(0, 'rgba(245,158,11,0)');
+        tailGrad.addColorStop(1, 'rgba(245,158,11,0.7)');
+        ctx.fillStyle = tailGrad;
+        ctx.fillRect(ix - 9, dropY - 64, 18, 60);
+        ctx.globalAlpha = 1;
+        // Outer dark rock silhouette (octagonal jagged boulder)
+        ctx.fillStyle = '#090705';
+        ctx.fillRect(ix - 12, dropY - 15, 24, 30);
+        ctx.fillRect(ix - 15, dropY - 10, 30, 20);
+        // Stone body + beveled highlight + molten amber fissure core
+        ctx.fillStyle = '#44403c';
+        ctx.fillRect(ix - 9, dropY - 12, 18, 24);
+        ctx.fillRect(ix - 12, dropY - 7, 24, 14);
+        ctx.fillStyle = '#a8a29e';
+        ctx.fillRect(ix - 9, dropY - 12, 10, 8);
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(ix - 4, dropY + 1, 10, 6);
+        ctx.fillRect(ix - 1, dropY - 4, 4, 12);
+        ctx.fillStyle = '#fef3c7';
+        ctx.fillRect(ix, dropY + 2, 4, 3);
+      } else {
+        // Thin tapered warning beam from sky
+        const warnGrad = ctx.createLinearGradient(ix, iy - 240, ix, iy);
+        warnGrad.addColorStop(0, 'rgba(255,255,255,0)');
+        warnGrad.addColorStop(1, color);
+        ctx.globalAlpha = 0.24 + t * 0.36;
+        ctx.fillStyle = warnGrad;
+        const bw = Math.max(4, Math.round(r * 0.24 * t));
+        ctx.fillRect(ix - Math.floor(bw / 2), iy - 240, bw, 242);
+      }
+    } else {
+      // Active erupting column / impact burst with smooth tapered top fade
+      const burst = (p - 0.62) / 0.38;
+      const fade = 1 - burst;
+      const colW = Math.round(r * 1.15 * (1 - burst * 0.45));
+      const colH = variant === 'stone' ? 148 : 250;
+
+      const outerGrad = ctx.createLinearGradient(ix, iy - colH, ix, iy + 8);
+      outerGrad.addColorStop(0, 'rgba(255,255,255,0)');
+      outerGrad.addColorStop(0.35, glowColor);
+      outerGrad.addColorStop(1, color);
+      ctx.globalAlpha = fade * 0.55;
+      ctx.fillStyle = outerGrad;
+      ctx.fillRect(ix - Math.round(colW * 0.72), iy - colH, Math.round(colW * 1.44), colH + 10);
+
+      const midGrad = ctx.createLinearGradient(ix, iy - colH, ix, iy + 6);
+      midGrad.addColorStop(0, 'rgba(255,255,255,0)');
+      midGrad.addColorStop(0.45, color);
+      midGrad.addColorStop(1, '#fffdf5');
+      ctx.globalAlpha = fade * 0.88;
+      ctx.fillStyle = midGrad;
+      ctx.fillRect(ix - Math.round(colW * 0.38), iy - colH, Math.round(colW * 0.76), colH + 6);
+
+      ctx.globalAlpha = fade * 0.96;
+      ctx.fillStyle = '#fffdf5';
+      ctx.fillRect(ix - Math.max(3, Math.round(colW * 0.14)), iy - Math.round(colH * 0.78), Math.max(6, Math.round(colW * 0.28)), Math.round(colH * 0.78) + 4);
+
+      ctx.globalAlpha = fade * 0.85;
+      ctx.strokeStyle = '#fffdf5';
+      ctx.lineWidth = 3;
+      const blastR = Math.round(r * (0.7 + burst * 0.55));
+      ctx.beginPath();
+      ctx.ellipse(ix, iy, blastR, Math.round(blastR * 0.54), 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   public drawBossTelegraph(ctx: CanvasRenderingContext2D, t: BossTelegraph): void {

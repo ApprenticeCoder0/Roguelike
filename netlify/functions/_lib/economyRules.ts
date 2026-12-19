@@ -281,7 +281,7 @@ export function computeMatchRewardAndValidation(
   if (waveReached > maxPlausibleWaveForTime) {
     return { ok: false, error: 'Onda incompatível com a duração informada.' };
   }
-  const maxPlausibleKills = Math.max(50, Math.floor(durationSeconds * 18));
+  const maxPlausibleKills = Math.max(100, Math.floor(durationSeconds * 35));
   if (kills > maxPlausibleKills) {
     return { ok: false, error: 'Abates incompatíveis com a duração informada.' };
   }

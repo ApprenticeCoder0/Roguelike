@@ -138,11 +138,10 @@ export default async function handler(req: Request): Promise<Response> {
       ins_audit AS (
         INSERT INTO audit_logs (uid, action, entity_type, entity_id, details)
         SELECT uid, 'market_purchase', 'market_catalog', item_id,
-               jsonb_build_object(
+               ${JSON.stringify({ idempotencyKey })}::jsonb || jsonb_build_object(
                  'pricePaid', price_shards,
                  'category', category,
-                 'balanceAfter', shard_balance,
-                 'idempotencyKey', ${idempotencyKey}
+                 'balanceAfter', shard_balance
                )
         FROM debited
         RETURNING id
@@ -238,7 +237,12 @@ export default async function handler(req: Request): Promise<Response> {
     `;
 
     return jsonResponse(req, 200, successBody);
-  } catch {
+  } catch (err) {
+    const pgErr = err as { code?: string; message?: string };
+    console.error('[purchase] error', {
+      code: pgErr?.code || null,
+      message: pgErr?.message || String(err),
+    });
     return jsonResponse(req, 500, {
       ok: false,
       error: 'Erro interno ao processar a compra.',

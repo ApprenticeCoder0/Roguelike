@@ -1,5 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ELEMENTALIST_CONTRACTS } from '../game/subjects';
+import {
+  ElementalistSpiritKind,
+  SPIRIT_BEHAVIOR_SPECS,
+  getSpiritTierBadgePt,
+  isElementalistSpirit,
+  renderSpiritPreviewMatrix,
+} from '../game/spiritBehaviors';
+import { SpriteBaker } from '../game/spriteBaker';
 import {
   GrimoireFolio,
   PixelCrownIcon,
@@ -8,6 +16,36 @@ import {
   PixelWaxSealDiamond,
   triggerUiTick,
 } from './grimoire/AbyssalPrimitives';
+
+const SpiritPortraitPreview: React.FC<{ kind: ElementalistSpiritKind; accent: string }> = ({
+  kind,
+  accent,
+}) => {
+  const dataUrl = useMemo(() => {
+    if (typeof document === 'undefined') return '';
+    const { matrix, palette, outlineColor } = renderSpiritPreviewMatrix(kind);
+    const canvas = SpriteBaker.bake(matrix, palette, 2, outlineColor);
+    return canvas.toDataURL('image/png');
+  }, [kind]);
+
+  if (!dataUrl) return null;
+  return (
+    <div
+      className="w-14 h-16 shrink-0 flex items-center justify-center bg-[#0b0806] border-2"
+      style={{
+        borderColor: accent,
+        boxShadow: `inset 0 0 12px ${accent}33`,
+      }}
+    >
+      <img
+        src={dataUrl}
+        alt={SPIRIT_BEHAVIOR_SPECS[kind].titlePt}
+        className="w-12 h-14 object-contain"
+        style={{ imageRendering: 'pixelated' }}
+      />
+    </div>
+  );
+};
 
 interface SpiritContractsModalProps {
   playerLevel: number;
@@ -24,7 +62,9 @@ export const SpiritContractsModal: React.FC<SpiritContractsModalProps> = ({
   onPurchaseContract,
   onClose,
 }) => {
-  const [feedback, setFeedback] = useState<string>('Firmar contratos com Espíritos de Fogo e Pedra até o Deus dos Espíritos.');
+  const [feedback, setFeedback] = useState<string>(
+    'Firmar contratos com magos espirituais de Rank I até o Supremo Deus dos Espíritos.'
+  );
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
@@ -43,7 +83,7 @@ export const SpiritContractsModal: React.FC<SpiritContractsModalProps> = ({
     const res = onPurchaseContract(id);
     if (res.success) {
       triggerUiTick('toggle');
-      setFeedback('Contrato Espiritual selado e invocado ao seu lado!');
+      setFeedback('Contrato Espiritual selado! O mago espiritual desceu ao seu lado.');
     } else {
       setFeedback(`Falha: ${res.reason || 'Requisitos não atendidos.'}`);
     }
@@ -52,7 +92,7 @@ export const SpiritContractsModal: React.FC<SpiritContractsModalProps> = ({
   return (
     <GrimoireFolio
       title="Contratos Espirituais"
-      subtitle={`Nível ${playerLevel} · ${contractedIds.length}/${ELEMENTALIST_CONTRACTS.length} Espíritos Ativos`}
+      subtitle={`Nível ${playerLevel} · ${contractedIds.length}/${ELEMENTALIST_CONTRACTS.length} Magos Espirituais Ativos`}
       icon={<PixelSpellGlyph kind="fire" className="w-6 h-6" />}
       headerRight={
         <div className="px-3 py-1.5 bg-[#191121] border-2 border-[#7c4d99] flex items-center gap-1.5">
@@ -89,6 +129,8 @@ export const SpiritContractsModal: React.FC<SpiritContractsModalProps> = ({
             !spec.requiresSpiritMastery || contractedIds.length >= spec.requiresSpiritMastery;
           const meetsShards = abyssalShards >= spec.shardCost;
           const canBuy = !owned && meetsLevel && meetsMastery && meetsShards;
+          const behavior = isElementalistSpirit(spec.id) ? SPIRIT_BEHAVIOR_SPECS[spec.id] : null;
+          const badge = getSpiritTierBadgePt(spec.tier);
 
           return (
             <div
@@ -103,18 +145,33 @@ export const SpiritContractsModal: React.FC<SpiritContractsModalProps> = ({
               style={{ borderLeftWidth: '5px', borderLeftColor: spec.color }}
             >
               <div>
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <span className="font-pixel-ui text-xs sm:text-sm font-bold flex items-center gap-1.5" style={{ color: spec.color }}>
-                    {spec.tier === 'god' && <PixelCrownIcon className="w-3.5 h-3.5" />}
-                    <span>{spec.namePt}</span>
-                  </span>
-                  <span className="px-1.5 py-0.5 bg-[#0b0806] border border-[#4d3b2d] font-pixel-ui text-[10px] uppercase text-[#f3d078]">
-                    {spec.tier}
-                  </span>
+                <div className="flex items-start gap-2.5 mb-2">
+                  {isElementalistSpirit(spec.id) && (
+                    <SpiritPortraitPreview kind={spec.id} accent={spec.color} />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1.5 mb-0.5">
+                      <span
+                        className="font-pixel-ui text-xs sm:text-sm font-bold flex items-center gap-1 truncate"
+                        style={{ color: spec.color }}
+                      >
+                        {spec.tier === 'god' && <PixelCrownIcon className="w-3.5 h-3.5 shrink-0" />}
+                        <span className="truncate">{spec.namePt}</span>
+                      </span>
+                      <span className="px-1.5 py-0.5 shrink-0 bg-[#0b0806] border border-[#4d3b2d] font-pixel-ui text-[10px] uppercase text-[#f3d078]">
+                        {badge}
+                      </span>
+                    </div>
+                    {behavior && (
+                      <div className="font-pixel text-xs text-[#9e8f7a] mb-1">
+                        {behavior.archetypeLabelPt}
+                      </div>
+                    )}
+                    <p className="font-pixel text-sm sm:text-base text-[#e8dcc8] leading-snug">
+                      {spec.descriptionPt}
+                    </p>
+                  </div>
                 </div>
-                <p className="font-pixel text-base text-[#e8dcc8] leading-snug mb-2">
-                  {spec.descriptionPt}
-                </p>
                 <div className="font-pixel text-sm text-[#9e8f7a] mb-2 border-t border-[#241b15] pt-1.5">
                   Dano Base: <strong className="text-[#f3d078]">{spec.damage}</strong> · Req. Nível{' '}
                   <strong className={meetsLevel ? 'text-[#7ac78f]' : 'text-[#ef4444]'}>{spec.minLevel}</strong>
